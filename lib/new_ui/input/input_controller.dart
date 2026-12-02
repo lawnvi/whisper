@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:whisper/web_transfer/web_transfer_visitor.dart';
 import 'package:whisper/helper/local.dart';
 import 'package:whisper/helper/macos_permissions.dart';
+import 'package:whisper/helper/remote_input_lock_hotkey.dart';
 import 'package:whisper/model/LocalDatabase.dart';
 import 'package:whisper/new_ui/input/input_rules.dart';
 import 'package:whisper/remote_input/remote_input_coordinator.dart';
@@ -137,6 +138,14 @@ class InputFooterExit extends InputFooter {
   final String shortcut;
 }
 
+/// Sharing is on but the pointer is kept here. [shortcut] is how to undo it,
+/// null when the system did not give this app the keys.
+class InputFooterLocked extends InputFooter {
+  const InputFooterLocked(this.shortcut);
+
+  final String? shortcut;
+}
+
 class InputFooterNoTargets extends InputFooter {
   const InputFooterNoTargets();
 }
@@ -173,12 +182,15 @@ class ShellInputController extends ChangeNotifier {
     required RemoteInputCoordinator runtime,
     required InputBackend backend,
     bool macHotkey = false,
+    RemoteInputLockHotKey? lockHotKey,
   }) : _workspace = workspace,
        _runtime = runtime,
        _backend = backend,
-       _macHotkey = macHotkey {
+       _macHotkey = macHotkey,
+       _lockHotKey = lockHotKey {
     _workspace.addListener(notifyListeners);
     _runtime.addListener(notifyListeners);
+    _lockHotKey?.addListener(notifyListeners);
   }
 
   static final ShellInputController shared = ShellInputController(
@@ -186,6 +198,7 @@ class ShellInputController extends ChangeNotifier {
     runtime: RemoteInputCoordinator.shared,
     backend: InputBackend.live(),
     macHotkey: defaultTargetPlatform == TargetPlatform.macOS,
+    lockHotKey: RemoteInputLockHotKey.shared,
   );
 
   static const _rootPlaceholder = '__local_controller__';
@@ -194,6 +207,7 @@ class ShellInputController extends ChangeNotifier {
   final RemoteInputCoordinator _runtime;
   final InputBackend _backend;
   final bool _macHotkey;
+  final RemoteInputLockHotKey? _lockHotKey;
 
   List<DeviceData> _desktops = const [];
   final Map<String, RemoteInputLayoutData> _layouts = {};
@@ -216,6 +230,13 @@ class ShellInputController extends ChangeNotifier {
   bool get on => _liveSource || _starting;
 
   bool get _liveSource => _workspace.isControllerLive || _legacyLive;
+
+  /// The pointer is kept on this device while sharing stays on.
+  bool get locked => _workspace.snapshot.captureLocked;
+
+  /// Locks or unlocks. Not while the pointer is on another device: it is not
+  /// this page's to take back from there.
+  Future<bool> setLocked(bool value) => _workspace.setCaptureLocked(value);
 
   bool get _legacyLive {
     final state = _runtime.state;
@@ -345,6 +366,11 @@ class ShellInputController extends ChangeNotifier {
         _workspace.snapshot.status == RemoteInputWorkspaceStatus.failed &&
             _workspace.snapshot.targets.isEmpty) {
       return const InputFooterFailed();
+    }
+    if (on && locked) {
+      return InputFooterLocked(
+        _lockHotKey?.registered == true ? _lockHotKey!.label : null,
+      );
     }
     if (on) {
       return InputFooterExit(remoteInputReleaseHotkeyLabel(macOS: _macHotkey));
@@ -958,6 +984,7 @@ class ShellInputController extends ChangeNotifier {
   void dispose() {
     _workspace.removeListener(notifyListeners);
     _runtime.removeListener(notifyListeners);
+    _lockHotKey?.removeListener(notifyListeners);
     if (_attached > 0) {
       _backend.permissions?.removeListener(notifyListeners);
     }

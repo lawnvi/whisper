@@ -101,7 +101,8 @@
   "screenshotFailed": "截图或复制到剪贴板失败，请重试",
   "screenshotShortcutTitle": "截图快捷键",
   "screenshotShortcutUnavailable": "快捷键未注册 · 点击配置",
-  "screenshotShortcutInvalid": "请使用有效组合键，并避开快捷发送的快捷键",
+  "screenshotShortcutInvalid": "请使用有效组合键，并避开其他功能已用的快捷键",
+  "settingsInputLockShortcutTitle": "键鼠锁定快捷键",
   "screenshotShortcutFailed": "快捷键保存失败，可能已被占用、被取消或桌面环境不支持，请尝试其他组合",
   "connectDeviceTitle": "连接设备",
   "connectRequest": "连接请求",
@@ -2344,6 +2345,17 @@
       }
     }
   },
+  "inputHintLocked": "已锁定在这台，按 {shortcut} 解锁",
+  "@inputHintLocked": {
+    "placeholders": {
+      "shortcut": {
+        "type": "String"
+      }
+    }
+  },
+  "inputHintLockedNoKey": "已锁定在这台，指针不会移到其他设备",
+  "inputLock": "锁定在这台",
+  "inputUnlock": "解锁",
   "inputStatusWaiting": "等待确认",
   "inputStatusNotConnected": "无法控制",
   "inputSideRight": "右侧",
@@ -2533,6 +2545,8 @@
   },
   "shellTrayPlaying": "正在播放 {device} 的声音",
   "shellTrayControlled": "{device} 正在控制本机",
+  "shellIslandInputLocked": "键鼠锁定在这台",
+  "shellTrayInputLocked": "已锁定在这台",
   "shellTrayInputOn": "已开启",
   "@shellTrayPlaying": {
     "placeholders": {

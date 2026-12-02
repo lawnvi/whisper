@@ -180,6 +180,16 @@ final _inputScenes = <String, (_InputScene, InputWorld Function(), String?)>{
     InputWorld.new,
     null,
   ),
+  'locked': (
+    (world) async {
+      await world.controller.setOn(true);
+      await world.accept(imacDevice.uid);
+      await world.accept(thinkPadDevice.uid);
+      await world.controller.setLocked(true);
+    },
+    InputWorld.new,
+    null,
+  ),
   'candidates': (
     (world) async {},
     () => InputWorld(

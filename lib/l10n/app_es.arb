@@ -90,7 +90,8 @@
   "screenshotFailed": "No se pudo capturar o copiar al portapapeles. Inténtalo de nuevo.",
   "screenshotShortcutTitle": "Atajo de captura",
   "screenshotShortcutUnavailable": "Atajo no registrado · pulsa para configurarlo",
-  "screenshotShortcutInvalid": "Usa una combinación válida distinta del atajo de envío rápido.",
+  "screenshotShortcutInvalid": "Usa una combinación válida que no use otro atajo.",
+  "settingsInputLockShortcutTitle": "Atajo de bloqueo de teclado y ratón",
   "screenshotShortcutFailed": "No se pudo guardar el atajo. Puede estar ocupado, cancelado o no ser compatible. Prueba otra combinación.",
   "connectDeviceTitle": "Conectar dispositivo",
   "connectRequest": "Solicitud de conexión",
@@ -1266,6 +1267,17 @@
       }
     }
   },
+  "inputHintLocked": "Bloqueado en este equipo. Pulsa {shortcut} para desbloquear",
+  "@inputHintLocked": {
+    "placeholders": {
+      "shortcut": {
+        "type": "String"
+      }
+    }
+  },
+  "inputHintLockedNoKey": "Bloqueado en este equipo. El puntero se queda aquí",
+  "inputLock": "Bloquear en este equipo",
+  "inputUnlock": "Desbloquear",
   "inputStatusWaiting": "Esperando confirmación",
   "inputStatusNotConnected": "No se puede controlar",
   "inputSideRight": "A la derecha",
@@ -1448,6 +1460,8 @@
   },
   "shellTrayPlaying": "Reproduciendo el sonido de {device}",
   "shellTrayControlled": "{device} controla este dispositivo",
+  "shellIslandInputLocked": "Teclado y ratón bloqueados en este equipo",
+  "shellTrayInputLocked": "Bloqueado en este equipo",
   "shellTrayInputOn": "Activado",
   "@shellTrayPlaying": {
     "placeholders": {

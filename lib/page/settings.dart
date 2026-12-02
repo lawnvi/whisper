@@ -57,7 +57,6 @@ import 'package:whisper/window_stream/linux/gnome_helper_tile.dart';
 import 'package:whisper/window_stream/linux/gnome_shell_helper.dart';
 import 'package:whisper/window_stream/remote/window_stream_host.dart';
 import 'package:whisper/new_ui/shell/shell_touch.dart' show shellPageShowsBack;
-import 'package:whisper/helper/screenshot_shortcut.dart';
 
 part '../new_ui/settings/settings_layout.dart';
 

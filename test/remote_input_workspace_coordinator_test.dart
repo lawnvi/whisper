@@ -1184,6 +1184,186 @@ void main() {
         expect(calls.where((call) => call.method == 'stopCapture'), isNotEmpty);
       },
     );
+
+    // Keeping the pointer on this device while a game or a full-screen app is
+    // in front. Locking only stops native capture: if it also tore down the
+    // targets, unlocking would have to renegotiate every session.
+    group('capture lock', () {
+      RemoteInputWorkspaceCoordinator? coordinator;
+
+      void send(String peerId, RemoteInputControlMessage control) =>
+          sentControls.putIfAbsent(peerId, () => []).add(control);
+
+      Future<bool> accept(String peerId) => coordinator!.handleControlMessage(
+        RemoteInputControlMessage(
+          action: RemoteInputControlAction.accept,
+          sessionId: sentControls[peerId]!.last.sessionId,
+          sourcePeerId: 'mac',
+          sinkPeerId: peerId,
+          layoutEdge: RemoteInputEdge.right,
+          releaseHotkey: 'ctrl+alt+esc',
+          path: '/input',
+        ),
+        localPeerId: 'mac',
+        remoteHost: '$peerId.local',
+        remotePort: 10002,
+        sendControlTo: send,
+      );
+
+      Future<RemoteInputWorkspaceCoordinator> start(
+        List<String> accepted,
+      ) async {
+        final started = RemoteInputWorkspaceCoordinator(
+          manager: manager,
+          platform: platform,
+          transportFactory: (uri) async {
+            final transport = _FakeRemoteInputTransport();
+            transports[uri.host] = transport;
+            return transport;
+          },
+          workspaceSessionIdFactory: () => 'workspace-1',
+        );
+        coordinator = started;
+        await started.startControllerWorkspace(
+          sourcePeerId: 'mac',
+          targets: [
+            _targetRequest(
+              peerId: 'peer-b',
+              host: 'peer-b.local',
+              routeId: 'route-b',
+              start: 0,
+              end: 400,
+            ),
+            _targetRequest(
+              peerId: 'peer-c',
+              host: 'peer-c.local',
+              routeId: 'route-c',
+              start: 400,
+              end: 800,
+            ),
+          ],
+          sendControlTo: send,
+        );
+        for (final peerId in accepted) {
+          await accept(peerId);
+        }
+        return started;
+      }
+
+      Future<void> nativeCrossesInto(String routeId) async {
+        await platform.handleNativeMethodCall(
+          MethodCall('onInputEvent', <String, dynamic>{
+            'sessionId': 'workspace-1',
+            'sequence': 1,
+            'timestampMicros': 1,
+            'eventType': 'mouseMove',
+            'payload': Uint8List.fromList(
+              utf8.encode(
+                jsonEncode(<String, dynamic>{
+                  'activeStart': true,
+                  'routeId': 'workspace-1|$routeId',
+                  'deltaX': 8,
+                  'deltaY': 0,
+                }),
+              ),
+            ),
+          }),
+        );
+        await pumpEventQueue();
+      }
+
+      Iterable<MethodCall> started() =>
+          calls.where((call) => call.method == 'startCapture');
+
+      tearDown(() async {
+        await coordinator?.stopControllerWorkspace();
+        coordinator = null;
+      });
+
+      test('stops capture and keeps the targets and their sessions', () async {
+        final locked = await start(['peer-b']);
+        calls.clear();
+
+        expect(await locked.setCaptureLocked(true), isTrue);
+
+        expect(calls.map((call) => call.method), ['stopCapture']);
+        expect(locked.snapshot.captureLocked, isTrue);
+        expect(locked.snapshot.status, RemoteInputWorkspaceStatus.armed);
+        expect(locked.snapshot.connectedTargetPeerIds, ['peer-b']);
+        expect(transports['peer-b.local']!.closed, isFalse);
+        expect(
+          sentControls['peer-b']!.map((control) => control.action),
+          isNot(contains(RemoteInputControlAction.stop)),
+        );
+      });
+
+      test('a target that connects meanwhile is armed on unlock', () async {
+        final locked = await start(['peer-b']);
+        await locked.setCaptureLocked(true);
+        calls.clear();
+
+        await accept('peer-c');
+        expect(started(), isEmpty);
+        expect(locked.snapshot.connectedTargetPeerIds, hasLength(2));
+
+        expect(await locked.setCaptureLocked(false), isTrue);
+        final segments =
+            (started().single.arguments as Map)['segments'] as List;
+        expect(segments, hasLength(2));
+        expect(locked.snapshot.captureLocked, isFalse);
+      });
+
+      test('does not lock while the pointer is on another device', () async {
+        final locked = await start(['peer-b', 'peer-c']);
+        await nativeCrossesInto('peer-c|route-c');
+        expect(locked.snapshot.activePeerId, 'peer-c');
+        calls.clear();
+
+        expect(await locked.setCaptureLocked(true), isFalse);
+
+        expect(locked.snapshot.captureLocked, isFalse);
+        expect(locked.snapshot.activePeerId, 'peer-c');
+        expect(calls, isEmpty);
+      });
+
+      test('ignores a crossing that was already on its way', () async {
+        final locked = await start(['peer-b', 'peer-c']);
+        await locked.setCaptureLocked(true);
+
+        await nativeCrossesInto('peer-c|route-c');
+
+        expect(locked.snapshot.activePeerId, isEmpty);
+        expect(transports['peer-c.local']!.sentPackets, isEmpty);
+      });
+
+      test('can not be locked without a workspace, and ends with it', () async {
+        final locked = await start(['peer-b']);
+        await locked.setCaptureLocked(true);
+
+        await locked.stopControllerWorkspace();
+        expect(locked.snapshot.captureLocked, isFalse);
+        expect(await locked.setCaptureLocked(true), isFalse);
+        expect(locked.snapshot.captureLocked, isFalse);
+      });
+
+      test('an unlock that can not capture fails the workspace', () async {
+        final locked = await start(['peer-b']);
+        await locked.setCaptureLocked(true);
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              calls.add(call);
+              if (call.method == 'startCapture') {
+                throw PlatformException(code: 'capture-failed');
+              }
+              return null;
+            });
+
+        expect(await locked.setCaptureLocked(false), isFalse);
+
+        expect(locked.snapshot.status, RemoteInputWorkspaceStatus.failed);
+        expect(locked.snapshot.captureLocked, isFalse);
+      });
+    });
   });
 }
 

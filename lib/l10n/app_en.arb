@@ -101,7 +101,8 @@
   "screenshotFailed": "Screenshot or clipboard copy failed. Please try again.",
   "screenshotShortcutTitle": "Screenshot shortcut",
   "screenshotShortcutUnavailable": "Shortcut not registered · click to configure",
-  "screenshotShortcutInvalid": "Use a valid key combination different from the quick-send shortcut.",
+  "screenshotShortcutInvalid": "Use a valid key combination that no other shortcut uses.",
+  "settingsInputLockShortcutTitle": "Keyboard and mouse lock shortcut",
   "screenshotShortcutFailed": "Could not save the shortcut. It may be in use, cancelled, or unsupported by the desktop. Try another combination.",
   "connectDeviceTitle": "Connect Device",
   "connectRequest": "Connection Request",
@@ -2180,6 +2181,17 @@
       }
     }
   },
+  "inputHintLocked": "Locked to this device. Press {shortcut} to unlock",
+  "@inputHintLocked": {
+    "placeholders": {
+      "shortcut": {
+        "type": "String"
+      }
+    }
+  },
+  "inputHintLockedNoKey": "Locked to this device. The pointer stays here",
+  "inputLock": "Lock to this device",
+  "inputUnlock": "Unlock",
   "inputStatusWaiting": "Waiting to confirm",
   "inputStatusNotConnected": "Can't control",
   "inputSideRight": "On the right",
@@ -2362,6 +2374,8 @@
   },
   "shellTrayPlaying": "Playing {device}'s sound",
   "shellTrayControlled": "{device} is controlling this device",
+  "shellIslandInputLocked": "Keyboard and mouse locked to this device",
+  "shellTrayInputLocked": "Locked to this device",
   "shellTrayInputOn": "On",
   "@shellTrayPlaying": {
     "placeholders": {

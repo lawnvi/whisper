@@ -278,6 +278,17 @@ Pointer movement goes over a separate encrypted UDP channel, so a packet lost no
 - If the controlling computer suddenly sleeps or drops off the network, the controlled one stops by itself after about 3 seconds and lets go of the keys and mouse buttons held from the other side, so Ctrl or Command does not stay stuck. This needs UDP between the two; without it the connection timeout decides (within half a minute).
 - A device has one role at a time: a device that is being controlled cannot start sharing. Stop the current session before switching.
 
+### Locking to this device
+
+To play a game or present full screen without the pointer being pushed onto another device, and without turning sharing off: click "Lock to this device" at the top right of the keyboard and mouse page, or press `Ctrl+Alt+L` (`Control+Option+L` on macOS). While locked, the pointer no longer crosses any edge, and the other devices are not affected. Click "Unlock" or press the shortcut again and it works at once.
+
+- You can change the shortcut in "Settings → System → Keyboard and mouse lock shortcut": click it, press the new combination, `Esc` gives up; after a change, "Restore default shortcut" puts it back. It needs `Ctrl`, `Alt` or `Command`, and cannot be the same as the screenshot shortcut or the quick-send shortcut. When the system will not give the combination (another program holds it, for example), you are told it could not be saved and the old shortcut stays.
+- The shortcut only works while sharing is on. The lock lasts until this sharing session ends; turning sharing on again always starts unlocked.
+- While locked, the island and the keyboard and mouse entry in the tray say "Keyboard and mouse locked to this device" and "Locked to this device".
+- You cannot lock while the pointer is on another device. Press `Ctrl+Alt+Esc` to bring it back first. That shortcut does nothing while locked, because there is no pointer on the other side.
+- A Linux Wayland session has no such shortcut, and Settings does not show the entry; use the button. When another program holds the shortcut, the interface does not show it either, and the button is the way.
+- When the pointer is already pressed against a shared edge (for example scrolling a game's map), the shortcut may do nothing; this is known on Windows. Lock before you start the game.
+
 ### Permissions and platform limits
 
 - **macOS**: grant the Accessibility permission when prompted.

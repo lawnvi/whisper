@@ -34,6 +34,26 @@
 
 每个对端的停止、断线、拒绝、错误与移出工作区共用资源清理流程；`stopSession` 先将协议会话标记为停止，再关闭通道和清理剪贴板，并按会话编号合并重复清理。
 
+## 锁定（指针留在本机）
+
+打游戏、全屏演示时用：共享继续开着，指针不再穿过边。状态是 `RemoteInputWorkspaceSnapshot.captureLocked`，只由 `RemoteInputWorkspaceCoordinator.setCaptureLocked` 改，随工作区结束，不保存。不改协议，被控端看到的和指针一直在本机一样：武装状态下指针在本机时本来就不发输入，UDP 通道的保活照旧，所以上面 `RemoteInputControllerWatch` 的 3 秒失联判断不受锁定影响（通道的保活由通道自己的计时器发，不依赖原生采集；没有单独测试）。
+
+- **锁定** = 停掉原生采集（`stopCapture`，Windows 上钩子和 raw input 也卸掉），目标、传输通道和被控端会话都不动。没有设成“钩子还在、只忽略边缘”：Windows 的低级钩子在武装期间一直挂在系统输入路径上，锁定正是为了不碰这条路径。
+- **解锁** = `_refreshCapture()`，用当时最新的路由映射重新采集。路由更新、目标重连、新目标接受都走 `_refreshCapture()`，锁定时它直接返回，所以这些变化只更新映射，解锁时一起生效。
+- 指针在别的设备上（`activePeerId` 非空）时拒绝锁定：对方可能还按着键，采集一停就没人替它松开。请求和路由事件走同一个串行队列，所以“锁定与跨出去同时发生”只会有一个先到；采集停下后已在路上的跨出事件在 `_routeInputEvent` 里丢掉。
+- 解锁时原生启动失败按采集失败处理（`_failController`）。
+- 快捷键由 `lib/helper/remote_input_lock_hotkey.dart` 通过 `hotkey_manager` 注册，只在工作区存活时持有。默认 `Ctrl+Alt+L`（macOS `⌃⌥L`），用户可以在设置里改，存在 `SharedPreferences` 的 `remote_input_lock_shortcut_v1`，值的类型和截图快捷键共用（`ScreenshotShortcut`，名字是历史遗留）。Linux Wayland 不注册（应用拿不到全局快捷键，宁可不在界面上声称有），设置里也不显示。界面入口见 `docs/design/surfaces.md` 的「键鼠」。
+- 改快捷键（`configure`）与注册走同一个串行队列：先向系统注册新的，成功才保存；系统不给或保存失败就把旧的放回去，状态不变。共享没开时也会注册一下再放掉，只为知道系统肯不肯给。冲突检查分两层：本类只拒绝无效组合和快速发送的快捷键；和截图快捷键互斥由设置页的行（`settings_shortcut_rows.dart`）两边各查一次，避免两个类互相引用。录制时两个快捷键都暂停（`shortcutsPaused`），否则按到当前的会直接触发。
+
+没做、也没验证：
+
+- 采集那一层（Windows 键盘钩子、macOS 事件拦截、Linux）还不认锁定快捷键。Windows 的键盘钩子在指针贴着共享边时会先拿走所有按键（`IsHookCursorAtCaptureEdge`），在一台 Windows 11 上用模拟的钩子量过：钩子吞掉按键时系统快捷键一次都不触发（[记录](../records/2026-12-02-lock-hotkey-vs-keyboard-hook.md)）。macOS、Linux 没量。要补就得在三端原生各加一个组合键匹配，并通过 `PlatformRemoteInputRelease.reason` 发给 Dart（目前 Dart 那一边也没有这条路径）。
+- 解锁时指针正停在边上会立刻能跨出去（`startCapture` 不要求先离开边缘）。
+- 独占全屏的游戏里小岛和托盘大概率盖不住，没有别的提示方式。
+- 没在 Windows、Linux 上运行；只有 macOS 开发机上的单元测试和界面渲染。
+
+测试：`test/remote_input_workspace_coordinator_test.dart` 的 “capture lock” 一组（状态、守卫、失败路径），`test/remote_input_lock_hotkey_test.dart`（何时注册、何时放掉、改快捷键的成功与回滚、按键到物理键的对应）。系统是否真的把组合键给了这个应用，只有真机才知道，没测。
+
 ## 手机手动控制
 
 Android 手动控制复用 `RemoteInputCoordinator`、同一个 manager 和 `/input` 通道，与桌面工作区共享输入归属。`manual` 会话不启动桌面输入捕获，不依赖屏幕拓扑，也不启用会话级文件剪贴板联动。接收端支持 macOS、Windows 和 Linux；协议和平台行为详见[桌面接收端说明](../superpowers/specs/2026-10-06-mobile-controller-desktop-receivers.md)。

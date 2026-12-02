@@ -607,8 +607,14 @@ abstract class AppLocalizations {
   /// No description provided for @screenshotShortcutInvalid.
   ///
   /// In zh, this message translates to:
-  /// **'请使用有效组合键，并避开快捷发送的快捷键'**
+  /// **'请使用有效组合键，并避开其他功能已用的快捷键'**
   String get screenshotShortcutInvalid;
+
+  /// No description provided for @settingsInputLockShortcutTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'键鼠锁定快捷键'**
+  String get settingsInputLockShortcutTitle;
 
   /// No description provided for @screenshotShortcutFailed.
   ///
@@ -5560,6 +5566,30 @@ abstract class AppLocalizations {
   /// **'按 {shortcut} 收回键鼠'**
   String inputHintExit(String shortcut);
 
+  /// No description provided for @inputHintLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已锁定在这台，按 {shortcut} 解锁'**
+  String inputHintLocked(String shortcut);
+
+  /// No description provided for @inputHintLockedNoKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'已锁定在这台，指针不会移到其他设备'**
+  String get inputHintLockedNoKey;
+
+  /// No description provided for @inputLock.
+  ///
+  /// In zh, this message translates to:
+  /// **'锁定在这台'**
+  String get inputLock;
+
+  /// No description provided for @inputUnlock.
+  ///
+  /// In zh, this message translates to:
+  /// **'解锁'**
+  String get inputUnlock;
+
   /// No description provided for @inputStatusWaiting.
   ///
   /// In zh, this message translates to:
@@ -5949,6 +5979,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{device} 正在控制本机'**
   String shellTrayControlled(String device);
+
+  /// No description provided for @shellIslandInputLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'键鼠锁定在这台'**
+  String get shellIslandInputLocked;
+
+  /// No description provided for @shellTrayInputLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已锁定在这台'**
+  String get shellTrayInputLocked;
 
   /// No description provided for @shellTrayInputOn.
   ///

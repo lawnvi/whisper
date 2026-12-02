@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:whisper/helper/desktop_screenshot.dart';
 import 'package:whisper/helper/screenshot_shortcut.dart';
 import 'package:whisper/l10n/app_localizations.dart';
 import 'package:whisper/theme/whisper_device_art.dart';
@@ -17,6 +16,7 @@ import 'settings_rows.dart';
 export 'settings_field.dart';
 export 'settings_menu.dart';
 export 'settings_rows.dart';
+export 'settings_shortcut_rows.dart';
 
 /// What the settings are laid out with (docs/design/surfaces.md「设置」). None
 /// of this knows about any one setting: lib/page/settings.dart says what is in
@@ -364,18 +364,30 @@ class SettingsCollapse extends StatelessWidget {
 }
 
 /// A shortcut: a button that records the next combination pressed. Esc gives
-/// up. Global shortcuts wait meanwhile, so pressing the current one records it
-/// instead of taking a screenshot.
+/// up. [onPause] is told while it records: global shortcuts wait meanwhile, so
+/// pressing the current one records it instead of doing what it does.
 class SettingsShortcutButton extends StatefulWidget {
   const SettingsShortcutButton({
     super.key,
-    required this.controller,
+    required this.label,
     required this.title,
+    required this.busy,
+    required this.onPause,
+    required this.onRecorded,
     required this.onError,
   });
 
-  final DesktopScreenshotController controller;
+  /// The shortcut as it is now.
+  final String label;
   final String title;
+
+  /// A new one is being put in place: not another one now.
+  final bool busy;
+  final ValueChanged<bool> onPause;
+
+  /// Throws a [PlatformException] with `shortcut-invalid` for a combination
+  /// that can not be used; any other failure says it could not be kept.
+  final Future<void> Function(ScreenshotShortcut candidate) onRecorded;
   final ValueChanged<String> onError;
 
   @override
@@ -397,8 +409,8 @@ class _SettingsShortcutButtonState extends State<SettingsShortcutButton> {
   }
 
   void _begin() {
-    if (_recording || widget.controller.configuring) return;
-    widget.controller.shortcutsPaused = true;
+    if (_recording || widget.busy) return;
+    widget.onPause(true);
     _focus.requestFocus();
     setState(() => _recording = true);
   }
@@ -406,7 +418,7 @@ class _SettingsShortcutButtonState extends State<SettingsShortcutButton> {
   void _end() {
     if (!_recording) return;
     _recording = false;
-    widget.controller.shortcutsPaused = false;
+    widget.onPause(false);
     _focus.unfocus();
     if (mounted) setState(() {});
   }
@@ -431,7 +443,7 @@ class _SettingsShortcutButtonState extends State<SettingsShortcutButton> {
   Future<void> _apply(ScreenshotShortcut candidate) async {
     final l10n = AppLocalizations.of(context)!;
     try {
-      await widget.controller.configure(candidate, enabled: true);
+      await widget.onRecorded(candidate);
     } on PlatformException catch (error) {
       widget.onError(
         error.code == 'shortcut-invalid'
@@ -446,7 +458,7 @@ class _SettingsShortcutButtonState extends State<SettingsShortcutButton> {
   @override
   void dispose() {
     _recording = false;
-    widget.controller.shortcutsPaused = false;
+    widget.onPause(false);
     _focus.dispose();
     super.dispose();
   }
@@ -457,9 +469,7 @@ class _SettingsShortcutButtonState extends State<SettingsShortcutButton> {
     final type = SettingsScope.typeOf(context);
     final touch = SettingsScope.of(context).touch;
     final l10n = AppLocalizations.of(context)!;
-    final text = _recording
-        ? l10n.shellSettingsPressShortcut
-        : widget.controller.shortcutLabel;
+    final text = _recording ? l10n.shellSettingsPressShortcut : widget.label;
     final button = Pressable(
       radius: WhisperRadius.s,
       label: '${widget.title}, $text',

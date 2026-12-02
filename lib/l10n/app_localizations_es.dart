@@ -287,7 +287,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get screenshotShortcutInvalid =>
-      'Usa una combinación válida distinta del atajo de envío rápido.';
+      'Usa una combinación válida que no use otro atajo.';
+
+  @override
+  String get settingsInputLockShortcutTitle =>
+      'Atajo de bloqueo de teclado y ratón';
 
   @override
   String get screenshotShortcutFailed =>
@@ -3321,6 +3325,21 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String inputHintLocked(String shortcut) {
+    return 'Bloqueado en este equipo. Pulsa $shortcut para desbloquear';
+  }
+
+  @override
+  String get inputHintLockedNoKey =>
+      'Bloqueado en este equipo. El puntero se queda aquí';
+
+  @override
+  String get inputLock => 'Bloquear en este equipo';
+
+  @override
+  String get inputUnlock => 'Desbloquear';
+
+  @override
   String get inputStatusWaiting => 'Esperando confirmación';
 
   @override
@@ -3584,6 +3603,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String shellTrayControlled(String device) {
     return '$device controla este dispositivo';
   }
+
+  @override
+  String get shellIslandInputLocked =>
+      'Teclado y ratón bloqueados en este equipo';
+
+  @override
+  String get shellTrayInputLocked => 'Bloqueado en este equipo';
 
   @override
   String get shellTrayInputOn => 'Activado';

@@ -62,6 +62,7 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:whisper/clipboard/clipboard_sync_coordinator.dart';
 import 'package:whisper/helper/desktop_clipboard_image.dart';
 import 'package:whisper/helper/desktop_quick_send_hotkey.dart';
+import 'package:whisper/helper/remote_input_lock_hotkey.dart';
 import 'package:whisper/helper/desktop_window_attention.dart';
 import 'package:whisper/helper/file.dart';
 import 'package:whisper/helper/device_form_factor.dart';
@@ -352,6 +353,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
       );
       _desktopQuickSendInbox.addListener(_handleDesktopQuickSendChanged);
       unawaited(_initializeDesktopQuickSend());
+      RemoteInputLockHotKey.shared.start();
     }
     _clipboardChanges = ClipboardSyncCoordinator.shared.changes.listen(
       (_) => unawaited(_recordClipboard()),
@@ -561,40 +563,6 @@ class _DeviceListScreen extends State<DeviceListScreen>
     }
   }
 
-  // Future<void> initSystemTray() async {
-  //   String path =
-  //   Platform.isWindows ? 'assets/app_icon.ico' : 'assets/app_icon.png';
-  //
-  //   final AppWindow appWindow = AppWindow();
-  //   final SystemTray systemTray = SystemTray();
-  //
-  //   // We first init the systray menu
-  //   await systemTray.initSystemTray(
-  //     // title: "whisper",
-  //     iconPath: path,
-  //   );
-  //
-  //   // create context menu
-  //   final Menu menu = Menu();
-  //   await menu.buildFrom([
-  //     MenuItemLabel(label: 'Show', onClicked: (menuItem) => appWindow.show()),
-  //     MenuItemLabel(label: 'Hide', onClicked: (menuItem) => appWindow.hide()),
-  //     MenuItemLabel(label: 'Exit', onClicked: (menuItem) => appWindow.close()),
-  //   ]);
-  //
-  //   // set context menu
-  //   await systemTray.setContextMenu(menu);
-  //
-  //   // handle system tray event
-  //   systemTray.registerSystemTrayEventHandler((eventName) {
-  //     if (eventName == kSystemTrayEventClick) {
-  //       Platform.isWindows ? appWindow.show() : systemTray.popUpContextMenu();
-  //     } else if (eventName == kSystemTrayEventRightClick) {
-  //       Platform.isWindows ? systemTray.popUpContextMenu() : appWindow.show();
-  //     }
-  //   });
-  // }
-
   @override
   void dispose() {
     _lanWatch?.cancel();
@@ -633,6 +601,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
       _desktopQuickSendInbox.removeListener(_handleDesktopQuickSendChanged);
       unawaited(_desktopQuickSendInbox.setClipboardCaptureHandler(null));
       unawaited(_desktopQuickSendHotKey.unregister());
+      unawaited(RemoteInputLockHotKey.shared.stop());
     }
     _desktopSearchController.dispose();
     _desktopSearchFocusNode.dispose();
@@ -1740,7 +1709,9 @@ class _DeviceListScreen extends State<DeviceListScreen>
       inputStatus: controlled
           ? l10n.shellTrayControlled(nameOf(active))
           : inputLive
-          ? l10n.shellTrayInputOn
+          ? (workspace.captureLocked
+                ? l10n.shellTrayInputLocked
+                : l10n.shellTrayInputOn)
           : l10n.shellTraySoundOff,
       flows: [
         for (final session in WindowStreamCoordinator.shared.sessions)
@@ -2151,6 +2122,13 @@ class _DeviceListScreen extends State<DeviceListScreen>
       moments['input'] = StatusMoment(
         glyph: WhisperGlyph.keyboard,
         title: l10n.shellIslandControlling(nameOf(workspace.activePeerId)),
+        home: IslandHomes.input,
+      );
+    } else if (workspace.isControllerLive && workspace.captureLocked) {
+      // The one sign of the lock that a game in front does not cover.
+      moments['input'] = StatusMoment(
+        glyph: WhisperGlyph.keyboard,
+        title: l10n.shellIslandInputLocked,
         home: IslandHomes.input,
       );
     }

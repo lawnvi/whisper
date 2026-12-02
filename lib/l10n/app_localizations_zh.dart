@@ -268,7 +268,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get screenshotShortcutUnavailable => '快捷键未注册 · 点击配置';
 
   @override
-  String get screenshotShortcutInvalid => '请使用有效组合键，并避开快捷发送的快捷键';
+  String get screenshotShortcutInvalid => '请使用有效组合键，并避开其他功能已用的快捷键';
+
+  @override
+  String get settingsInputLockShortcutTitle => '键鼠锁定快捷键';
 
   @override
   String get screenshotShortcutFailed => '快捷键保存失败，可能已被占用、被取消或桌面环境不支持，请尝试其他组合';
@@ -3101,6 +3104,20 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String inputHintLocked(String shortcut) {
+    return '已锁定在这台，按 $shortcut 解锁';
+  }
+
+  @override
+  String get inputHintLockedNoKey => '已锁定在这台，指针不会移到其他设备';
+
+  @override
+  String get inputLock => '锁定在这台';
+
+  @override
+  String get inputUnlock => '解锁';
+
+  @override
   String get inputStatusWaiting => '等待确认';
 
   @override
@@ -3342,6 +3359,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String shellTrayControlled(String device) {
     return '$device 正在控制本机';
   }
+
+  @override
+  String get shellIslandInputLocked => '键鼠锁定在这台';
+
+  @override
+  String get shellTrayInputLocked => '已锁定在这台';
 
   @override
   String get shellTrayInputOn => '已开启';

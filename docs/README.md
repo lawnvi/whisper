@@ -70,5 +70,6 @@
 - [2026-11-27 网络架构、协议与各场景技术方案全局评估](records/2026-11-27-architecture-protocol-review.md)
 - [2026-11-27 网络架构、协议和各场景方案评估（Claude）](records/2026-11-27-network-architecture-review-claude.md)
 - [2026-11-27 网络架构评估：两份结论的协商稿](records/2026-11-27-network-architecture-consensus.md)
+- [2026-12-02 键盘钩子吃掉按键时，系统快捷键还响不响（Windows）](records/2026-12-02-lock-hotkey-vs-keyboard-hook.md)
 
 各子系统的设计稿和计划在 [superpowers/specs](superpowers/specs) 和 [superpowers/plans](superpowers/plans)，按日期命名。它们记录的是当时的打算，代码和上面的开发文档以现在为准。

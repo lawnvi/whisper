@@ -285,7 +285,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get screenshotShortcutInvalid =>
-      'Use a valid key combination different from the quick-send shortcut.';
+      'Use a valid key combination that no other shortcut uses.';
+
+  @override
+  String get settingsInputLockShortcutTitle =>
+      'Keyboard and mouse lock shortcut';
 
   @override
   String get screenshotShortcutFailed =>
@@ -3282,6 +3286,21 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String inputHintLocked(String shortcut) {
+    return 'Locked to this device. Press $shortcut to unlock';
+  }
+
+  @override
+  String get inputHintLockedNoKey =>
+      'Locked to this device. The pointer stays here';
+
+  @override
+  String get inputLock => 'Lock to this device';
+
+  @override
+  String get inputUnlock => 'Unlock';
+
+  @override
   String get inputStatusWaiting => 'Waiting to confirm';
 
   @override
@@ -3545,6 +3564,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String shellTrayControlled(String device) {
     return '$device is controlling this device';
   }
+
+  @override
+  String get shellIslandInputLocked =>
+      'Keyboard and mouse locked to this device';
+
+  @override
+  String get shellTrayInputLocked => 'Locked to this device';
 
   @override
   String get shellTrayInputOn => 'On';

@@ -137,7 +137,11 @@ extension _RedesignedSettings on _SettingsScreenState {
               value: _close2tray,
               onChanged: _setClose2Tray,
             ),
-            ..._screenshotRows(l10n),
+            ...settingsShortcutRows(
+              l10n: l10n,
+              screenshot: _screenshot,
+              onError: _say,
+            ),
             if (_windowsInputService.supported) _windowsServiceRow(l10n),
             GnomeHelperTile(
               controller: widget.gnomeHelper,
@@ -611,85 +615,6 @@ extension _RedesignedSettings on _SettingsScreenState {
       trailing: const SettingsDisclosure(),
     ),
   ];
-
-  /// The switch and the recorder. The recorder only with the switch on, and
-  /// saying so when the system would not take the shortcut.
-  List<Widget> _screenshotRows(AppLocalizations l10n) {
-    final screenshot = _screenshot;
-    return [
-      AnimatedBuilder(
-        animation: screenshot,
-        builder: (context, _) => SettingsSwitchRow(
-          title: l10n.shellSettingsScreenshotEnabled,
-          value: screenshot.enabled,
-          onChanged: screenshot.configuring
-              ? null
-              : (value) => unawaited(_setScreenshotEnabled(value, l10n)),
-        ),
-      ),
-      AnimatedBuilder(
-        animation: screenshot,
-        builder: (context, _) => SettingsCollapse(
-          visible: screenshot.enabled,
-          child: SettingsRow(
-            title: l10n.screenshotShortcutTitle,
-            subtitle: screenshot.registered
-                ? null
-                : l10n.screenshotShortcutUnavailable,
-            trailing: Align(
-              alignment: Alignment.centerRight,
-              widthFactor: 1,
-              child: SettingsShortcutButton(
-                controller: screenshot,
-                title: l10n.screenshotShortcutTitle,
-                onError: _say,
-              ),
-            ),
-          ),
-        ),
-      ),
-      AnimatedBuilder(
-        animation: screenshot,
-        builder: (context, _) {
-          final standard = ScreenshotShortcut.defaultFor(
-            macOS: screenshot.macOS,
-          );
-          return SettingsCollapse(
-            visible: screenshot.enabled && screenshot.shortcut != standard,
-            child: SettingsRow(
-              title: l10n.screenshotShortcutReset,
-              onTap: screenshot.configuring
-                  ? null
-                  : () => unawaited(
-                      screenshot
-                          .configure(standard, enabled: true)
-                          .catchError((Object error) => _say(error.toString())),
-                    ),
-              trailing: SettingsDisclosure(
-                value: standard.label(
-                  macOS: screenshot.macOS,
-                  windows: Platform.isWindows,
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    ];
-  }
-
-  Future<void> _setScreenshotEnabled(
-    bool enabled,
-    AppLocalizations l10n,
-  ) async {
-    final screenshot = _screenshot;
-    try {
-      await screenshot.initialize(l10n.screenshotCapture);
-      await screenshot.configure(screenshot.shortcut, enabled: enabled);
-    } catch (_) {
-      _say(l10n.screenshotShortcutFailed);
-    }
-  }
 
   Widget _windowsServiceRow(AppLocalizations l10n) => AnimatedBuilder(
     animation: _windowsInputService,

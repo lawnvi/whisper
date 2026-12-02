@@ -341,10 +341,16 @@
 - **但未互信或对方不能被控制时，`startControllerWorkspace` 和 `updateControllerWorkspaceRoutes` 整体失败**。所以开启前先用 `RemoteInputWorkspaceTargetRequest` 的 `isMutuallyTrusted`、`remoteCanInject` 过滤，把这些设备标成「没有连上」，其他的照常开始。重试就是带上它再调一次 `updateControllerWorkspaceRoutes`。
 - 指针在别的设备上时，这台的界面点不到，所以**没有「回到这台」按钮**，只有快捷键和推回来。
 - 退出快捷键 `Ctrl+Alt+Esc`（macOS `Control+Option+Esc`），对方断开时指针自动回来。
+- **锁定**：共享继续开着，指针留在这台，不再穿过任何边（打游戏、全屏演示时用）。`RemoteInputWorkspaceSnapshot.captureLocked`，`RemoteInputWorkspaceCoordinator.setCaptureLocked` 改它。锁定只停掉本机的原生采集（Windows 上钩子也卸掉），对方的会话和连接原样保留，所以解锁只是重新开始采集。没有协议改动，对方看不出区别。
+  - 只在指针在这台时能锁；指针在别的设备上时不处理（那边可能还按着键），先让它回来。
+  - 随工作区结束，不保存：重新开启共享一定是没锁的。
+  - 快捷键默认 `Ctrl+Alt+L`（macOS `⌃⌥L`），在「设置 → 系统」里可以改（见下面的设置表），锁定和解锁用同一个。只在共享开着时向系统注册（`RemoteInputLockHotKey`）。Linux Wayland 没有应用能申请的全局快捷键，不注册，设置里也不显示，也不在界面上写它。页脚写的是现在设的那个。
+  - 锁定时采集已经停了，`Ctrl+Alt+Esc` 不再起作用，没有什么需要收回。
+  - **没做**：指针已经顶在共享的边上时，Windows 的键盘钩子会先拿到按键，这时锁定快捷键可能按了没反应；采集那一层还不认这个快捷键。
 - **Windows 上的管理员窗口**（任务管理器等提权程序）：Windows 不让普通程序给它送键鼠，也不让普通程序听见它在前台时的鼠标。装了键鼠服务并打开「锁屏与 UAC 时接收键鼠」里允许 UAC 的开关时，两个方向都照常：被控时由服务送键鼠；当控制端时，推到共享的那条边，服务放行，Whisper 拿到前台再过去，过去期间盖一层几乎透明的窗口防止点击漏到管理员窗口上，回来时把前台还给它。服务是旧版（需更新）时，推到边上旁边出一个黑色胶囊「前面是管理员窗口：单击一下，再移过去」（`inputElevatedHint`），单击一下就能过。开关关着时被控端把指针交还，不会卡住。窗口流转操作管理员窗口时把它提到前台，用真实的键鼠。
 - 手机不能当被控端。
 
-**页面**（电脑），侧栏顶部进入，像系统设置的显示器排列。工具栏右边是总开关。内边距 0 / 20 / 14，分块间距 14。
+**页面**（电脑），侧栏顶部进入，像系统设置的显示器排列。工具栏右边是总开关；开启时开关左边多一个 `tinted` 按钮「锁定在这台」，锁定后换成「解锁」，间距 8。内边距 0 / 20 / 14，分块间距 14。
 
 1. **画布**：占满剩余高度（最少 240），圆角 `m`，底 `fill`，内阴影 `inset 0 1px 3px rgba(0,0,0,.05)`。内容按比例缩放居中，四周留 28，每逻辑像素最多 0.13。屏幕增减时缩放走 `smooth`。
 2. **屏幕块**：按真实比例。圆角 `xs`，壁纸渐变，顶部 7%（至少 4）的白色半透明菜单栏，整体压一层渐暗，阴影 `0 2px 8px rgba(0,0,0,.2)`。多块屏幕分开画，间隙 2。名字在中间（`note` 半粗，白字），下面一行状态只写：等待确认、无法控制（连着但键鼠没起来，原因在底部）、正在控制。屏幕太矮（<44）时不显示状态。
@@ -352,6 +358,7 @@
 4. **底部**（最小高 28，`note`）：
    - 没选中、没开启：「拖动屏幕来排列。指针从相接的边过去。」
    - 没选中、开启：「按 ⌃⌥Esc 收回键鼠」，这是安全出口，不能省。
+   - 没选中、已锁定：「已锁定在这台，按 ⌃⌥L 解锁」，快捷键放在 `kbd` 里。系统没把快捷键给这个应用时只写「已锁定在这台，指针不会移到其他设备」。取代上一条，因为锁定时没有指针会过去。
    - 选中屏幕：名字、分辨率、「在右边」，失败时写原因和「重试」，右边「移出」。
 
 **交互**：
@@ -375,7 +382,9 @@
 | 对方没有信任这台（`remoteInputPeerMustTrustThisDevice`） | 屏幕写「没有连上」，选中看原因 |
 | 冲突 | 布局自动贴回后不应出现；如果对方上报的屏幕变了，自动重排一次 |
 
-入口：`lib/new_ui/input/shell_input_page.dart`，数据 `RemoteInputWorkspaceCoordinator` 和 `RemoteInputWorkspaceSnapshot`。
+**锁定时**，玩游戏的人看不到这个页面：小岛显示键盘图标和「键鼠锁定在这台」（`StatusMoment`，家是键鼠页，所以页面开着时不重复显示），托盘里键鼠一格写「已锁定在这台」。独占全屏的游戏上这两处大概率盖不住，没验证过。
+
+入口：`lib/new_ui/input/shell_input_page.dart`（页脚和锁定按钮在 `input_footer.dart`），数据 `RemoteInputWorkspaceCoordinator` 和 `RemoteInputWorkspaceSnapshot`。
 
 ## 共享链接
 
@@ -655,6 +664,7 @@ log.txt · 发到 iMac · 57%          传输中才有，灰的，不能点
 | 系统 | 关闭时隐藏到托盘 | 开关 | 桌面 | `close2tray` :661 |
 | 系统 | 启用截图快捷键 | 开关，现在在对话框里（`lib/widget/screenshot_controls.dart`） | 桌面 | — |
 | 系统 | 截图快捷键 | 录制按钮，启用时才显示。注册失败时写 `screenshotShortcutUnavailable` | 桌面 | `screenshotShortcutTitle` :561 |
+| 系统 | 键鼠锁定快捷键 | 录制按钮，紧跟截图快捷键。默认 `Ctrl+Alt+L`（macOS `⌃⌥L`）；和截图快捷键、快速发送的快捷键不能相同；改得和默认不同时下面出现一行「恢复默认快捷键」（`screenshotShortcutReset`）。没有全局快捷键的桌面（Linux Wayland）整组不显示。系统不给这个组合时报 `screenshotShortcutFailed`，原来的留着 | 桌面（有全局快捷键的） | `settingsInputLockShortcutTitle` |
 | 系统 | 锁屏与 UAC 时接收键鼠 | 一行：标题，右边状态加按钮（未安装 + 安装、需更新 + 修复、运行中或未运行 + 卸载），都要管理员确认。进行中写 `windowsLockScreenInputWorking`，没有按钮 | Windows | `windowsLockScreenInput` :626 |
 | 系统 | 窗口流转组件 | 两行：标题加 `gnomeHelperHint`，右边状态加按钮（`gnomeHelperNotInstalled`、`gnomeHelperNeedsRelogin`、`gnomeHelperReady`）。进行中写 `gnomeHelperWorking` | Linux，只有 GNOME 的 Wayland 会话才显示（`lib/window_stream/linux/gnome_shell_helper.dart`） | `GnomeHelperTile` :659 |
 | 共享与权限 | 辅助功能、屏幕与系统录音、仅系统录音 | **没允许才有这一行**，写未允许（`macPermissionDenied`），整行点开系统设置 | macOS | — |
