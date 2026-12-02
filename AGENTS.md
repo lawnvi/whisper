@@ -81,9 +81,9 @@ CI runs `flutter pub get`, `flutter analyze`, the size check, a check that gener
 
 ## Code Organization
 
-The code base grew by adding to whatever file was nearest. These rules stop that; `dart run tool/check_sizes.dart` enforces the first one in CI.
+The code base grew by adding to whatever file was nearest. These rules stop that; `dart run tool/check_sizes.dart` checks the first one in CI.
 
-- **Size.** A Dart file stays under 1000 lines, a native file (Swift, C/C++, Kotlin, Java) under 1500. Files already over it are listed in `tool/size_baseline.txt` and may only shrink: split before adding to them, then run `dart run tool/check_sizes.dart --update`. Aim for functions under 60 lines; one over 150 lines is a split waiting to happen.
+- **Size.** A Dart file stays under 1000 lines, a native file (Swift, C/C++, Kotlin, Java) under 1500. Files already over it are listed in `tool/size_baseline.txt`. New logic with a job of its own goes in a new file. A small change that belongs in a big file (a call site, a few dozen lines) is made there: don't move code out just to offset what you add, and split only along a real seam, a piece with its own job that depends little on the rest. When a listed file grows, raise its line in the baseline by hand and say in the commit message why it could not go elsewhere; the check fails until you do, so growth is never silent. `dart run tool/check_sizes.dart --update` only lowers entries, after a real split. Aim for functions under 60 lines; one over 150 lines is a split waiting to happen.
 - **One job per file.** A new feature gets its own files in its subsystem instead of a section in a big one. `lib/socket/svrmanager.dart` only connects and routes: a new message type is handled by its subsystem's coordinator. Pages assemble widgets; what decides what is sent or started lives in a coordinator or controller beside them.
 - **One native plugin per file.** `macos/Runner/MainFlutterWindow.swift` sets up the window and registers plugins; each plugin's code lives in its own file. The same goes for the Windows and Linux runners.
 - **Write it once.** Logic that every platform needs goes in Dart, with only the system calls in native code. Before writing a helper, search for an existing one; a block copied a second time gets extracted.

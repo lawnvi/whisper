@@ -1,6 +1,7 @@
 // Keeps source files from growing past a size where nobody can hold them in
 // their head. New files stay under the limit; files already over it are
-// listed in tool/size_baseline.txt and may only shrink.
+// listed in tool/size_baseline.txt. Growth there is not forbidden, only never
+// silent: raise the file's line by hand and say why in the commit message.
 //
 //   dart run tool/check_sizes.dart           fail on files over their limit
 //   dart run tool/check_sizes.dart --update  lower the baseline after a split
@@ -84,7 +85,8 @@ Future<void> main(List<String> args) async {
     } else if (entry.value > allowed) {
       problems.add(
         '${entry.key}: grew to ${entry.value} lines from $allowed; '
-        'split it before adding more',
+        'put the new code in a file of its own, or if it belongs here raise '
+        'its line in $baselinePath by hand and say why in the commit message',
       );
       next[entry.key] = allowed;
     } else {
@@ -100,7 +102,10 @@ Future<void> main(List<String> args) async {
 
   if (update) {
     if (problems.isNotEmpty || uiSocketProblems.isNotEmpty) {
-      stderr.writeln('The baseline only goes down. Fix these first:');
+      stderr.writeln(
+        '--update only lowers the baseline, so it will not run until these '
+        'are fixed:',
+      );
       problems.forEach(stderr.writeln);
       uiSocketProblems.forEach(stderr.writeln);
       exit(1);
@@ -109,8 +114,10 @@ Future<void> main(List<String> args) async {
     baselineFile.writeAsStringSync(
       '# Files already over the size limit (Dart $dartLimit, native '
       '$nativeLimit lines).\n'
-      '# They may only shrink: run `dart run tool/check_sizes.dart --update` '
-      'after a split.\n'
+      '# Entries go down: run `dart run tool/check_sizes.dart --update` after a '
+      'split.\n'
+      '# Raising one is a deliberate edit by hand, explained in the commit '
+      'message.\n'
       '${paths.map((path) => '${next[path]} $path').join('\n')}\n',
     );
     stdout.writeln('${paths.length} files over the limit recorded.');
