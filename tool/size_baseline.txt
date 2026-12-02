@@ -19,7 +19,7 @@
 1475 lib/remote_input/mobile_control_screen.dart
 1477 lib/remote_input/remote_clipboard_transfer.dart
 2108 lib/remote_input/remote_input_coordinator.dart
-1535 lib/remote_input/remote_input_workspace_coordinator.dart
+1600 lib/remote_input/remote_input_workspace_coordinator.dart
 1111 lib/share_links/share_server.dart
 4596 lib/socket/file_transfer_engine.dart
 1093 lib/socket/peer_socket_session.dart
@@ -31,8 +31,8 @@
 1378 lib/window_stream/remote/window_stream_host.dart
 1355 lib/window_stream/window_stream_coordinator.dart
 6676 linux/remote_input_plugin.cc
-4129 macos/Runner/MainFlutterWindow.swift
+4150 macos/Runner/MainFlutterWindow.swift
 1746 packages/window_stream_native/linux/receiver/surface.cc
 1864 packages/window_stream_native/windows/receiver/surface.cpp
 1602 packages/window_stream_native/windows/receiver/volume_control.cpp
-3832 windows/runner/remote_input_plugin.cpp
+3851 windows/runner/remote_input_plugin.cpp

@@ -104,11 +104,12 @@ class HotKeyManagerLockRegistry implements RemoteInputLockHotKeyRegistry {
 /// is live, so nobody who does not share a keyboard loses a global shortcut to
 /// it.
 ///
-/// While the pointer is on another device the keyboard is not this one's, so
-/// the shortcut is not seen there; it is for the pointer that is here. A
-/// pointer pressed against a shared edge can have the key taken by capture
-/// first (on Windows at least): lock before it gets there. Capture does not
-/// recognise this shortcut itself yet.
+/// While capture is armed its keyboard hook sees the keys before the system
+/// does, and swallows them when the pointer is at a shared edge or on another
+/// device (measured on Windows: docs/records/2026-12-02-lock-hotkey-vs-keyboard-hook.md).
+/// So capture recognises this shortcut itself too, from [publish], and says
+/// `lock` when it is pressed; the system shortcut is what works the rest of the
+/// time, and always for unlocking, as nothing is captured then.
 class RemoteInputLockHotKey extends ChangeNotifier {
   RemoteInputLockHotKey({
     required Listenable changes,
@@ -120,13 +121,15 @@ class RemoteInputLockHotKey extends ChangeNotifier {
     RemoteInputLockHotKeyRegistry? registry,
     Future<String?> Function()? load,
     Future<void> Function(String value)? save,
+    void Function(String spec)? publish,
   }) : _changes = changes,
        _live = live,
        _locked = locked,
        _setLocked = setLocked,
        _registry = registry ?? HotKeyManagerLockRegistry(),
        _load = load ?? (() async => null),
-       _save = save ?? ((_) async {});
+       _save = save ?? ((_) async {}),
+       _publish = publish;
 
   static const defaultShortcut = ScreenshotShortcut(
     key: 'L',
@@ -145,6 +148,7 @@ class RemoteInputLockHotKey extends ChangeNotifier {
       setLocked: workspace.setCaptureLocked,
       macOS: Platform.isMacOS,
       windows: Platform.isWindows,
+      publish: (spec) => workspace.lockHotkey = spec,
       load: () async =>
           (await SharedPreferences.getInstance()).getString(_preferencesKey),
       save: (value) async {
@@ -166,6 +170,7 @@ class RemoteInputLockHotKey extends ChangeNotifier {
   final RemoteInputLockHotKeyRegistry _registry;
   final Future<String?> Function() _load;
   final Future<void> Function(String value) _save;
+  final void Function(String spec)? _publish;
   Future<void> _applying = Future<void>.value();
   bool _started = false;
   bool _registered = false;
@@ -182,6 +187,18 @@ class RemoteInputLockHotKey extends ChangeNotifier {
   /// In the platform's own notation: ⌃⌥L, Ctrl+Alt+L.
   String get label => shortcut.label(macOS: macOS, windows: windows);
 
+  /// The way capture is told: "ctrl+alt+l". Capture recognises the shortcut
+  /// itself while it is armed, because there its hook sees the keys before the
+  /// system shortcut does.
+  @visibleForTesting
+  static String specOf(ScreenshotShortcut shortcut) => <String>[
+    if (shortcut.control) 'ctrl',
+    if (shortcut.alt) 'alt',
+    if (shortcut.shift) 'shift',
+    if (shortcut.meta) 'meta',
+    shortcut.key.toLowerCase(),
+  ].join('+');
+
   /// The system has the shortcut, so it is worth telling the user about.
   bool get registered => _registered;
 
@@ -192,6 +209,7 @@ class RemoteInputLockHotKey extends ChangeNotifier {
     if (_started) return;
     _started = true;
     _changes.addListener(_sync);
+    _publish?.call(specOf(shortcut));
     unawaited(_enqueue(_loadSaved));
     _sync();
   }
@@ -244,6 +262,7 @@ class RemoteInputLockHotKey extends ChangeNotifier {
       );
       if (candidate.isQuickSendShortcut(macOS: macOS)) return;
       shortcut = candidate;
+      _publish?.call(specOf(shortcut));
       notifyListeners();
     } catch (_) {
       // What was saved is unreadable: the default it is.
@@ -299,6 +318,7 @@ class RemoteInputLockHotKey extends ChangeNotifier {
       rethrow;
     }
     shortcut = candidate;
+    _publish?.call(specOf(shortcut));
     if (keep) {
       _registered = true;
       _refused = false;

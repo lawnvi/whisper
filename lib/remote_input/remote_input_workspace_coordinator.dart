@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import 'package:whisper/helper/helper.dart';
 import 'package:whisper/helper/privacy_log.dart';
 import 'package:whisper/remote_input/remote_input_coordinator.dart';
+import 'package:whisper/remote_input/remote_input_exit_shortcut.dart';
 import 'package:whisper/remote_input/remote_input_failure_reason.dart';
 import 'package:whisper/remote_input/remote_input_key_translation.dart';
 import 'package:whisper/remote_input/remote_input_lifecycle.dart';
@@ -418,24 +419,50 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
     return _lifecycle.stop(notifyPeer: true);
   }
 
+  /// The lock shortcut as capture should recognise it ("ctrl+alt+l"), empty
+  /// for none. Capture takes it when it starts, so a change while it is armed
+  /// starts it again; while the pointer is away it waits for the next start,
+  /// as starting would bring the pointer back.
+  String get lockHotkey => _lockHotkey;
+  String _lockHotkey = '';
+  set lockHotkey(String value) {
+    if (value == _lockHotkey) return;
+    _lockHotkey = value;
+    if (_snapshot.isControllerLive) unawaited(_rearmCapture());
+  }
+
   /// Keeps the pointer on this device, or lets it cross again. Locking stops
   /// native capture and nothing else: targets, transports and the controlled
   /// devices' sessions stay, so unlocking is only arming again, with whatever
-  /// the layout is by then. False when it was not done: no live workspace, or
-  /// the pointer is on another device, where keys may be held and which has to
-  /// give it back first.
+  /// the layout is by then. When the pointer is on a controlled device it
+  /// comes back, and what was held down there is let go. False when it was not
+  /// done: no live workspace, or native capture failed.
   Future<bool> setCaptureLocked(bool locked) => _enqueueRouting(() async {
     if (!_snapshot.isControllerLive) return false;
     if (_snapshot.captureLocked == locked) return true;
-    if (locked && _snapshot.activePeerId.isNotEmpty) return false;
-    final generation = _lifecycle.generation;
+    if (locked) _takePointerBack();
     _setSnapshot(_snapshot.copyWith(captureLocked: locked));
-    try {
+    return _captureChange(() async {
       if (!locked) {
         await _refreshCapture();
       } else if (_targets.values.any((t) => t.snapshot.isConnected)) {
         await _platform.stopCapture(sessionId: _snapshot.workspaceSessionId);
       }
+    });
+  });
+
+  Future<bool> _rearmCapture() => _enqueueRouting(() {
+    if (_snapshot.captureLocked || _snapshot.activePeerId.isNotEmpty) {
+      return false;
+    }
+    return _captureChange(_refreshCapture);
+  });
+
+  /// A change to native capture. One that fails fails the workspace.
+  Future<bool> _captureChange(Future<void> Function() change) async {
+    final generation = _lifecycle.generation;
+    try {
+      await change();
     } catch (error) {
       if (generation != _lifecycle.generation) return false;
       await _failController(
@@ -447,7 +474,48 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
       return false;
     }
     return generation == _lifecycle.generation;
-  });
+  }
+
+  /// The pointer is on a controlled device and goes back without that device
+  /// giving it: the keys this side sent down there and has not seen come up
+  /// are released, as a stopped session would have.
+  void _takePointerBack() {
+    final target = _targets[_snapshot.activePeerId];
+    if (target == null) return;
+    for (final pressed in _pressedKeyFrames.values) {
+      final payload = _jsonPayload(pressed);
+      if (payload == null) continue;
+      _sendRoutedPacket(
+        target,
+        RemoteInputPacketFrame(
+          sessionId: pressed.sessionId,
+          sequence: 0,
+          timestampMicros: DateTime.now().microsecondsSinceEpoch,
+          eventType: RemoteInputEventType.key,
+          payload: Uint8List.fromList(
+            utf8.encode(
+              jsonEncode(<String, dynamic>{...payload, 'down': false}),
+            ),
+          ),
+        ),
+      );
+    }
+    _pressedKeyFrames.clear();
+    _clearActiveCaptureRoute(target);
+    _snapshot = _snapshot.copyWith(
+      status: RemoteInputWorkspaceStatus.armed,
+      activePeerId: '',
+    );
+  }
+
+  void _handlePlatformRelease(PlatformRemoteInputRelease release) {
+    if (release.sessionId != _snapshot.workspaceSessionId) return;
+    if (release.reason == remoteInputLockReleaseReason) {
+      unawaited(setCaptureLocked(true));
+      return;
+    }
+    unawaited(stopControllerWorkspace());
+  }
 
   Future<void> _failController(RemoteInputFailureReason reason) async {
     final stopping = stopControllerWorkspace();
@@ -937,6 +1005,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
         sessionId: sessionId,
         edge: primaryMapping?.sourceEdge ?? primaryTarget.request.layoutEdge,
         releaseHotkey: primaryTarget.request.releaseHotkey,
+        lockHotkey: _lockHotkey,
         displayId:
             primaryMapping?.sourceDisplayId ??
             primaryTarget.request.sourceDisplayId,
@@ -1052,11 +1121,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
 
   void _ensureSubscriptions() {
     _inputSubscription ??= _platform.inputEvents.listen(_handleInputEvent);
-    _releaseSubscription ??= _platform.releases.listen((release) {
-      if (release.sessionId == _snapshot.workspaceSessionId) {
-        unawaited(stopControllerWorkspace());
-      }
-    });
+    _releaseSubscription ??= _platform.releases.listen(_handlePlatformRelease);
     _errorSubscription ??= _platform.errors.listen((error) {
       if (error.sessionId == _snapshot.workspaceSessionId) {
         _traceWorkspace(

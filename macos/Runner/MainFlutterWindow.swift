@@ -956,6 +956,8 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
   private var captureSegments: [(start: CGFloat, end: CGFloat)] = []
   private var captureRoutes: [CaptureRoute] = []
   private var releaseHotkey = "ctrl+alt+esc"
+  /// Keeps the pointer on this device rather than ending the sharing.
+  private var lockHotkey: RemoteInputHotkey?
   private var captureActive = false
   private var captureRequiresInteriorRearm = false
   private var suppressLocalPasteKeyUp = false
@@ -1026,6 +1028,7 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
       }
       let edge = args["edge"] as? String ?? "right"
       let releaseHotkey = args["releaseHotkey"] as? String ?? "ctrl+alt+esc"
+      let lockHotkey = args["lockHotkey"] as? String ?? ""
       let displayId = args["displayId"] as? String ?? ""
       let segmentStart = doubleValue(args["segmentStart"])
       let segmentEnd = doubleValue(args["segmentEnd"])
@@ -1040,6 +1043,7 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
         segments: segments,
         routes: routes,
         releaseHotkey: releaseHotkey,
+        lockHotkey: lockHotkey,
         result: result)
 
     case "stopCapture":
@@ -1191,6 +1195,7 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
     segments: [(start: CGFloat, end: CGFloat)],
     routes: [CaptureRoute],
     releaseHotkey: String,
+    lockHotkey: String,
     result: @escaping FlutterResult
   ) {
     guard ensureAccessibilityPermission() else {
@@ -1212,6 +1217,7 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
     captureSegments = segments
     captureRoutes = routes
     self.releaseHotkey = releaseHotkey
+    self.lockHotkey = RemoteInputHotkey(lockHotkey)
     captureActive = false
     captureRequiresInteriorRearm = false
     suppressLocalPasteKeyUp = false
@@ -1355,6 +1361,12 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
     }
     if isReleaseHotkey(type: type, event: event) {
       emitCaptureRelease(reason: "hotkey")
+      return true
+    }
+    // Capture stops with it, so the keys let go of after this one cannot start
+    // it again at the edge. The sharing goes on.
+    if isLockHotkey(type: type, event: event) {
+      emitCaptureRelease(reason: "lock")
       return true
     }
     if !captureActive && interceptLocalPasteShortcut(type: type, event: event) {
@@ -3083,6 +3095,15 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
     return keyCode == 53 &&
       flags.contains(.maskControl) &&
       flags.contains(.maskAlternate)
+  }
+
+  private func isLockHotkey(type: CGEventType, event: CGEvent) -> Bool {
+    guard type == .keyDown, let lockHotkey else {
+      return false
+    }
+    return lockHotkey.matches(
+      keyCode: event.getIntegerValueField(.keyboardEventKeycode),
+      flags: event.flags)
   }
 
   private func captureActivationCrossing(

@@ -285,9 +285,9 @@ To play a game or present full screen without the pointer being pushed onto anot
 - You can change the shortcut in "Settings → System → Keyboard and mouse lock shortcut": click it, press the new combination, `Esc` gives up; after a change, "Restore default shortcut" puts it back. It needs `Ctrl`, `Alt` or `Command`, and cannot be the same as the screenshot shortcut or the quick-send shortcut. When the system will not give the combination (another program holds it, for example), you are told it could not be saved and the old shortcut stays.
 - The shortcut only works while sharing is on. The lock lasts until this sharing session ends; turning sharing on again always starts unlocked.
 - While locked, the island and the keyboard and mouse entry in the tray say "Keyboard and mouse locked to this device" and "Locked to this device".
-- You cannot lock while the pointer is on another device. Press `Ctrl+Alt+Esc` to bring it back first. That shortcut does nothing while locked, because there is no pointer on the other side.
+- While the pointer is on another device you cannot click the button; press the lock shortcut then, and the pointer comes back to this device, locked, and the keys held down on the other side are released. `Ctrl+Alt+Esc` does nothing while locked, because there is no pointer on the other side.
 - A Linux Wayland session has no such shortcut, and Settings does not show the entry; use the button. When another program holds the shortcut, the interface does not show it either, and the button is the way.
-- When the pointer is already pressed against a shared edge (for example scrolling a game's map), the shortcut may do nothing; this is known on Windows. Lock before you start the game.
+- On Windows and macOS, with sharing on and the pointer pressed against a shared edge (for example scrolling a game's map), Whisper recognises the shortcut itself and locks too. On Linux the shortcut may do nothing then; lock before you start the game.
 
 ### Permissions and platform limits
 

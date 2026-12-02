@@ -1272,6 +1272,41 @@ void main() {
         await pumpEventQueue();
       }
 
+      Future<void> nativeKey({
+        required bool down,
+        required int keyCode,
+        String? semantic,
+      }) async {
+        await platform.handleNativeMethodCall(
+          MethodCall('onInputEvent', <String, dynamic>{
+            'sessionId': 'workspace-1',
+            'sequence': 5,
+            'timestampMicros': 5,
+            'eventType': 'key',
+            'payload': Uint8List.fromList(
+              utf8.encode(
+                jsonEncode(<String, dynamic>{
+                  'down': down,
+                  'keyCode': keyCode,
+                  'modifierSemantic': ?semantic,
+                }),
+              ),
+            ),
+          }),
+        );
+        await pumpEventQueue();
+      }
+
+      Future<void> nativeReleases(String reason) async {
+        await platform.handleNativeMethodCall(
+          MethodCall('onRelease', <String, dynamic>{
+            'sessionId': 'workspace-1',
+            'reason': reason,
+          }),
+        );
+        await pumpEventQueue();
+      }
+
       Iterable<MethodCall> started() =>
           calls.where((call) => call.method == 'startCapture');
 
@@ -1313,18 +1348,40 @@ void main() {
         expect(locked.snapshot.captureLocked, isFalse);
       });
 
-      test('does not lock while the pointer is on another device', () async {
-        final locked = await start(['peer-b', 'peer-c']);
-        await nativeCrossesInto('peer-c|route-c');
-        expect(locked.snapshot.activePeerId, 'peer-c');
-        calls.clear();
+      test(
+        'locking with the pointer away brings it back and lets go',
+        () async {
+          final locked = await start(['peer-b', 'peer-c']);
+          await nativeCrossesInto('peer-c|route-c');
+          await nativeKey(down: true, keyCode: 59, semantic: 'control');
+          await nativeKey(down: true, keyCode: 58, semantic: 'alt');
+          await nativeKey(down: true, keyCode: 0);
+          await nativeKey(down: false, keyCode: 0);
+          expect(locked.snapshot.activePeerId, 'peer-c');
+          final sent = transports['peer-c.local']!.sentPackets;
+          sent.clear();
+          calls.clear();
 
-        expect(await locked.setCaptureLocked(true), isFalse);
+          expect(await locked.setCaptureLocked(true), isTrue);
 
-        expect(locked.snapshot.captureLocked, isFalse);
-        expect(locked.snapshot.activePeerId, 'peer-c');
-        expect(calls, isEmpty);
-      });
+          expect(locked.snapshot.captureLocked, isTrue);
+          expect(locked.snapshot.activePeerId, isEmpty);
+          expect(locked.snapshot.status, RemoteInputWorkspaceStatus.armed);
+          expect(calls.map((call) => call.method), ['stopCapture']);
+          // What was still down there comes up, and nothing else is sent.
+          final released = [
+            for (final packet in sent)
+              jsonDecode(utf8.decode(packet.payload)) as Map<String, dynamic>,
+          ];
+          expect(released.map((payload) => payload['keyCode']), [59, 58]);
+          expect(released.every((payload) => payload['down'] == false), isTrue);
+          expect(
+            sent.every((p) => p.eventType == RemoteInputEventType.key),
+            isTrue,
+          );
+          expect(transports['peer-c.local']!.closed, isFalse);
+        },
+      );
 
       test('ignores a crossing that was already on its way', () async {
         final locked = await start(['peer-b', 'peer-c']);
@@ -1334,6 +1391,49 @@ void main() {
 
         expect(locked.snapshot.activePeerId, isEmpty);
         expect(transports['peer-c.local']!.sentPackets, isEmpty);
+      });
+
+      test('the lock shortcut locks, the exit shortcut still stops', () async {
+        final locked = await start(['peer-b']);
+
+        await nativeReleases('lock');
+        expect(locked.snapshot.captureLocked, isTrue);
+        expect(locked.isControllerLive, isTrue);
+
+        await nativeReleases('hotkey');
+        expect(locked.snapshot.status, RemoteInputWorkspaceStatus.idle);
+        expect(locked.snapshot.captureLocked, isFalse);
+      });
+
+      test('capture is told the shortcut, and again when it changes', () async {
+        final locked = await start(['peer-b']);
+        expect((started().single.arguments as Map)['lockHotkey'], isNull);
+
+        calls.clear();
+        locked.lockHotkey = 'ctrl+alt+l';
+        await pumpEventQueue();
+        expect((started().single.arguments as Map)['lockHotkey'], 'ctrl+alt+l');
+
+        // Not while locked: nothing is captured to be told.
+        await locked.setCaptureLocked(true);
+        calls.clear();
+        locked.lockHotkey = 'ctrl+alt+k';
+        await pumpEventQueue();
+        expect(calls, isEmpty);
+        await locked.setCaptureLocked(false);
+        expect((started().single.arguments as Map)['lockHotkey'], 'ctrl+alt+k');
+      });
+
+      test('a changed shortcut waits while the pointer is away', () async {
+        final locked = await start(['peer-b', 'peer-c']);
+        await nativeCrossesInto('peer-c|route-c');
+        calls.clear();
+
+        locked.lockHotkey = 'ctrl+alt+l';
+        await pumpEventQueue();
+
+        expect(calls, isEmpty);
+        expect(locked.snapshot.activePeerId, 'peer-c');
       });
 
       test('can not be locked without a workspace, and ends with it', () async {

@@ -1,5 +1,6 @@
 #include "remote_input_plugin.h"
 #include "remote_input_cursor.h"
+#include "remote_input_hotkey.h"
 #include "remote_input_service_client.h"
 #include "remote_input_wheel_capture.h"
 
@@ -1062,7 +1063,7 @@ class RemoteInputPlugin : public flutter::Plugin {
   }
 
   bool HandleLowLevelKeyboard(WPARAM wparam, const KBDLLHOOKSTRUCT* keyboard,
-                              bool release_hotkey) {
+                              bool release_hotkey, bool lock_hotkey) {
     if (capture_session_id_.empty() || keyboard == nullptr) {
       return false;
     }
@@ -1071,6 +1072,13 @@ class RemoteInputPlugin : public flutter::Plugin {
     const auto virtual_key = static_cast<USHORT>(keyboard->vkCode);
     if (down && release_hotkey) {
       EmitRelease("hotkey");
+      StopCapture();
+      return true;
+    }
+    // Capture stops here for the same reason as above: the keys let go of
+    // after this one must not start it again at the edge. The sharing goes on.
+    if (down && lock_hotkey) {
+      EmitRelease("lock");
       StopCapture();
       return true;
     }
@@ -1116,7 +1124,7 @@ class RemoteInputPlugin : public flutter::Plugin {
       KBDLLHOOKSTRUCT keyboard{};
       keyboard.vkCode = static_cast<DWORD>(wparam & 0xffff);
       HandleLowLevelKeyboard((lparam & 1) ? WM_KEYDOWN : WM_KEYUP,
-                             &keyboard, (lparam & 2) != 0);
+                             &keyboard, (lparam & 2) != 0, (lparam & 4) != 0);
       return true;
     }
     if (message == kRemoteInputWheelMessage) {
@@ -1215,6 +1223,9 @@ class RemoteInputPlugin : public flutter::Plugin {
                                        ? nullptr
                                        : GetMapValue<std::string>(
                                              *args, "releaseHotkey");
+      const auto* lock_hotkey = args == nullptr
+                                    ? nullptr
+                                    : GetMapValue<std::string>(*args, "lockHotkey");
       const auto* display_id = args == nullptr
                                    ? nullptr
                                    : GetMapValue<std::string>(*args, "displayId");
@@ -1244,7 +1255,8 @@ class RemoteInputPlugin : public flutter::Plugin {
       const auto error = StartCapture(
           *session_id, edge == nullptr ? "right" : *edge,
           display_id == nullptr ? "" : *display_id, segment, segments, routes,
-          release_hotkey == nullptr ? "ctrl+alt+esc" : *release_hotkey);
+          release_hotkey == nullptr ? "ctrl+alt+esc" : *release_hotkey,
+          lock_hotkey == nullptr ? "" : *lock_hotkey);
       if (error.has_value()) {
         result->Error("remote-input-capture-unavailable", error.value());
         return;
@@ -1464,7 +1476,8 @@ class RemoteInputPlugin : public flutter::Plugin {
                                           EdgeSegment segment,
                                           std::vector<EdgeSegment> segments,
                                           std::vector<CaptureRoute> routes,
-                                          std::string release_hotkey) {
+                                          std::string release_hotkey,
+                                          std::string lock_hotkey) {
     StopCapture();
     capture_session_id_ = std::move(session_id);
     capture_edge_ = std::move(edge);
@@ -1486,6 +1499,7 @@ class RemoteInputPlugin : public flutter::Plugin {
     sequence_ = 0;
     ++keyboard_hook_generation_;
     hook_release_hotkey_ = release_hotkey_ == "ctrl+alt+esc";
+    hook_lock_hotkey_ = RemoteInputHotkey::Parse(lock_hotkey);
     RefreshHookCaptureGeometry();
     hook_can_activate_keyboard_.store(true);
     const bool raw_input_registered = RegisterRawInput(true);
@@ -1748,14 +1762,16 @@ class RemoteInputPlugin : public flutter::Plugin {
             keyboard->vkCode == VK_ESCAPE &&
             (pressed[VK_CONTROL] || pressed[VK_LCONTROL] || pressed[VK_RCONTROL]) &&
             (pressed[VK_MENU] || pressed[VK_LMENU] || pressed[VK_RMENU]);
+        const bool lock = down && !release &&
+            g_plugin->hook_lock_hotkey_.Matches(keyboard->vkCode, pressed);
         const bool suppress =
-            (g_plugin->hook_suppress_keyboard_.load() || release ||
+            (g_plugin->hook_suppress_keyboard_.load() || release || lock ||
              g_plugin->IsHookCursorAtCaptureEdge()) &&
             !g_plugin->HookOwnerIsHung();
         const WPARAM key = keyboard->vkCode |
             (g_plugin->keyboard_hook_generation_ << 16);
         if (suppress && PostMessage(g_plugin->window_, kKeyboardInputMessage, key,
-                                   (down ? 1 : 0) | (release ? 2 : 0))) {
+                                   (down ? 1 : 0) | (release ? 2 : 0) | (lock ? 4 : 0))) {
           return 1;
         }
       }
@@ -3768,6 +3784,9 @@ class RemoteInputPlugin : public flutter::Plugin {
   std::atomic<bool> hook_can_activate_keyboard_{false};
   std::shared_ptr<const HookCaptureGeometry> hook_capture_geometry_;
   bool hook_release_hotkey_ = true;
+  // Keeps the pointer on this device rather than ending the sharing. Written
+  // before the hook thread starts and only read by it.
+  RemoteInputHotkey hook_lock_hotkey_;
   std::array<bool, 256> hook_pressed_keys_{};
   std::mutex raw_mouse_mutex_;
   std::deque<RAWMOUSE> raw_mouse_queue_;

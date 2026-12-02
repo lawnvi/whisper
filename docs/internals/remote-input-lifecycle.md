@@ -40,19 +40,26 @@
 
 - **锁定** = 停掉原生采集（`stopCapture`，Windows 上钩子和 raw input 也卸掉），目标、传输通道和被控端会话都不动。没有设成“钩子还在、只忽略边缘”：Windows 的低级钩子在武装期间一直挂在系统输入路径上，锁定正是为了不碰这条路径。
 - **解锁** = `_refreshCapture()`，用当时最新的路由映射重新采集。路由更新、目标重连、新目标接受都走 `_refreshCapture()`，锁定时它直接返回，所以这些变化只更新映射，解锁时一起生效。
-- 指针在别的设备上（`activePeerId` 非空）时拒绝锁定：对方可能还按着键，采集一停就没人替它松开。请求和路由事件走同一个串行队列，所以“锁定与跨出去同时发生”只会有一个先到；采集停下后已在路上的跨出事件在 `_routeInputEvent` 里丢掉。
+- 指针在别的设备上（`activePeerId` 非空）时也能锁，这是采集层发 `lock` 原因的常态：贴边时第一个修饰键就会激活采集，等按到锁定组合键，Ctrl、Alt 已经发给对方了。所以 `_takePointerBack` 先把 `_pressedKeyFrames` 里还没松开的键补发成松开（`down: false`），再清掉活动路由、回到 `armed`。停整个会话时这件事由对方的 `stopInjection` 做，锁定不停会话，只能自己发。鼠标键没有补发：用键盘组合键触发时按着鼠标键的情况没处理。请求和路由事件走同一个串行队列，所以“锁定与跨出去同时发生”只会有一个先到；采集停下后已在路上的跨出事件在 `_routeInputEvent` 里丢掉。
 - 解锁时原生启动失败按采集失败处理（`_failController`）。
 - 快捷键由 `lib/helper/remote_input_lock_hotkey.dart` 通过 `hotkey_manager` 注册，只在工作区存活时持有。默认 `Ctrl+Alt+L`（macOS `⌃⌥L`），用户可以在设置里改，存在 `SharedPreferences` 的 `remote_input_lock_shortcut_v1`，值的类型和截图快捷键共用（`ScreenshotShortcut`，名字是历史遗留）。Linux Wayland 不注册（应用拿不到全局快捷键，宁可不在界面上声称有），设置里也不显示。界面入口见 `docs/design/surfaces.md` 的「键鼠」。
 - 改快捷键（`configure`）与注册走同一个串行队列：先向系统注册新的，成功才保存；系统不给或保存失败就把旧的放回去，状态不变。共享没开时也会注册一下再放掉，只为知道系统肯不肯给。冲突检查分两层：本类只拒绝无效组合和快速发送的快捷键；和截图快捷键互斥由设置页的行（`settings_shortcut_rows.dart`）两边各查一次，避免两个类互相引用。录制时两个快捷键都暂停（`shortcutsPaused`），否则按到当前的会直接触发。
 
+**采集层自己认锁定快捷键**。Windows 的键盘钩子在指针贴着共享边或指针在对方时会先拿走所有按键（`IsHookCursorAtCaptureEdge`、`hook_suppress_keyboard_`），在一台 Windows 11 上用模拟的钩子量过：钩子吞掉按键时系统快捷键一次都不触发（[记录](../records/2026-12-02-lock-hotkey-vs-keyboard-hook.md)）。所以：
+
+- Dart 把快捷键用 `startCapture` 的 `lockHotkey` 传下去（“ctrl+alt+l”，小写、`+` 连接，修饰键是 ctrl、alt、shift、meta；键是字母、数字或 F1 到 F12；至少要有 ctrl、alt、meta 之一）。改了快捷键，协调器的 `lockHotkey` 设值会在指针在本机时重新开始采集（`_rearmCapture`），在对方时等下一次开始。
+- Windows：`windows/runner/remote_input_hotkey.h` 解析和匹配，钩子里（`LowLevelKeyboardProc`）在退出快捷键旁边算一个 `lock` 标志，吞掉这个键，主线程的 `HandleLowLevelKeyboard` 发 `release` 原因 `lock` 并停采集。macOS：`macos/Runner/RemoteInputHotkey.swift`，`handleEvent` 里在退出快捷键之后判断，`emitCaptureRelease(reason: "lock")`。两处都是原生先停采集再通知，是为了松开快捷键时的按键松开事件不会在边上又把采集激活。Dart 收到 `lock` 原因走 `setCaptureLocked(true)`。
+- 匹配只要求列出的修饰键都按着，多按别的修饰键不影响，和退出快捷键一致。键用的是字母的虚拟键（Windows）和物理键码（macOS）；非 QWERTY 键盘上和系统快捷键注册的是不是同一个键，没有核对。
+- **Linux 没做**：没有能运行的环境，不敢提交没编译过的 6000 多行插件里的改动。贴边时锁定快捷键在 Linux 上可能没反应，不贴边时系统快捷键（X11）照常。
+
 没做、也没验证：
 
-- 采集那一层（Windows 键盘钩子、macOS 事件拦截、Linux）还不认锁定快捷键。Windows 的键盘钩子在指针贴着共享边时会先拿走所有按键（`IsHookCursorAtCaptureEdge`），在一台 Windows 11 上用模拟的钩子量过：钩子吞掉按键时系统快捷键一次都不触发（[记录](../records/2026-12-02-lock-hotkey-vs-keyboard-hook.md)）。macOS、Linux 没量。要补就得在三端原生各加一个组合键匹配，并通过 `PlatformRemoteInputRelease.reason` 发给 Dart（目前 Dart 那一边也没有这条路径）。
+- 原生这两处各自在 Windows 11（MSVC，`/W4 /WX`，只编译 `remote_input_plugin.cpp`，没有链接）和 macOS（整个工程 Debug 构建）上编译过；解析和匹配逻辑用临时的单独程序测过。没有在真机上按过快捷键，没有端到端地从贴边或指针在对方那里锁定过。
 - 解锁时指针正停在边上会立刻能跨出去（`startCapture` 不要求先离开边缘）。
 - 独占全屏的游戏里小岛和托盘大概率盖不住，没有别的提示方式。
-- 没在 Windows、Linux 上运行；只有 macOS 开发机上的单元测试和界面渲染。
+- 没在 Linux 上运行；Windows、macOS 只编译过，没有手动操作过。
 
-测试：`test/remote_input_workspace_coordinator_test.dart` 的 “capture lock” 一组（状态、守卫、失败路径），`test/remote_input_lock_hotkey_test.dart`（何时注册、何时放掉、改快捷键的成功与回滚、按键到物理键的对应）。系统是否真的把组合键给了这个应用，只有真机才知道，没测。
+测试：`test/remote_input_workspace_coordinator_test.dart` 的 “capture lock” 一组（状态、守卫、失败路径、`lock` 原因的释放、指针在对方时锁定要松开按住的键、`lockHotkey` 传给采集并在变化时重新开始），`test/remote_input_lock_hotkey_test.dart`（何时注册、何时放掉、改快捷键的成功与回滚、按键到物理键的对应）。系统是否真的把组合键给了这个应用，只有真机才知道，没测。
 
 ## 手机手动控制
 

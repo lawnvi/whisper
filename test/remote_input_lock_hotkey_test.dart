@@ -29,6 +29,7 @@ void main() {
     late bool locked;
     late List<bool> asked;
     late List<String> saved;
+    late List<String> published;
     late _FakeRegistry registry;
     late RemoteInputLockHotKey hotKey;
 
@@ -45,6 +46,7 @@ void main() {
       registry: registry,
       load: () async => stored,
       save: (value) async => saved.add(value),
+      publish: published.add,
     );
 
     setUp(() {
@@ -52,6 +54,7 @@ void main() {
       locked = false;
       asked = <bool>[];
       saved = <String>[];
+      published = <String>[];
       registry = _FakeRegistry();
       hotKey = build()..start();
     });
@@ -132,6 +135,34 @@ void main() {
       expect(hotKey.shortcut, custom);
       expect(registry.held, custom);
       expect(hotKey.label, 'Ctrl+Shift+K');
+    });
+
+    // Capture recognises the shortcut itself while it is armed, so it has to
+    // know the one that is set, in the form its backends read.
+    test('capture is told the shortcut that is set', () async {
+      await pumpEventQueue();
+      expect(published.last, 'ctrl+alt+l');
+
+      await hotKey.configure(custom);
+      expect(published.last, 'ctrl+shift+k');
+
+      await hotKey.stop();
+      published.clear();
+      hotKey = build(stored: jsonEncode(custom.toJson()))..start();
+      await pumpEventQueue();
+      expect(published, ['ctrl+alt+l', 'ctrl+shift+k']);
+    });
+
+    test('a shortcut the system refused is not what capture is told', () async {
+      await pumpEventQueue();
+      registry.refuse.add(custom);
+
+      await expectLater(
+        hotKey.configure(custom),
+        throwsA(isA<PlatformException>()),
+      );
+
+      expect(published.last, 'ctrl+alt+l');
     });
 
     test('a new shortcut replaces the held one and is kept', () async {

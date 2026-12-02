@@ -117,6 +117,9 @@ class RemoteInputPlatform {
     required String sessionId,
     required RemoteInputEdge edge,
     required String releaseHotkey,
+    // Shortcut that keeps the pointer here instead of ending the sharing, in
+    // the form "ctrl+alt+l". Capture backends that do not know it ignore it.
+    String lockHotkey = '',
     String displayId = '',
     int segmentStart = 0,
     int segmentEnd = 0,
@@ -127,6 +130,7 @@ class RemoteInputPlatform {
       'sessionId': sessionId,
       'edge': edge.name,
       'releaseHotkey': releaseHotkey,
+      if (lockHotkey.isNotEmpty) 'lockHotkey': lockHotkey,
       if (elevatedHint.isNotEmpty) 'elevatedHint': elevatedHint,
       if (displayId.isNotEmpty) 'displayId': displayId,
       'segmentStart': segmentStart,
