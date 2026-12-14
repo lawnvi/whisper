@@ -86,8 +86,9 @@ gboolean OnHoldTimeout(gpointer) {
 
 void OnWillSleepAnswered(GObject* source, GAsyncResult* result, gpointer) {
   g_autoptr(GError) error = nullptr;
-  g_autoptr(FlMethodResponse) response = fl_method_channel_invoke_method_finish(
+  FlMethodResponse* response = fl_method_channel_invoke_method_finish(
       FL_METHOD_CHANNEL(source), result, &error);
+  g_clear_object(&response);
   ReleaseInhibitor();
 }
 
