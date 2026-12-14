@@ -31,6 +31,18 @@ class AndroidKeepAliveNotification {
     };
   }
 
+  @override
+  bool operator ==(Object other) =>
+      other is AndroidKeepAliveNotification &&
+      other.title == title &&
+      other.description == description &&
+      other.progress == progress &&
+      other.indeterminateProgress == indeterminateProgress;
+
+  @override
+  int get hashCode =>
+      Object.hash(title, description, progress, indeterminateProgress);
+
   int? get _clampedProgress {
     final value = progress;
     if (value == null) {
@@ -62,6 +74,9 @@ class AndroidBackgroundKeepAliveCoordinator {
   final Set<AndroidKeepAliveReason> _activeReasons = <AndroidKeepAliveReason>{};
   Future<void> _operation = Future<void>.value();
   AndroidKeepAliveNotification? _notification;
+
+  /// What the service shows now, or null when it is stopped or unknown.
+  AndroidKeepAliveNotification? _started;
   bool _enabled = false;
 
   bool get shouldRun => _enabled && _activeReasons.isNotEmpty;
@@ -99,11 +114,19 @@ class AndroidBackgroundKeepAliveCoordinator {
     }
     _operation = _operation.catchError((_) {}).then((_) async {
       if (!shouldRun) {
+        _started = null;
         await _stop();
         return;
       }
       final notification = _notification ?? _defaultNotification();
+      // Pages ask again on every change they hear of, an audio group's
+      // reports among them, once a second. Each start posts the
+      // notification again; past five a second Android drops them, the
+      // system island's updates with them.
+      if (notification == _started) return;
+      _started = null;
       await _start(notification);
+      _started = notification;
     });
     return _operation;
   }
