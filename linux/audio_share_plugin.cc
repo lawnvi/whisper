@@ -20,6 +20,8 @@
 #include <pulse/mainloop.h>
 #include <pulse/simple.h>
 #include <pulse/thread-mainloop.h>
+
+#include "virtual_microphone.h"
 #endif
 
 namespace {
@@ -294,6 +296,12 @@ class AudioSharePlugin {
       return;
     }
 
+#if HAVE_PULSE_AUDIO
+    if (HandleVirtualMicrophone(method, args, method_call)) {
+      return;
+    }
+#endif
+
     fl_method_call_respond_not_implemented(method_call, nullptr);
   }
 
@@ -346,6 +354,9 @@ class AudioSharePlugin {
     playback_format.buffer_attr = LowLatencyPlaybackBufferAttr(
         sample_rate, channels, frame_duration_ms);
 
+    // A named output (the virtual microphone's feed) must be there:
+    // otherwise Pulse would play a microphone out loud on the default one.
+    playback_format.device = StringValue(args, "outputDevice");
     int pulse_error = 0;
     pa_simple* stream = OpenPlaybackStream(playback_format, &pulse_error);
     if (stream == nullptr) {
@@ -397,13 +408,60 @@ class AudioSharePlugin {
   struct PlaybackFormat {
     pa_sample_spec spec{};
     pa_buffer_attr buffer_attr{};
+    // Empty for the default output.
+    std::string device;
   };
 
   static pa_simple* OpenPlaybackStream(const PlaybackFormat& format,
                                        int* pulse_error) {
-    return pa_simple_new(nullptr, "whisper", PA_STREAM_PLAYBACK, nullptr,
-                         "Audio Share Playback", &format.spec, nullptr,
-                         &format.buffer_attr, pulse_error);
+    return pa_simple_new(
+        nullptr, "whisper", PA_STREAM_PLAYBACK,
+        format.device.empty() ? nullptr : format.device.c_str(),
+        "Audio Share Playback", &format.spec, nullptr, &format.buffer_attr,
+        pulse_error);
+  }
+
+  // virtual_microphone.h, through the same channel as the sound.
+  bool HandleVirtualMicrophone(const gchar* method,
+                               FlValue* args,
+                               FlMethodCall* method_call) {
+    if (std::strcmp(method, "virtualMicrophoneState") == 0) {
+      g_autoptr(FlValue) state =
+          fl_value_new_string(virtual_microphone::State().c_str());
+      RespondValue(method_call, state);
+      return true;
+    }
+    if (std::strcmp(method, "virtualMicrophoneFeed") == 0) {
+      g_autoptr(FlValue) feed =
+          virtual_microphone::State() == "on"
+              ? fl_value_new_string(virtual_microphone::kFeedSink)
+              : fl_value_new_null();
+      RespondValue(method_call, feed);
+      return true;
+    }
+    if (std::strcmp(method, "virtualMicrophoneInUse") == 0) {
+      const int in_use = virtual_microphone::InUse();
+      g_autoptr(FlValue) value =
+          in_use < 0 ? fl_value_new_null() : fl_value_new_bool(in_use == 1);
+      RespondValue(method_call, value);
+      return true;
+    }
+    if (std::strcmp(method, "virtualMicrophoneEnable") == 0) {
+      FlValue* enable = Lookup(args, "enable");
+      const bool on = enable != nullptr &&
+                      fl_value_get_type(enable) == FL_VALUE_TYPE_BOOL &&
+                      fl_value_get_bool(enable);
+      std::string error;
+      if (!virtual_microphone::SetEnabled(on, &error)) {
+        RespondError(method_call, "failed", error);
+        return true;
+      }
+      g_autoptr(FlValue) state =
+          fl_value_new_string(virtual_microphone::State().c_str());
+      RespondValue(method_call, state);
+      return true;
+    }
+    return false;
   }
 
   // When the sound server restarts (PipeWire or PulseAudio updated, crashed,

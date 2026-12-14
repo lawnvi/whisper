@@ -26,6 +26,13 @@ class AudioSharePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         private const val PLAYBACK_RESYNC_QUEUE_MICROS = 220_000L
         private var activeInstance: AudioSharePlugin? = null
 
+        fun dispatchMicrophoneControl(action: String) {
+            val instance = activeInstance ?: return
+            Handler(Looper.getMainLooper()).post {
+                instance.channel.invokeMethod("microphoneControl", mapOf("action" to action))
+            }
+        }
+
         fun dispatchMediaControl(action: String) {
             val instance = activeInstance ?: return
             Handler(Looper.getMainLooper()).post {
@@ -50,6 +57,10 @@ class AudioSharePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private var droppedStaleCount: Int = 0
     private var shortWriteCount: Int = 0
     private var resyncCount: Int = 0
+    private var microphone: MicrophoneCapture? = null
+    // Kept across captures: the coordinator may start one again on its own.
+    private var microphoneMuted = false
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         appContext = binding.applicationContext
@@ -59,6 +70,8 @@ class AudioSharePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        stopMicrophone()
+        MicrophoneCaptureService.stop(appContext)
         stopPlayback()
         abandonFocus()
         MediaPlaybackService.stopForEngineDetach(appContext)
@@ -195,8 +208,92 @@ class AudioSharePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 result.success(null)
             }
 
+            "startCapture" -> {
+                val sessionId = call.argument<String>("sessionId") ?: ""
+                val format = call.argument<Map<String, Any>>("format") ?: emptyMap()
+                val frameDurationMs = (format["frameDurationMs"] as? Number)?.toInt() ?: 20
+                stopMicrophone()
+                try {
+                    microphone = startMicrophone(sessionId, frameDurationMs.coerceIn(10, 60))
+                    result.success(null)
+                } catch (error: IllegalStateException) {
+                    result.error(error.message ?: "capture-unsupported", null, null)
+                }
+            }
+
+            "stopCapture" -> {
+                // A stop for a capture already replaced leaves the new one.
+                val sessionId = call.argument<String>("sessionId") ?: ""
+                if (sessionId.isEmpty() || sessionId == microphone?.sessionId) {
+                    stopMicrophone()
+                }
+                result.success(null)
+            }
+
+            "setMicrophoneMuted" -> {
+                microphoneMuted = call.argument<Boolean>("muted") ?: false
+                microphone?.muted = microphoneMuted
+                UnifiedForegroundNotification.setMicrophoneMuted(appContext, microphoneMuted)
+                result.success(null)
+            }
+
+            "startMicrophoneService" -> {
+                @Suppress("UNCHECKED_CAST")
+                val labels = (call.arguments as? Map<String, Any?>)
+                    ?.mapNotNull { (key, value) -> (value as? String)?.let { key to it } }
+                    ?.toMap()
+                    ?: emptyMap()
+                MicrophoneCaptureService.start(appContext, labels, microphoneMuted)
+                result.success(null)
+            }
+
+            "stopMicrophoneService" -> {
+                MicrophoneCaptureService.stop(appContext)
+                result.success(null)
+            }
+
             else -> result.notImplemented()
         }
+    }
+
+    /** Frames go to Dart on the main thread, as `onCapturePcm`. */
+    private fun startMicrophone(sessionId: String, frameDurationMs: Int): MicrophoneCapture {
+        val capture = MicrophoneCapture(
+            sessionId = sessionId,
+            frameDurationMs = frameDurationMs,
+            muted = microphoneMuted,
+            onFrame = { sequence, captureTimeMicros, sampleRate, pcm ->
+                mainHandler.post {
+                    channel.invokeMethod(
+                        "onCapturePcm",
+                        mapOf(
+                            "sessionId" to sessionId,
+                            "sequence" to sequence,
+                            "captureTimeMicros" to captureTimeMicros,
+                            "sampleRate" to sampleRate,
+                            "channels" to 1,
+                            "pcm" to pcm,
+                        ),
+                    )
+                }
+            },
+            onError = { code ->
+                mainHandler.post {
+                    channel.invokeMethod(
+                        "onCaptureError",
+                        mapOf("sessionId" to sessionId, "message" to code),
+                    )
+                }
+            },
+        )
+        capture.start()
+        return capture
+    }
+
+    private fun stopMicrophone() {
+        val capture = microphone ?: return
+        microphone = null
+        capture.stop()
     }
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->

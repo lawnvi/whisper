@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:whisper/audio/audio_failure_reason.dart';
 import 'package:whisper/web_transfer/web_transfer_coordinator.dart';
 import 'package:whisper/web_transfer/web_transfer_visitor.dart';
 import 'package:whisper/theme/whisper_device_art.dart';
@@ -11,6 +12,8 @@ import 'package:whisper/model/LocalDatabase.dart';
 import 'package:whisper/new_ui/shell/shell_parts.dart';
 import 'package:whisper/new_ui/shell/shell_device_about.dart';
 import 'package:whisper/new_ui/shell/shell_wake.dart';
+import 'package:whisper/new_ui/sound/microphone_button.dart';
+import 'package:whisper/new_ui/sound/microphone_share.dart';
 import 'package:whisper/page/remote_files/files_copy_island.dart';
 import 'package:whisper/page/remote_files/files_icons.dart';
 import 'package:whisper/remote_files/fs_host.dart';
@@ -94,12 +97,40 @@ class _ShellDeviceCardState extends State<ShellDeviceCard> {
 
   /// Null until read.
   bool? _browseAllowed, _changesAllowed;
+  int _microphoneFailures = MicrophoneShare.shared.failures;
 
   @override
   void initState() {
     super.initState();
     unawaited(_reload());
     unawaited(_loadFilePermissions());
+    MicrophoneShare.shared.addListener(_microphoneChanged);
+  }
+
+  @override
+  void dispose() {
+    MicrophoneShare.shared.removeListener(_microphoneChanged);
+    super.dispose();
+  }
+
+  /// A refusal can come a moment after the switch went on.
+  void _microphoneChanged() {
+    final share = MicrophoneShare.shared;
+    if (share.failures == _microphoneFailures) {
+      if (mounted) setState(() {});
+      return;
+    }
+    _microphoneFailures = share.failures;
+    if (!mounted || share.failedPeerId != _device.uid) return;
+    final l10n = context.shellL10n;
+    showAppToast(switch (share.failure) {
+      AudioFailureReason.permission => l10n.microphoneSharePermission,
+      AudioFailureReason.busy => l10n.microphoneShareBusy,
+      AudioFailureReason.unsupported =>
+        l10n.microphoneShareUnavailable(_device.label),
+      _ => l10n.microphoneShareStopped(_device.label),
+    }, tone: AppToastTone.error);
+    setState(() {});
   }
 
   @override
@@ -258,6 +289,7 @@ class _ShellDeviceCardState extends State<ShellDeviceCard> {
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 300),
                         child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             for (final entry in widget.entries)
                               Expanded(
@@ -267,6 +299,17 @@ class _ShellDeviceCardState extends State<ShellDeviceCard> {
                                   act: true,
                                   touch: touch,
                                   onTap: entry.onTap,
+                                ),
+                              ),
+                            if (MicrophoneShare.shared.availability(
+                                      device.uid,
+                                    ) !=
+                                    MicrophoneAvailability.none ||
+                                MicrophoneShare.shared.isOn(device.uid))
+                              Expanded(
+                                child: MicrophoneEntry(
+                                  peerId: device.uid,
+                                  deviceName: device.label,
                                 ),
                               ),
                           ],

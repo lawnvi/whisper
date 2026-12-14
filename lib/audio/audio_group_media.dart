@@ -83,6 +83,7 @@ class AudioGroupPlaybackSpec {
     required this.format,
     required this.channelRole,
     required this.gain,
+    this.outputDevice = '',
   });
 
   final String groupId;
@@ -94,6 +95,10 @@ class AudioGroupPlaybackSpec {
   final AudioStreamFormat format;
   final AudioChannelRole channelRole;
   final double gain;
+
+  /// The native id of the output to play into, or empty for the system's
+  /// default output.
+  final String outputDevice;
 }
 
 /// The sound of one source played here.
@@ -593,6 +598,7 @@ class LocalAudioGroupMedia implements AudioGroupMedia {
       await _platform.startPlayback(
         sessionId: spec.streamId,
         format: spec.format,
+        outputDevice: spec.outputDevice,
       );
     } catch (_) {
       codec.dispose();

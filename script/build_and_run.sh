@@ -225,6 +225,16 @@ sign_app() {
     runtime=(--options runtime)
   fi
   ensure_signing_identity
+  # The microphone driver sits in Resources, where --deep does not reach. It
+  # is signed on its own, with the app's certificate: the app installs it
+  # only when that certificate signed it.
+  local driver="$app_bundle/Contents/Resources/WhisperMicrophone.driver"
+  if [[ -d "$driver" ]]; then
+    /usr/bin/codesign --force --options runtime \
+      --sign "$RESOLVED_SIGN_IDENTITY" \
+      --keychain "$KEYCHAIN" \
+      "$driver"
+  fi
   /usr/bin/codesign --force --deep ${runtime[@]+"${runtime[@]}"} \
     --sign "$RESOLVED_SIGN_IDENTITY" \
     --keychain "$KEYCHAIN" \
@@ -245,6 +255,7 @@ build_debug_app() {
   flutter build macos --debug "${FLUTTER_UPDATE_ARGS[@]}"
   dart script/prune_flutter_assets.dart macos \
     "$DEBUG_APP_BUNDLE/Contents/Frameworks/App.framework/Versions/A/Resources/flutter_assets"
+  script/build_whisper_microphone.sh --embed "$DEBUG_APP_BUNDLE"
   sign_app "$DEBUG_APP_BUNDLE" "$entitlements"
 }
 
@@ -260,6 +271,7 @@ build_release_app() {
   flutter build macos "${FLUTTER_UPDATE_ARGS[@]}"
   dart script/prune_flutter_assets.dart macos \
     "$RELEASE_APP_BUNDLE/Contents/Frameworks/App.framework/Versions/A/Resources/flutter_assets"
+  script/build_whisper_microphone.sh --embed "$RELEASE_APP_BUNDLE"
   thin_bundle_to_architecture "$RELEASE_APP_BUNDLE" "$host_arch"
   verify_bundle_architecture "$RELEASE_APP_BUNDLE" "$host_arch"
   sign_app "$RELEASE_APP_BUNDLE" "$entitlements" release
@@ -323,6 +335,7 @@ build_release_x64_app() {
     build
   dart script/prune_flutter_assets.dart macos \
     "$X64_RELEASE_APP_BUNDLE/Contents/Frameworks/App.framework/Versions/A/Resources/flutter_assets"
+  script/build_whisper_microphone.sh --embed "$X64_RELEASE_APP_BUNDLE"
   thin_bundle_to_architecture "$X64_RELEASE_APP_BUNDLE" x86_64
   verify_bundle_architecture "$X64_RELEASE_APP_BUNDLE" x86_64
   sign_app "$X64_RELEASE_APP_BUNDLE" "$INTEL_VIRTUAL_HID_ENTITLEMENTS" release

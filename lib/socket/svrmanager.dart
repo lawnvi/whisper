@@ -13,6 +13,7 @@ import 'package:whisper/audio/audio_share_manager.dart';
 import 'package:whisper/audio/audio_group_messages.dart';
 import 'package:whisper/audio/audio_fanout_transport.dart';
 import 'package:whisper/audio/audio_group_media.dart';
+import 'package:whisper/audio/virtual_microphone.dart';
 import 'package:whisper/helper/clipboard_sync.dart';
 import 'package:whisper/helper/folder_transfer_store.dart';
 import 'package:whisper/helper/helper.dart';

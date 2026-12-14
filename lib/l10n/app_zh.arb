@@ -2953,5 +2953,78 @@
   "sharedFoldersInclude": "恢复共享",
   "sharedFoldersMissing": "找不到",
   "sharedFoldersAlready": "这个目录已经不共享了",
-  "sharedFoldersFooter": "其他设备只能浏览这里共享的目录，系统目录、应用数据和密钥始终不共享。"
+  "sharedFoldersFooter": "其他设备只能浏览这里共享的目录，系统目录、应用数据和密钥始终不共享。",
+  "shellPhoneUseAsMicrophone": "用作 {device} 的麦克风",
+  "@shellPhoneUseAsMicrophone": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneShareNotification": "正在当 {device} 的麦克风",
+  "@microphoneShareNotification": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneSharePermission": "需要麦克风权限",
+  "microphoneShareBusy": "正在放声音，不能同时当麦克风",
+  "microphoneShareUnavailable": "{device} 没有装 Whisper 麦克风",
+  "@microphoneShareUnavailable": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneShareStopped": "没能当 {device} 的麦克风",
+  "@microphoneShareStopped": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneTitle": "麦克风",
+  "microphoneHoldHint": "按住说话，点一下常开",
+  "microphoneConnecting": "连接中",
+  "microphoneListening": "收音中",
+  "microphoneInUse": "使用中",
+  "microphoneNotInUse": "没有应用在用",
+  "islandMicrophoneLive": "正在当麦克风",
+  "microphoneUsedBy": "{device} 上有应用在用",
+  "@microphoneUsedBy": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneNotUsed": "还没有应用在用。在会议软件里选 Whisper Microphone",
+  "microphoneMuted": "静音",
+  "microphoneMute": "静音",
+  "microphoneUnmute": "取消静音",
+  "microphoneTapToMute": "点一下静音",
+  "microphoneReleaseToMute": "松手静音",
+  "microphoneTurnOnFirst": "在 {device} 的设置里打开 Whisper 麦克风",
+  "@microphoneTurnOnFirst": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "virtualMicrophoneSetting": "Whisper 麦克风",
+  "virtualMicrophoneSettingHint": "让手机当这台电脑的麦克风",
+  "virtualMicrophoneInstalled": "已安装",
+  "virtualMicrophoneNotInstalled": "未安装",
+  "virtualMicrophoneInstall": "安装",
+  "virtualMicrophoneUninstall": "卸载",
+  "virtualMicrophoneWorking": "正在处理，声音会停一两秒",
+  "virtualMicrophonePrompt": "Whisper 要安装 Whisper 麦克风，让手机能当这台 Mac 的麦克风。",
+  "virtualMicrophonePromptRemove": "Whisper 要卸载 Whisper 麦克风。",
+  "virtualMicrophoneFailed": "没能完成，请再试一次"
 }

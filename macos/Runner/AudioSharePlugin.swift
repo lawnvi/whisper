@@ -1,5 +1,6 @@
 import AVFoundation
 import Cocoa
+import CoreAudio
 import CoreMedia
 import FlutterMacOS
 import ScreenCaptureKit
@@ -102,6 +103,9 @@ final class AudioSharePlugin: NSObject, FlutterPlugin {
   private var nextEngineRestart: TimeInterval = 0
   private var playbackChannels = 0
   private var playbackSessionId = ""
+  /// Set when playing into a given output (the Whisper Microphone's feed),
+  /// not the default one.
+  private var playbackOutputDevice: AudioDeviceID?
   private var capture: Any?
 
   static func register(with registrar: FlutterPluginRegistrar) {
@@ -131,7 +135,10 @@ final class AudioSharePlugin: NSObject, FlutterPlugin {
         return
       }
       do {
-        result(NSNumber(value: try startPlayback(sessionId: sessionId, format: format)))
+        result(NSNumber(value: try startPlayback(
+          sessionId: sessionId,
+          format: format,
+          outputDevice: args["outputDevice"] as? String ?? "")))
       } catch {
         result(FlutterError(
           code: "audio-playback",
@@ -160,6 +167,28 @@ final class AudioSharePlugin: NSObject, FlutterPlugin {
     case "ffiEntryPoints":
       result(AudioFfi.entryPoints())
 
+    case "virtualMicrophoneState":
+      result(VirtualMicrophone.state())
+
+    case "virtualMicrophoneFeed":
+      result(VirtualMicrophone.feed())
+
+    case "virtualMicrophoneInUse":
+      result(VirtualMicrophone.inUse())
+
+    case "virtualMicrophoneEnable":
+      let args = call.arguments as? [String: Any]
+      VirtualMicrophone.setInstalled(
+        args?["enable"] as? Bool ?? false,
+        prompt: args?["prompt"] as? String ?? ""
+      ) { state, error in
+        if let error = error {
+          result(FlutterError(code: error, message: nil, details: nil))
+        } else {
+          result(state)
+        }
+      }
+
     case "startCapture":
       guard let args = call.arguments as? [String: Any],
             let sessionId = args["sessionId"] as? String,
@@ -181,11 +210,27 @@ final class AudioSharePlugin: NSObject, FlutterPlugin {
     }
   }
 
-  /// Returns the handle direct writes name this playback by.
-  private func startPlayback(sessionId: String, format: [String: Any]) throws -> Int64 {
+  /// Returns the handle direct writes name this playback by. A non-empty
+  /// [outputDevice] is the Core Audio UID of the output to play into; when it
+  /// is not there nothing plays, rather than the default output.
+  private func startPlayback(
+    sessionId: String,
+    format: [String: Any],
+    outputDevice: String
+  ) throws -> Int64 {
     playbackLock.lock()
     defer { playbackLock.unlock() }
     stopPlaybackLocked()
+    var outputDeviceId: AudioDeviceID?
+    if !outputDevice.isEmpty {
+      guard let device = AudioDevices.id(forUid: outputDevice) else {
+        throw NSError(
+          domain: "AudioSharePlugin",
+          code: 2,
+          userInfo: [NSLocalizedDescriptionKey: "Output device unavailable"])
+      }
+      outputDeviceId = device
+    }
     playbackSessionId = sessionId
 
     let sampleRate = Double(format["sampleRate"] as? Int ?? 48000)
@@ -202,6 +247,10 @@ final class AudioSharePlugin: NSObject, FlutterPlugin {
     }
 
     let engine = AVAudioEngine()
+    if let device = outputDeviceId {
+      // Before the mixer is touched: it takes the output's format.
+      try setOutputDevice(device, of: engine)
+    }
     let player = AVAudioPlayerNode()
     engine.attach(player)
     engine.connect(player, to: engine.mainMixerNode, format: audioFormat)
@@ -210,10 +259,34 @@ final class AudioSharePlugin: NSObject, FlutterPlugin {
 
     self.engine = engine
     self.player = player
+    playbackOutputDevice = outputDeviceId
     playbackFormat = audioFormat
     playbackChannels = Int(audioFormat.channelCount)
     playbackHandle += 1
     return playbackHandle
+  }
+
+  private func setOutputDevice(_ device: AudioDeviceID, of engine: AVAudioEngine) throws {
+    guard let unit = engine.outputNode.audioUnit else {
+      throw NSError(
+        domain: "AudioSharePlugin",
+        code: 3,
+        userInfo: [NSLocalizedDescriptionKey: "No output unit"])
+    }
+    var id = device
+    let status = AudioUnitSetProperty(
+      unit,
+      kAudioOutputUnitProperty_CurrentDevice,
+      kAudioUnitScope_Global,
+      0,
+      &id,
+      UInt32(MemoryLayout<AudioDeviceID>.size))
+    guard status == noErr else {
+      throw NSError(
+        domain: "AudioSharePlugin",
+        code: Int(status),
+        userInfo: [NSLocalizedDescriptionKey: "Could not select the output"])
+    }
   }
 
   private func writePcm(sessionId: String, pcm: Data) {
@@ -254,6 +327,9 @@ final class AudioSharePlugin: NSObject, FlutterPlugin {
       return false
     }
     nextEngineRestart = now + 1
+    if let device = playbackOutputDevice {
+      try? setOutputDevice(device, of: engine)
+    }
     engine.connect(player, to: engine.mainMixerNode, format: format)
     do {
       try engine.start()
@@ -318,6 +394,7 @@ final class AudioSharePlugin: NSObject, FlutterPlugin {
     nextEngineRestart = 0
     playbackChannels = 0
     playbackSessionId = ""
+    playbackOutputDevice = nil
     // Writes still naming the old handle are dropped.
     playbackHandle += 1
   }

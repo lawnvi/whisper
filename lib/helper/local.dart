@@ -44,6 +44,7 @@ class LocalSetting {
   final String _listenAndroidNotify = "_listenAndroidNotify";
   final String _themeMode = "_theme_mode";
   final String _castReceiverEnabled = "_cast_receiver_enabled";
+  final String _virtualMicrophoneEnabled = "_virtual_microphone_enabled";
   final String _autoConnectEnabled = "_auto_connect_enabled";
   final String _lastManualPeerId = "_last_manual_peer_id";
   final String _androidBackgroundKeepAlive = "_android_background_keep_alive";
@@ -319,6 +320,15 @@ class LocalSetting {
 
   Future<void> setCastReceiverEnabled(bool enabled) async {
     await _setSP(_castReceiverEnabled, enabled);
+  }
+
+  /// Linux: make the virtual microphone at start (`virtual_microphone.dart`).
+  Future<bool> virtualMicrophoneEnabled() async {
+    return await getSPDefault(_virtualMicrophoneEnabled, false);
+  }
+
+  Future<void> setVirtualMicrophoneEnabled(bool enabled) async {
+    await _setSP(_virtualMicrophoneEnabled, enabled);
   }
 
   Future<bool> autoConnectEnabled() async {

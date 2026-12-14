@@ -3766,4 +3766,110 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sharedFoldersFooter => '其他设备只能浏览这里共享的目录，系统目录、应用数据和密钥始终不共享。';
+
+  @override
+  String shellPhoneUseAsMicrophone(String device) {
+    return '用作 $device 的麦克风';
+  }
+
+  @override
+  String microphoneShareNotification(String device) {
+    return '正在当 $device 的麦克风';
+  }
+
+  @override
+  String get microphoneSharePermission => '需要麦克风权限';
+
+  @override
+  String get microphoneShareBusy => '正在放声音，不能同时当麦克风';
+
+  @override
+  String microphoneShareUnavailable(String device) {
+    return '$device 没有装 Whisper 麦克风';
+  }
+
+  @override
+  String microphoneShareStopped(String device) {
+    return '没能当 $device 的麦克风';
+  }
+
+  @override
+  String get microphoneTitle => '麦克风';
+
+  @override
+  String get microphoneHoldHint => '按住说话，点一下常开';
+
+  @override
+  String get microphoneConnecting => '连接中';
+
+  @override
+  String get microphoneListening => '收音中';
+
+  @override
+  String get microphoneInUse => '使用中';
+
+  @override
+  String get microphoneNotInUse => '没有应用在用';
+
+  @override
+  String get islandMicrophoneLive => '正在当麦克风';
+
+  @override
+  String microphoneUsedBy(String device) {
+    return '$device 上有应用在用';
+  }
+
+  @override
+  String get microphoneNotUsed => '还没有应用在用。在会议软件里选 Whisper Microphone';
+
+  @override
+  String get microphoneMuted => '静音';
+
+  @override
+  String get microphoneMute => '静音';
+
+  @override
+  String get microphoneUnmute => '取消静音';
+
+  @override
+  String get microphoneTapToMute => '点一下静音';
+
+  @override
+  String get microphoneReleaseToMute => '松手静音';
+
+  @override
+  String microphoneTurnOnFirst(String device) {
+    return '在 $device 的设置里打开 Whisper 麦克风';
+  }
+
+  @override
+  String get virtualMicrophoneSetting => 'Whisper 麦克风';
+
+  @override
+  String get virtualMicrophoneSettingHint => '让手机当这台电脑的麦克风';
+
+  @override
+  String get virtualMicrophoneInstalled => '已安装';
+
+  @override
+  String get virtualMicrophoneNotInstalled => '未安装';
+
+  @override
+  String get virtualMicrophoneInstall => '安装';
+
+  @override
+  String get virtualMicrophoneUninstall => '卸载';
+
+  @override
+  String get virtualMicrophoneWorking => '正在处理，声音会停一两秒';
+
+  @override
+  String get virtualMicrophonePrompt =>
+      'Whisper 要安装 Whisper 麦克风，让手机能当这台 Mac 的麦克风。';
+
+  @override
+  String get virtualMicrophonePromptRemove => 'Whisper 要卸载 Whisper 麦克风。';
+
+  @override
+  String get virtualMicrophoneFailed => '没能完成，请再试一次';
 }

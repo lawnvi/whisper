@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
@@ -89,15 +90,99 @@ class AudioPlatform implements AudioCaptureFrames {
   }
 
   /// Returns the handle direct writes name this playback by, or 0.
+  /// [outputDevice] is a native output's id, empty for the default output.
   Future<int> startPlayback({
     required String sessionId,
     required AudioStreamFormat format,
+    String outputDevice = '',
   }) async {
-    final handle = await _channel.invokeMethod<Object?>(
-      'startPlayback',
-      <String, dynamic>{'sessionId': sessionId, 'format': format.toJson()},
-    );
+    final handle = await _channel
+        .invokeMethod<Object?>('startPlayback', <String, dynamic>{
+          'sessionId': sessionId,
+          'format': format.toJson(),
+          if (outputDevice.isNotEmpty) 'outputDevice': outputDevice,
+        });
     return handle is int ? handle : 0;
+  }
+
+  /// Android: the foreground service that keeps the microphone open while
+  /// the screen is off. Must start while the app is in front. Its
+  /// notification mutes, unmutes and disconnects through
+  /// [onMicrophoneControl].
+  Future<void> startMicrophoneService(MicrophoneNotice notice) async {
+    if (!Platform.isAndroid) return;
+    await _channel.invokeMethod<void>(
+      'startMicrophoneService',
+      notice.toArguments(),
+    );
+  }
+
+  /// `mute`, `unmute` or `stop`, from the notification's buttons.
+  void Function(String action)? onMicrophoneControl;
+
+  /// Android: muted, the microphone is let go and silence is sent in its
+  /// place, so the other device keeps it and unmuting is quick. Holds for
+  /// captures started later too.
+  Future<void> setMicrophoneMuted(bool muted) async {
+    if (!Platform.isAndroid) return;
+    await _channel.invokeMethod<void>('setMicrophoneMuted', <String, dynamic>{
+      'muted': muted,
+    });
+  }
+
+  Future<void> stopMicrophoneService() async {
+    if (!Platform.isAndroid) return;
+    await _channel.invokeMethod<void>('stopMicrophoneService');
+  }
+
+  /// The virtual microphone's state: "unsupported", "off" or "on"
+  /// (`virtual_microphone.dart`). Builds without one say "unsupported".
+  Future<String> virtualMicrophoneState() async {
+    try {
+      return await _channel.invokeMethod<String>('virtualMicrophoneState') ??
+          'unsupported';
+    } on MissingPluginException {
+      return 'unsupported';
+    } on PlatformException {
+      return 'unsupported';
+    }
+  }
+
+  /// Turns it on or off; returns the state after. macOS asks for an
+  /// administrator password with [prompt] and throws a [PlatformException]
+  /// coded "cancelled" when it is refused.
+  Future<String> setVirtualMicrophone({
+    required bool enable,
+    String prompt = '',
+  }) async {
+    return await _channel.invokeMethod<String>(
+          'virtualMicrophoneEnable',
+          <String, dynamic>{'enable': enable, 'prompt': prompt},
+        ) ??
+        'unsupported';
+  }
+
+  /// The output to play a microphone into, or null while it is off.
+  Future<String?> virtualMicrophoneFeed() async {
+    try {
+      return await _channel.invokeMethod<String>('virtualMicrophoneFeed');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  /// Whether an app records from the virtual microphone, or null when that
+  /// can't be told.
+  Future<bool?> virtualMicrophoneInUse() async {
+    try {
+      return await _channel.invokeMethod<bool>('virtualMicrophoneInUse');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
   }
 
   Future<void> writePcm({
@@ -162,6 +247,12 @@ class AudioPlatform implements AudioCaptureFrames {
   }
 
   Future<dynamic> handleNativeMethodCall(MethodCall call) async {
+    if (call.method == 'microphoneControl') {
+      final arguments = call.arguments as Map?;
+      onMicrophoneControl?.call(arguments?['action'] as String? ?? '');
+      return null;
+    }
+
     if (call.method == 'mediaControl') {
       final arguments = call.arguments as Map?;
       onMediaControl?.call(arguments?['action'] as String? ?? '');
@@ -264,4 +355,29 @@ class PlatformAudioError {
 
   final String sessionId;
   final String message;
+}
+
+/// The words on the notification of a phone being a microphone.
+class MicrophoneNotice {
+  const MicrophoneNotice({
+    required this.title,
+    required this.muted,
+    required this.mute,
+    required this.unmute,
+    required this.disconnect,
+  });
+
+  final String title;
+
+  /// Its text while muted.
+  final String muted;
+  final String mute, unmute, disconnect;
+
+  Map<String, String> toArguments() => <String, String>{
+    'title': title,
+    'mutedText': muted,
+    'muteLabel': mute,
+    'unmuteLabel': unmute,
+    'stopLabel': disconnect,
+  };
 }

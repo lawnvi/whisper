@@ -79,6 +79,19 @@ object UnifiedForegroundNotification {
     private var transfer: TransferState? = null
     private var media: MediaState? = null
 
+    /** The title while this phone is another device's microphone. */
+    /** This phone as another device's microphone, with its buttons. */
+    data class MicrophoneState(
+        val title: String,
+        val mutedText: String,
+        val muteLabel: String,
+        val unmuteLabel: String,
+        val stopLabel: String,
+        val muted: Boolean,
+    )
+
+    private var microphone: MicrophoneState? = null
+
     @Synchronized
     fun bootstrap(context: Context): Notification {
         ensureChannel(context)
@@ -105,6 +118,26 @@ object UnifiedForegroundNotification {
         persistChannelText(context, channelName, channelDescription)
         keepAlive = KeepAliveState(title, text, progress, indeterminate)
         return buildCurrent(context)!!
+    }
+
+    @Synchronized
+    fun setMicrophone(context: Context, state: MicrophoneState): Notification {
+        microphone = state
+        return buildCurrent(context)!!
+    }
+
+    @Synchronized
+    fun setMicrophoneMuted(context: Context, muted: Boolean) {
+        val state = microphone ?: return
+        if (state.muted == muted) return
+        microphone = state.copy(muted = muted)
+        publishCurrent(context)
+    }
+
+    @Synchronized
+    fun clearMicrophone(context: Context): Notification? {
+        microphone = null
+        return buildCurrent(context)
     }
 
     @Synchronized
@@ -275,6 +308,28 @@ object UnifiedForegroundNotification {
             return buildMediaNotification(context, state)
         }
 
+        microphone?.let { state ->
+            val builder = baseBuilder(
+                context,
+                state.title,
+                if (state.muted) state.mutedText else "",
+            )
+                .setSmallIcon(R.drawable.ic_stat_microphone)
+                .setColor(TRANSFER_BLUE)
+                .setOngoing(true)
+            if (state.muteLabel.isNotBlank()) {
+                builder.addAction(
+                    0,
+                    if (state.muted) state.unmuteLabel else state.muteLabel,
+                    microphoneControlIntent(context, if (state.muted) "unmute" else "mute", 31),
+                )
+            }
+            if (state.stopLabel.isNotBlank()) {
+                builder.addAction(0, state.stopLabel, microphoneControlIntent(context, "stop", 32))
+            }
+            return builder.build()
+        }
+
         keepAlive?.let { state ->
             val builder = baseBuilder(context, state.title, state.text)
                 .setOngoing(true)
@@ -287,6 +342,18 @@ object UnifiedForegroundNotification {
         }
         return null
     }
+
+    private fun microphoneControlIntent(
+        context: Context,
+        action: String,
+        requestCode: Int,
+    ): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        requestCode,
+        Intent(context, MicrophoneControlReceiver::class.java)
+            .putExtra(MicrophoneControlReceiver.EXTRA_ACTION, action),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     private fun stopIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
         context,

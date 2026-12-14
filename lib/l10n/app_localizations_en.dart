@@ -3991,4 +3991,114 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get sharedFoldersFooter =>
       'Other devices can browse only what is shared here. System folders, app data and keys are never shared.';
+
+  @override
+  String shellPhoneUseAsMicrophone(String device) {
+    return 'Use as $device\'s microphone';
+  }
+
+  @override
+  String microphoneShareNotification(String device) {
+    return 'Microphone for $device';
+  }
+
+  @override
+  String get microphoneSharePermission => 'Microphone access is needed';
+
+  @override
+  String get microphoneShareBusy =>
+      'Can\'t be a microphone while sound is playing';
+
+  @override
+  String microphoneShareUnavailable(String device) {
+    return '$device doesn\'t have Whisper Microphone installed';
+  }
+
+  @override
+  String microphoneShareStopped(String device) {
+    return 'Couldn\'t be $device\'s microphone';
+  }
+
+  @override
+  String get microphoneTitle => 'Microphone';
+
+  @override
+  String get microphoneHoldHint => 'Hold to talk, tap to keep on';
+
+  @override
+  String get microphoneConnecting => 'Connecting';
+
+  @override
+  String get microphoneListening => 'Listening';
+
+  @override
+  String get microphoneInUse => 'In use';
+
+  @override
+  String get microphoneNotInUse => 'Not in use';
+
+  @override
+  String get islandMicrophoneLive => 'Microphone on';
+
+  @override
+  String microphoneUsedBy(String device) {
+    return 'An app on $device is using it';
+  }
+
+  @override
+  String get microphoneNotUsed =>
+      'No app is using it yet. Choose Whisper Microphone in your meeting app';
+
+  @override
+  String get microphoneMuted => 'Muted';
+
+  @override
+  String get microphoneMute => 'Mute';
+
+  @override
+  String get microphoneUnmute => 'Unmute';
+
+  @override
+  String get microphoneTapToMute => 'Tap to mute';
+
+  @override
+  String get microphoneReleaseToMute => 'Release to mute';
+
+  @override
+  String microphoneTurnOnFirst(String device) {
+    return 'Turn on Whisper Microphone in $device\'s settings';
+  }
+
+  @override
+  String get virtualMicrophoneSetting => 'Whisper Microphone';
+
+  @override
+  String get virtualMicrophoneSettingHint =>
+      'Lets your phone be this computer\'s microphone';
+
+  @override
+  String get virtualMicrophoneInstalled => 'Installed';
+
+  @override
+  String get virtualMicrophoneNotInstalled => 'Not installed';
+
+  @override
+  String get virtualMicrophoneInstall => 'Install';
+
+  @override
+  String get virtualMicrophoneUninstall => 'Uninstall';
+
+  @override
+  String get virtualMicrophoneWorking => 'Working. Sound stops for a moment';
+
+  @override
+  String get virtualMicrophonePrompt =>
+      'Whisper wants to install Whisper Microphone so your phone can be this Mac\'s microphone.';
+
+  @override
+  String get virtualMicrophonePromptRemove =>
+      'Whisper wants to uninstall Whisper Microphone.';
+
+  @override
+  String get virtualMicrophoneFailed => 'That didn\'t work. Try again';
 }

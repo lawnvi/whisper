@@ -564,6 +564,8 @@ class PeerCapabilities {
     this.windowStreamOfferV1 = false,
     this.remoteFilesV1 = false,
     this.transferChannelV1 = false,
+    this.virtualMicrophoneSinkV1 = false,
+    this.virtualMicrophoneV1 = false,
   });
 
   final bool fileTransferV3;
@@ -591,6 +593,15 @@ class PeerCapabilities {
   /// transfers (`bulk`) and mounted-folder reads/writes (`browse`).
   final bool transferChannelV1;
 
+  /// Has a virtual microphone another device's microphone can play into
+  /// (an audio group with purpose `microphone`). Without it a microphone is
+  /// never offered: an older sink would play it out loud.
+  final bool virtualMicrophoneSinkV1;
+
+  /// Has a virtual microphone that can be turned on, on or not: a phone shows
+  /// where to turn it on instead of nothing.
+  final bool virtualMicrophoneV1;
+
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
       'fileTransferV3': fileTransferV3,
@@ -605,6 +616,8 @@ class PeerCapabilities {
       'windowStreamOfferV1': windowStreamOfferV1,
       'remoteFilesV1': remoteFilesV1,
       if (transferChannelV1) 'transferChannelV1': true,
+      if (virtualMicrophoneSinkV1) 'virtualMicrophoneSinkV1': true,
+      if (virtualMicrophoneV1) 'virtualMicrophoneV1': true,
     };
   }
 
@@ -625,6 +638,9 @@ class PeerCapabilities {
       windowStreamOfferV1: json['windowStreamOfferV1'] as bool? ?? false,
       remoteFilesV1: json['remoteFilesV1'] as bool? ?? false,
       transferChannelV1: json['transferChannelV1'] as bool? ?? false,
+      virtualMicrophoneSinkV1:
+          json['virtualMicrophoneSinkV1'] as bool? ?? false,
+      virtualMicrophoneV1: json['virtualMicrophoneV1'] as bool? ?? false,
     );
   }
 
@@ -641,6 +657,8 @@ class PeerCapabilities {
     'windowStreamOfferV1',
     'remoteFilesV1',
     'transferChannelV1',
+    'virtualMicrophoneSinkV1',
+    'virtualMicrophoneV1',
   };
 
   factory PeerCapabilities.fromWireJson(Map<String, dynamic> json) {

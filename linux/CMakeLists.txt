@@ -93,6 +93,7 @@ add_executable(${BINARY_NAME}
   "remote_input_plugin.cc"
   "screenshot_plugin.cc"
   "system_power_plugin.cc"
+  "virtual_microphone.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 

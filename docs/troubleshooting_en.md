@@ -100,6 +100,14 @@ When another program holds one of these numbers, Whisper moves on to one of the 
 
 **On macOS, sound sharing fails, flowed windows stay black or screenshots don't work**: all of these need Screen Recording permission (Screen & System Audio Recording from macOS 15). Turn Whisper on under System Settings → Privacy & Security, then reopen Whisper.
 
+**On the phone, a computer's Microphone is dimmed**: Whisper Microphone isn't turned on on that computer. Turn it on under Settings → Sharing & Permissions → Whisper Microphone on the computer (on macOS, press Install). An old Whisper on the computer does the same; update both.
+
+**Meeting apps don't list Whisper Microphone**: on macOS, reopen the meeting app after installing. On Linux it only exists while Whisper runs, and goes when you quit Whisper.
+
+**The phone says no app is using it yet**: the sound reaches the computer, but the meeting app still uses another microphone. Choose Whisper Microphone in its audio settings.
+
+**The phone says it can't be a microphone while sound is playing**: the phone does one sound thing at a time. Stop the sound it is playing, then use it as a microphone.
+
 **On Linux, flowed windows stay black**: this needs a Wayland session and FFmpeg with an H.264 encoder, and GNOME also needs the component from Settings. See [The device being shown](user-guide_en.md#the-device-being-shown) in the user guide.
 
 ## Clipboard

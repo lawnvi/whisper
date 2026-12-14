@@ -6668,6 +6668,192 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'其他设备只能浏览这里共享的目录，系统目录、应用数据和密钥始终不共享。'**
   String get sharedFoldersFooter;
+
+  /// No description provided for @shellPhoneUseAsMicrophone.
+  ///
+  /// In zh, this message translates to:
+  /// **'用作 {device} 的麦克风'**
+  String shellPhoneUseAsMicrophone(String device);
+
+  /// No description provided for @microphoneShareNotification.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在当 {device} 的麦克风'**
+  String microphoneShareNotification(String device);
+
+  /// No description provided for @microphoneSharePermission.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要麦克风权限'**
+  String get microphoneSharePermission;
+
+  /// No description provided for @microphoneShareBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在放声音，不能同时当麦克风'**
+  String get microphoneShareBusy;
+
+  /// No description provided for @microphoneShareUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'{device} 没有装 Whisper 麦克风'**
+  String microphoneShareUnavailable(String device);
+
+  /// No description provided for @microphoneShareStopped.
+  ///
+  /// In zh, this message translates to:
+  /// **'没能当 {device} 的麦克风'**
+  String microphoneShareStopped(String device);
+
+  /// No description provided for @microphoneTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'麦克风'**
+  String get microphoneTitle;
+
+  /// No description provided for @microphoneHoldHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'按住说话，点一下常开'**
+  String get microphoneHoldHint;
+
+  /// No description provided for @microphoneConnecting.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接中'**
+  String get microphoneConnecting;
+
+  /// No description provided for @microphoneListening.
+  ///
+  /// In zh, this message translates to:
+  /// **'收音中'**
+  String get microphoneListening;
+
+  /// No description provided for @microphoneInUse.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用中'**
+  String get microphoneInUse;
+
+  /// No description provided for @microphoneNotInUse.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有应用在用'**
+  String get microphoneNotInUse;
+
+  /// No description provided for @islandMicrophoneLive.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在当麦克风'**
+  String get islandMicrophoneLive;
+
+  /// No description provided for @microphoneUsedBy.
+  ///
+  /// In zh, this message translates to:
+  /// **'{device} 上有应用在用'**
+  String microphoneUsedBy(String device);
+
+  /// No description provided for @microphoneNotUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有应用在用。在会议软件里选 Whisper Microphone'**
+  String get microphoneNotUsed;
+
+  /// No description provided for @microphoneMuted.
+  ///
+  /// In zh, this message translates to:
+  /// **'静音'**
+  String get microphoneMuted;
+
+  /// No description provided for @microphoneMute.
+  ///
+  /// In zh, this message translates to:
+  /// **'静音'**
+  String get microphoneMute;
+
+  /// No description provided for @microphoneUnmute.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消静音'**
+  String get microphoneUnmute;
+
+  /// No description provided for @microphoneTapToMute.
+  ///
+  /// In zh, this message translates to:
+  /// **'点一下静音'**
+  String get microphoneTapToMute;
+
+  /// No description provided for @microphoneReleaseToMute.
+  ///
+  /// In zh, this message translates to:
+  /// **'松手静音'**
+  String get microphoneReleaseToMute;
+
+  /// No description provided for @microphoneTurnOnFirst.
+  ///
+  /// In zh, this message translates to:
+  /// **'在 {device} 的设置里打开 Whisper 麦克风'**
+  String microphoneTurnOnFirst(String device);
+
+  /// No description provided for @virtualMicrophoneSetting.
+  ///
+  /// In zh, this message translates to:
+  /// **'Whisper 麦克风'**
+  String get virtualMicrophoneSetting;
+
+  /// No description provided for @virtualMicrophoneSettingHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'让手机当这台电脑的麦克风'**
+  String get virtualMicrophoneSettingHint;
+
+  /// No description provided for @virtualMicrophoneInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已安装'**
+  String get virtualMicrophoneInstalled;
+
+  /// No description provided for @virtualMicrophoneNotInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'未安装'**
+  String get virtualMicrophoneNotInstalled;
+
+  /// No description provided for @virtualMicrophoneInstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装'**
+  String get virtualMicrophoneInstall;
+
+  /// No description provided for @virtualMicrophoneUninstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'卸载'**
+  String get virtualMicrophoneUninstall;
+
+  /// No description provided for @virtualMicrophoneWorking.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在处理，声音会停一两秒'**
+  String get virtualMicrophoneWorking;
+
+  /// No description provided for @virtualMicrophonePrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'Whisper 要安装 Whisper 麦克风，让手机能当这台 Mac 的麦克风。'**
+  String get virtualMicrophonePrompt;
+
+  /// No description provided for @virtualMicrophonePromptRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'Whisper 要卸载 Whisper 麦克风。'**
+  String get virtualMicrophonePromptRemove;
+
+  /// No description provided for @virtualMicrophoneFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'没能完成，请再试一次'**
+  String get virtualMicrophoneFailed;
 }
 
 class _AppLocalizationsDelegate

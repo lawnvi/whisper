@@ -10,6 +10,9 @@ abstract final class IslandHomes {
   static String message(String uuid) => 'message:$uuid';
 
   static const sound = 'sound';
+
+  /// This phone as another device's microphone: its own page.
+  static const microphone = 'microphone';
   static const input = 'input';
 
   /// The list of file copies.

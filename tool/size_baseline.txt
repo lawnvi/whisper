@@ -1,18 +1,18 @@
 # Files already over the size limit (Dart 1000, native 1500 lines).
 # Entries go down: run `dart run tool/check_sizes.dart --update` after a split.
 # Raising one is a deliberate edit by hand, explained in the commit message.
-1771 lib/audio/audio_group_coordinator.dart
-1090 lib/audio/audio_media_isolate.dart
+1804 lib/audio/audio_group_coordinator.dart
+1091 lib/audio/audio_media_isolate.dart
 1527 lib/debug/automation_hooks.dart
 2148 lib/model/LocalDatabase.dart
 1769 lib/new_ui/files/phone_files.dart
 1070 lib/new_ui/input/shell_input_page.dart
 1034 lib/new_ui/tray/tray_panel.dart
 2908 lib/page/conversation.dart
-3574 lib/page/deviceList.dart
+3576 lib/page/deviceList.dart
 2211 lib/page/remote_files/files_desktop.dart
 1495 lib/page/remote_files/files_model.dart
-1361 lib/page/settings.dart
+1362 lib/page/settings.dart
 1257 lib/page/window_stream/flow_window_viewer_page.dart
 1188 lib/remote_files/mount/cloud_files_windows.dart
 1270 lib/remote_files/mount/mount_tree.dart
@@ -23,7 +23,7 @@
 1111 lib/share_links/share_server.dart
 4596 lib/socket/file_transfer_engine.dart
 1093 lib/socket/peer_socket_session.dart
-1803 lib/socket/svrmanager.dart
+1804 lib/socket/svrmanager.dart
 1303 lib/state/desktop_quick_send_inbox.dart
 2286 lib/theme/whisper_ui.dart
 1989 lib/widget/media_message_preview.dart

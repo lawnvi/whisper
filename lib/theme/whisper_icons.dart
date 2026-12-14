@@ -59,6 +59,8 @@ enum WhisperGlyph {
   undo,
   redo,
   download,
+  mic,
+  micOff,
 }
 
 const Map<WhisperGlyph, String> _paths = {
@@ -82,6 +84,10 @@ const Map<WhisperGlyph, String> _paths = {
   WhisperGlyph.undo: 'M7.5 4.5 4 8l3.5 3.5M4 8h8a4 4 0 0 1 0 8H9.5',
   WhisperGlyph.redo: 'M12.5 4.5 16 8l-3.5 3.5M16 8H8a4 4 0 0 0 0 8h2.5',
   WhisperGlyph.download: 'M10 3.5v9.5M6 9.5l4 4 4-4M4 16.5h12',
+  WhisperGlyph.mic:
+      'M10 2.5a2.5 2.5 0 0 1 2.5 2.5v4.5a2.5 2.5 0 0 1-5 0V5A2.5 2.5 0 0 1 10 2.5zM5 9.5a5 5 0 0 0 10 0M10 14.5v3',
+  WhisperGlyph.micOff:
+      'M10 2.5a2.5 2.5 0 0 1 2.5 2.5v4.5a2.5 2.5 0 0 1-5 0V5A2.5 2.5 0 0 1 10 2.5zM5 9.5a5 5 0 0 0 10 0M10 14.5v3M3.5 3.5l13 13',
   WhisperGlyph.clip:
       'M7 4.5H5.5A1.5 1.5 0 0 0 4 6v10a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 16 16V6a1.5 1.5 0 0 0-1.5-1.5H13M7.5 3h5v3h-5z',
   WhisperGlyph.drive:

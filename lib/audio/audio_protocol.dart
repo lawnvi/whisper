@@ -12,6 +12,18 @@ enum AudioTransport {
   udp,
 }
 
+/// What a group's sound is for at its sinks.
+enum AudioGroupPurpose {
+  /// Played out loud.
+  sound,
+
+  /// The source's microphone, played into the sink's virtual microphone
+  /// (`lib/audio/virtual_microphone.dart`) and never out loud. Only offered
+  /// to a peer whose profile has `virtualMicrophoneSinkV1`: a sink that
+  /// predates it would ignore the purpose and play it out loud.
+  microphone,
+}
+
 enum AudioChannelRole {
   stereo,
   mono,
@@ -70,6 +82,15 @@ class AudioStreamFormat {
     channels: 2,
     frameDurationMs: 20,
     bitRate: 128000,
+  );
+
+  /// What a microphone group is encoded as: one voice.
+  static const AudioStreamFormat microphone = AudioStreamFormat(
+    codec: AudioCodecKind.opus,
+    sampleRate: 48000,
+    channels: 1,
+    frameDurationMs: 20,
+    bitRate: 64000,
   );
 
   final AudioCodecKind codec;
@@ -161,6 +182,8 @@ class AudioGroupControlMessage {
     this.syncErrorMicros = 0,
     this.errorMessage = '',
     this.mediaPort = 0,
+    this.purpose = AudioGroupPurpose.sound,
+    this.inUse,
   });
 
   final AudioGroupControlAction action;
@@ -193,6 +216,13 @@ class AudioGroupControlMessage {
   /// In a [AudioGroupControlAction.groupDialBack]: the port to dial.
   final int mediaPort;
 
+  /// In an offer or update; sent only when not [AudioGroupPurpose.sound].
+  final AudioGroupPurpose purpose;
+
+  /// In a microphone group's latency report: whether an app on the sink is
+  /// recording from its virtual microphone. Null when the sink doesn't say.
+  final bool? inUse;
+
   AudioGroupControlMessage withTransportToken(String token) {
     return AudioGroupControlMessage(
       action: action,
@@ -220,6 +250,8 @@ class AudioGroupControlMessage {
       syncErrorMicros: syncErrorMicros,
       errorMessage: errorMessage,
       mediaPort: mediaPort,
+      purpose: purpose,
+      inUse: inUse,
     );
   }
 
@@ -250,6 +282,8 @@ class AudioGroupControlMessage {
         'syncErrorMicros': syncErrorMicros,
         'errorMessage': errorMessage,
         if (action.carriesTransport && mediaPort > 0) 'mediaPort': mediaPort,
+        if (purpose != AudioGroupPurpose.sound) 'purpose': purpose.name,
+        if (inUse != null) 'inUse': inUse,
       };
 
   factory AudioGroupControlMessage.fromJson(Map<String, dynamic> json) {
@@ -305,6 +339,8 @@ class AudioGroupControlMessage {
       syncErrorMicros: json['syncErrorMicros'] as int? ?? 0,
       errorMessage: json['errorMessage'] as String? ?? '',
       mediaPort: carriesTransport ? _mediaPortFromJson(json['mediaPort']) : 0,
+      purpose: _purposeFromJson(json['purpose']),
+      inUse: json['inUse'] is bool ? json['inUse'] as bool : null,
     );
   }
 }
@@ -314,6 +350,21 @@ extension on AudioGroupControlAction {
   bool get carriesTransport =>
       this == AudioGroupControlAction.groupAccept ||
       this == AudioGroupControlAction.groupDialBack;
+}
+
+/// A purpose this device does not know is refused rather than played out
+/// loud: it may be another device's microphone.
+AudioGroupPurpose _purposeFromJson(Object? value) {
+  if (value == null) {
+    return AudioGroupPurpose.sound;
+  }
+  final purpose = value is String
+      ? AudioGroupPurpose.values.asNameMap()[value]
+      : null;
+  if (purpose == null) {
+    throw const FormatException('unknown audio group purpose');
+  }
+  return purpose;
 }
 
 int _mediaPortFromJson(Object? value) {

@@ -4033,4 +4033,117 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get sharedFoldersFooter =>
       'Los demás dispositivos solo pueden explorar lo que se comparte aquí. Las carpetas del sistema, los datos de las apps y las claves nunca se comparten.';
+
+  @override
+  String shellPhoneUseAsMicrophone(String device) {
+    return 'Usar como micrófono de $device';
+  }
+
+  @override
+  String microphoneShareNotification(String device) {
+    return 'Micrófono de $device';
+  }
+
+  @override
+  String get microphoneSharePermission => 'Se necesita acceso al micrófono';
+
+  @override
+  String get microphoneShareBusy =>
+      'No puede ser micrófono mientras suena audio';
+
+  @override
+  String microphoneShareUnavailable(String device) {
+    return '$device no tiene instalado el micrófono de Whisper';
+  }
+
+  @override
+  String microphoneShareStopped(String device) {
+    return 'No se pudo ser el micrófono de $device';
+  }
+
+  @override
+  String get microphoneTitle => 'Micrófono';
+
+  @override
+  String get microphoneHoldHint =>
+      'Mantén pulsado para hablar, toca para dejarlo activo';
+
+  @override
+  String get microphoneConnecting => 'Conectando';
+
+  @override
+  String get microphoneListening => 'Escuchando';
+
+  @override
+  String get microphoneInUse => 'En uso';
+
+  @override
+  String get microphoneNotInUse => 'Sin usar';
+
+  @override
+  String get islandMicrophoneLive => 'Micrófono activo';
+
+  @override
+  String microphoneUsedBy(String device) {
+    return 'Una app de $device lo está usando';
+  }
+
+  @override
+  String get microphoneNotUsed =>
+      'Ninguna app lo usa todavía. Elige Whisper Microphone en tu app de reuniones';
+
+  @override
+  String get microphoneMuted => 'Silenciado';
+
+  @override
+  String get microphoneMute => 'Silenciar';
+
+  @override
+  String get microphoneUnmute => 'Activar sonido';
+
+  @override
+  String get microphoneTapToMute => 'Toca para silenciar';
+
+  @override
+  String get microphoneReleaseToMute => 'Suelta para silenciar';
+
+  @override
+  String microphoneTurnOnFirst(String device) {
+    return 'Activa el micrófono de Whisper en los ajustes de $device';
+  }
+
+  @override
+  String get virtualMicrophoneSetting => 'Micrófono de Whisper';
+
+  @override
+  String get virtualMicrophoneSettingHint =>
+      'Permite que tu teléfono sea el micrófono de este ordenador';
+
+  @override
+  String get virtualMicrophoneInstalled => 'Instalado';
+
+  @override
+  String get virtualMicrophoneNotInstalled => 'No instalado';
+
+  @override
+  String get virtualMicrophoneInstall => 'Instalar';
+
+  @override
+  String get virtualMicrophoneUninstall => 'Desinstalar';
+
+  @override
+  String get virtualMicrophoneWorking =>
+      'Procesando. El sonido se detiene un momento';
+
+  @override
+  String get virtualMicrophonePrompt =>
+      'Whisper quiere instalar el micrófono de Whisper para que tu teléfono sea el micrófono de este Mac.';
+
+  @override
+  String get virtualMicrophonePromptRemove =>
+      'Whisper quiere desinstalar el micrófono de Whisper.';
+
+  @override
+  String get virtualMicrophoneFailed =>
+      'No se pudo completar. Inténtalo de nuevo';
 }

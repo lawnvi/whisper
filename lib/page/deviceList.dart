@@ -10,6 +10,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:whisper/audio/audio_group_coordinator.dart';
 import 'package:whisper/audio/audio_protocol.dart';
+import 'package:whisper/audio/virtual_microphone.dart';
 import 'package:whisper/cast_receiver/cast_receiver_manager.dart';
 import 'package:whisper/cast_receiver/playback_window.dart';
 import 'package:whisper/share_links/share_link_store.dart';
@@ -1257,6 +1258,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
       PlaybackWindowBridge.videos.close,
       WindowStreamCoordinator.shared.shutdown,
       RemoteMounts.shared.unmountAll,
+      VirtualMicrophone.shared.close,
       // Left running on Windows: the process ends right after the rest,
       // and with older versions of the plugin the stop itself crashed. See
       // [endWindowsProcess].

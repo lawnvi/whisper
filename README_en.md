@@ -30,7 +30,7 @@ Whisper is a LAN collaboration app. Paired devices connect to each other directl
 | **Share links** | A browser download link for devices without Whisper |
 | **Keyboard and mouse** | A software KVM: one keyboard and mouse across several computers |
 | **Phone controller** | An Android phone as a touchpad, air mouse and keyboard |
-| **System audio** | Play a computer's sound on one or more other devices |
+| **System audio** | Play a computer's sound on one or more other devices; an Android phone can also be a computer's microphone |
 | **Window flow** | Use a computer's windows or a phone's apps on another device |
 | **Clipboard sync** | Copy on one device, paste on another |
 | **Notifications** | Android notifications, such as verification codes, on your computer |
@@ -87,6 +87,7 @@ The [user guide](docs/user-guide_en.md) covers every feature; for install, conne
 | Keyboard and mouse | — | ✅ | ✅ | X11, GNOME, KDE Plasma |
 | Phone controller | Controls | Controlled | Controlled | Controlled, as above |
 | System audio | Playback only | ✅ | ✅ | ✅ |
+| Phone as microphone | Sends | Receives | — | Receives |
 | Window flow: view | ✅ | ✅ | ✅ | ✅ |
 | Window flow: share | Android 10+ | ✅ | ✅ | GNOME 45+, KDE Plasma 6 |
 | Clipboard sync | Text, in foreground | ✅ | ✅ | ✅ |

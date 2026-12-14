@@ -36,6 +36,7 @@ class AudioGroupSink {
     this.syncErrorMicros = 0,
     this.lastPacketSequence = -1,
     this.lastError = '',
+    this.inUse,
   });
 
   final String sinkPeerId;
@@ -52,6 +53,9 @@ class AudioGroupSink {
   final int syncErrorMicros;
   final int lastPacketSequence;
   final String lastError;
+
+  /// For a microphone: whether an app there records from it, as it last said.
+  final bool? inUse;
 
   bool get isActive => state == AudioGroupSinkState.active;
 
@@ -73,6 +77,7 @@ class AudioGroupSink {
     int? syncErrorMicros,
     int? lastPacketSequence,
     String? lastError,
+    bool? inUse,
   }) {
     return AudioGroupSink(
       sinkPeerId: sinkPeerId,
@@ -89,6 +94,7 @@ class AudioGroupSink {
       syncErrorMicros: syncErrorMicros ?? this.syncErrorMicros,
       lastPacketSequence: lastPacketSequence ?? this.lastPacketSequence,
       lastError: lastError ?? this.lastError,
+      inUse: inUse ?? this.inUse,
     );
   }
 }
@@ -104,6 +110,7 @@ class AudioGroupSession {
     this.startedAtMicros = 0,
     this.targetLatencyMs = 55,
     this.lastError = '',
+    this.purpose = AudioGroupPurpose.sound,
   });
 
   factory AudioGroupSession.offering({
@@ -113,6 +120,7 @@ class AudioGroupSession {
     required AudioStreamFormat format,
     required Map<String, AudioChannelRole> sinks,
     int targetLatencyMs = 55,
+    AudioGroupPurpose purpose = AudioGroupPurpose.sound,
   }) {
     final sinkStates = <String, AudioGroupSink>{
       for (final entry in sinks.entries)
@@ -131,6 +139,7 @@ class AudioGroupSession {
       state: AudioGroupState.offering,
       sinks: Map<String, AudioGroupSink>.unmodifiable(sinkStates),
       targetLatencyMs: targetLatencyMs,
+      purpose: purpose,
     );
   }
 
@@ -143,6 +152,7 @@ class AudioGroupSession {
   final int startedAtMicros;
   final int targetLatencyMs;
   final String lastError;
+  final AudioGroupPurpose purpose;
 
   bool get isLive =>
       state != AudioGroupState.stopped && state != AudioGroupState.failed;
@@ -176,6 +186,7 @@ class AudioGroupSession {
     int? syncErrorMicros,
     int? lastPacketSequence,
     String? lastError,
+    bool? inUse,
   }) {
     final current = sinks[sinkPeerId];
     if (current == null) {
@@ -196,6 +207,7 @@ class AudioGroupSession {
         syncErrorMicros: syncErrorMicros,
         lastPacketSequence: lastPacketSequence,
         lastError: lastError,
+        inUse: inUse,
       ),
     );
   }
@@ -217,6 +229,7 @@ class AudioGroupSession {
       startedAtMicros: startedAtMicros ?? this.startedAtMicros,
       targetLatencyMs: targetLatencyMs ?? this.targetLatencyMs,
       lastError: lastError ?? this.lastError,
+      purpose: purpose,
     );
   }
 

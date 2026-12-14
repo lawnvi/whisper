@@ -2661,5 +2661,78 @@
   "sharedFoldersInclude": "Share Again",
   "sharedFoldersMissing": "Not found",
   "sharedFoldersAlready": "This folder is already not shared",
-  "sharedFoldersFooter": "Other devices can browse only what is shared here. System folders, app data and keys are never shared."
+  "sharedFoldersFooter": "Other devices can browse only what is shared here. System folders, app data and keys are never shared.",
+  "shellPhoneUseAsMicrophone": "Use as {device}'s microphone",
+  "@shellPhoneUseAsMicrophone": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneShareNotification": "Microphone for {device}",
+  "@microphoneShareNotification": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneSharePermission": "Microphone access is needed",
+  "microphoneShareBusy": "Can't be a microphone while sound is playing",
+  "microphoneShareUnavailable": "{device} doesn't have Whisper Microphone installed",
+  "@microphoneShareUnavailable": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneShareStopped": "Couldn't be {device}'s microphone",
+  "@microphoneShareStopped": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneTitle": "Microphone",
+  "microphoneHoldHint": "Hold to talk, tap to keep on",
+  "microphoneConnecting": "Connecting",
+  "microphoneListening": "Listening",
+  "microphoneInUse": "In use",
+  "microphoneNotInUse": "Not in use",
+  "islandMicrophoneLive": "Microphone on",
+  "microphoneUsedBy": "An app on {device} is using it",
+  "@microphoneUsedBy": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneNotUsed": "No app is using it yet. Choose Whisper Microphone in your meeting app",
+  "microphoneMuted": "Muted",
+  "microphoneMute": "Mute",
+  "microphoneUnmute": "Unmute",
+  "microphoneTapToMute": "Tap to mute",
+  "microphoneReleaseToMute": "Release to mute",
+  "microphoneTurnOnFirst": "Turn on Whisper Microphone in {device}'s settings",
+  "@microphoneTurnOnFirst": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "virtualMicrophoneSetting": "Whisper Microphone",
+  "virtualMicrophoneSettingHint": "Lets your phone be this computer's microphone",
+  "virtualMicrophoneInstalled": "Installed",
+  "virtualMicrophoneNotInstalled": "Not installed",
+  "virtualMicrophoneInstall": "Install",
+  "virtualMicrophoneUninstall": "Uninstall",
+  "virtualMicrophoneWorking": "Working. Sound stops for a moment",
+  "virtualMicrophonePrompt": "Whisper wants to install Whisper Microphone so your phone can be this Mac's microphone.",
+  "virtualMicrophonePromptRemove": "Whisper wants to uninstall Whisper Microphone.",
+  "virtualMicrophoneFailed": "That didn't work. Try again"
 }

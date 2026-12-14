@@ -24,6 +24,7 @@ extension AudioGroupSessionMessages on AudioGroupSession {
     path: '/audio',
     channelRole: channelRole,
     targetLatencyMs: targetLatencyMs,
+    purpose: purpose,
   );
 
   /// Asks [sink] to dial this device's [port] for its session instead: the

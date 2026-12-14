@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../../../audio/audio_group_coordinator.dart';
 import '../../../audio/audio_platform.dart';
+import '../../../audio/audio_protocol.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../socket/svrmanager.dart';
 import '../island_activity.dart';
@@ -62,6 +63,9 @@ class AudioIslandSource extends ChangeNotifier implements IslandSource {
   IslandAudioState? _state;
   String _peerId = '';
   String _name = '';
+
+  /// What it plays is another device's microphone, into this one's.
+  bool _microphone = false;
   DateTime _since = DateTime.fromMillisecondsSinceEpoch(0);
   bool _resuming = false;
   Timer? _resumeTimeout;
@@ -90,6 +94,7 @@ class AudioIslandSource extends ChangeNotifier implements IslandSource {
           id: _id,
           device: _name,
           state: state,
+          microphone: _microphone,
           actions: IslandAudioActions(
             pause: state == IslandAudioState.playing ? _pause : null,
             resume: state == IslandAudioState.paused && _canRejoin(_peerId)
@@ -130,7 +135,12 @@ class AudioIslandSource extends ChangeNotifier implements IslandSource {
       _round++;
       _since = _clock.now();
     }
-    var changed = next != before;
+    // Paused, the group is gone here; it stays what it was.
+    final microphone = _group.isPlaybackActive
+        ? _group.session?.purpose == AudioGroupPurpose.microphone
+        : _microphone;
+    var changed = next != before || microphone != _microphone;
+    _microphone = microphone;
     if (peer.isNotEmpty) {
       changed = changed || peer != _peerId;
       _peerId = peer;
@@ -218,14 +228,19 @@ class AudioPresenter extends IslandPresenter {
     required this.device,
     required this.state,
     required this.actions,
+    this.microphone = false,
   });
 
   final String id;
   final String device;
   final IslandAudioState state;
+  final bool microphone;
   final IslandAudioActions actions;
 
   bool get _playing => state == IslandAudioState.playing;
+
+  IconData get _icon =>
+      microphone ? CupertinoIcons.mic_fill : CupertinoIcons.speaker_2_fill;
 
   Color get _tint => switch (state) {
     IslandAudioState.playing || IslandAudioState.starting => IslandColors.live,
@@ -236,7 +251,10 @@ class AudioPresenter extends IslandPresenter {
   String _title(BuildContext context) => device.isEmpty ? 'Whisper' : device;
 
   String _status(AppLocalizations l10n) => switch (state) {
-    IslandAudioState.playing => l10n.audioPlaybackNotificationSubtitle,
+    IslandAudioState.playing =>
+      microphone
+          ? l10n.islandMicrophoneLive
+          : l10n.audioPlaybackNotificationSubtitle,
     IslandAudioState.starting => l10n.islandAudioStarting,
     IslandAudioState.paused => l10n.islandAudioPaused,
     IslandAudioState.ended => l10n.islandAudioEnded,
@@ -251,7 +269,7 @@ class AudioPresenter extends IslandPresenter {
     IslandAudioState.starting => IslandRing(
       value: null,
       tint: _tint,
-      icon: CupertinoIcons.speaker_2_fill,
+      icon: _icon,
       size: size,
     ),
     IslandAudioState.paused => Icon(
@@ -272,7 +290,7 @@ class AudioPresenter extends IslandPresenter {
     return IslandCompactLine(
       leading: SizedBox.square(
         dimension: 20,
-        child: Icon(CupertinoIcons.speaker_2_fill, size: 17, color: _tint),
+        child: Icon(_icon, size: 17, color: _tint),
       ),
       title: _title(context),
       trailing: _playing

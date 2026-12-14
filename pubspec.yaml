@@ -157,6 +157,8 @@ flutter:
       platforms: [linux]
     - path: assets/window_stream/gnome-shell/whisper-window-stream@vireen.com/extension.js
       platforms: [linux]
+  shaders:
+    - assets/shaders/voice_orb.frag
   # - images/a_dot_ham.jpeg
 
   # An image asset can refer to one or more resolution-specific "variants", see

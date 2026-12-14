@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:whisper/audio/audio_group_coordinator.dart';
 import 'package:whisper/audio/audio_media_session.dart';
 import 'package:whisper/audio/audio_platform.dart';
+import 'package:whisper/audio/virtual_microphone.dart';
 import 'package:whisper/remote_input/remote_input_datagrams.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:sodium/sodium.dart';
@@ -227,6 +228,8 @@ Future<void> main(List<String> arguments) async {
     // Another device's files left mounted by a run that quit abruptly.
     unawaited(RemoteMounts.shared.cleanUpStale());
     unawaited(RemoteMounts.shared.load());
+    // Another device's microphone has somewhere to go (Linux makes it).
+    unawaited(VirtualMicrophone.shared.restore());
   }
   // Share links outlive restarts: the file server comes back with them.
   if (shareLinksSupported()) {

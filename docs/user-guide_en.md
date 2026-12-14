@@ -334,6 +334,16 @@ Sound starts as soon as one of the checked devices is ready; the others join whe
 
 Between computers, sound goes over UDP like the keyboard and mouse (0.0.60 or later on both). A short piece lost now and then is filled in instead of cutting out. Sound played on an Android phone still uses the original connection.
 
+## Phone as a computer's microphone
+
+An Android phone can be the microphone of a macOS or Linux computer: meeting and recording apps on the computer get a microphone called "Whisper Microphone". Windows is not supported yet.
+
+Turn it on on the computer first: Settings → Sharing & Permissions → Whisper Microphone. On macOS, press Install and enter an administrator password once; all sound stops for a moment. Press Uninstall when you no longer want it. On Linux, turn on the switch. While Whisper runs, the sound settings list one more output, "Whisper Microphone Feed": don't choose it as your output.
+
+Then open that computer on the phone and tap Microphone. Opening the page connects, with the microphone closed and the orb in the middle grey. Hold the screen to talk (anywhere above the two buttons at the bottom) and let go to mute; tap to keep it open, and tap again to mute. The Microphone button at the bottom turns it on and off too, and Disconnect disconnects and goes back. While the microphone is open the orb is in colour, and swells and glows with what the phone hears, so you can see the sound getting through. The top of the page says whether an app on the computer is using it. If it says no app is using it yet, choose Whisper Microphone in your meeting app's microphone settings.
+
+Leave the page while the microphone is open and it keeps working, even with the screen locked; the island and the notification can mute and disconnect it. Leave it while muted and it disconnects. The phone does one sound thing at a time: while it plays the computer's sound, it can't be its microphone.
+
 ## Screenshots
 
 Use the screenshot button in the message box on desktop, or the shortcut set in Settings. Click to select a window or drag to select a region; when you let go, the toolbar is right beside the selection, with box, circle, arrow, pen, text, and mosaic. Hold Shift for a square, a circle, or an arrow in one of eight directions. Double-click the selection or press Enter to copy it, or save it as a file; `Esc` or a right click cancels. The capture is not sent automatically: paste it into the Whisper message box to preview and send it, and select the thumbnail to mark it up further.

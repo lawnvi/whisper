@@ -37,6 +37,12 @@ extension WsSvrManagerControl on WsSvrManager {
         windowStreamOfferV1: supportsWindowStreamSink(),
         remoteFilesV1: true,
         transferChannelV1: _enableTransferChannel,
+        virtualMicrophoneSinkV1:
+            await VirtualMicrophone.shared.refresh() ==
+            VirtualMicrophoneState.on,
+        virtualMicrophoneV1:
+            VirtualMicrophone.shared.state !=
+            VirtualMicrophoneState.unsupported,
       ),
       displayTopology: topology,
       formFactor: await localFormFactor(),

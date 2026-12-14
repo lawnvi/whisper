@@ -15,6 +15,7 @@ import 'package:whisper/audio/audio_group_session.dart';
 import 'package:whisper/audio/audio_platform.dart';
 import 'package:whisper/audio/audio_protocol.dart';
 import 'package:whisper/audio/audio_share_manager.dart';
+import 'package:whisper/audio/virtual_microphone.dart';
 import 'package:whisper/helper/local.dart';
 import 'package:whisper/socket/media_channel_dial.dart';
 
@@ -37,6 +38,7 @@ class AudioGroupCoordinator extends ChangeNotifier {
     AudioGroupIdFactory? groupIdFactory,
     AudioGroupIdFactory? streamIdFactory,
     AudioGroupIdFactory? sessionIdFactory,
+    VirtualMicrophone? virtualMicrophone,
     this.offerAnswerLimit = const Duration(seconds: 10),
     this.captureRetryWaits = const [
       Duration(seconds: 2),
@@ -56,7 +58,8 @@ class AudioGroupCoordinator extends ChangeNotifier {
         _clockMicros = clockMicros ?? audioWallClockMicros,
         _groupIdFactory = groupIdFactory ?? const Uuid().v4,
         _streamIdFactory = streamIdFactory ?? const Uuid().v4,
-        _sessionIdFactory = sessionIdFactory ?? const Uuid().v4 {
+        _sessionIdFactory = sessionIdFactory ?? const Uuid().v4,
+        _virtualMicrophone = virtualMicrophone ?? VirtualMicrophone.shared {
     _media.onSinkFailure = _markSinkFailed;
     _removeChannelLifecycleListener =
         _manager?.addChannelLifecycleListener(_handleMediaChannelClosed);
@@ -96,6 +99,7 @@ class AudioGroupCoordinator extends ChangeNotifier {
   final AudioGroupIdFactory _groupIdFactory;
   final AudioGroupIdFactory _streamIdFactory;
   final AudioGroupIdFactory _sessionIdFactory;
+  final VirtualMicrophone _virtualMicrophone;
   VoidCallback? _removeChannelLifecycleListener;
   int _groupGeneration = 0;
   final Map<String, int> _sinkAcceptGenerations = <String, int>{};
@@ -268,6 +272,7 @@ class AudioGroupCoordinator extends ChangeNotifier {
     required AudioStreamFormat format,
     required AudioGroupControlSender sendControl,
     int targetLatencyMs = _defaultTargetLatencyMs,
+    AudioGroupPurpose purpose = AudioGroupPurpose.sound,
   }) {
     if (hasLiveSession) {
       throw StateError('An audio group is already active');
@@ -292,6 +297,7 @@ class AudioGroupCoordinator extends ChangeNotifier {
       format: format,
       sinks: sinks,
       targetLatencyMs: targetLatencyMs,
+      purpose: purpose,
     );
     for (final entry in sinks.entries) {
       final sinkPeerId = entry.key;
@@ -776,9 +782,24 @@ class AudioGroupCoordinator extends ChangeNotifier {
       return;
     }
 
+    final outputDevice = await _virtualMicrophone.outputFor(offer.purpose);
+    if (outputDevice == null) {
+      sendControl(
+        offer.sourcePeerId,
+        offer.reply(
+          AudioGroupControlAction.groupReject,
+          errorMessage: AudioFailureReason.unsupported.name,
+        ),
+      );
+      return;
+    }
     final previousRejoinContext = _sinkRejoinContext;
     try {
-      if (!await _startPlayback(offer, format: format)) {
+      if (!await _startPlayback(
+        offer,
+        format: format,
+        outputDevice: outputDevice,
+      )) {
         return;
       }
       _playbackSendControl = sendControl;
@@ -793,6 +814,7 @@ class AudioGroupCoordinator extends ChangeNotifier {
           localPeerId: offer.channelRole,
         },
         targetLatencyMs: offer.targetLatencyMs,
+        purpose: offer.purpose,
       ).markSink(
         localPeerId,
         state: AudioGroupSinkState.active,
@@ -1194,6 +1216,7 @@ class AudioGroupCoordinator extends ChangeNotifier {
       bufferTargetMicros: report.bufferDepthMicros,
       latePacketCount: report.latePacketCount,
       syncErrorMicros: report.syncErrorMicros,
+      inUse: report.inUse,
     );
     _setSession(next);
     _sendClockProbe(
@@ -1255,8 +1278,14 @@ class AudioGroupCoordinator extends ChangeNotifier {
         bufferDepthMicros: report.bufferDepthMicros,
         latePacketCount: report.latePacketCount,
         syncErrorMicros: 0,
+        inUse: current.purpose == AudioGroupPurpose.microphone
+            ? _virtualMicrophone.inUse
+            : null,
       ),
     );
+    if (current.purpose == AudioGroupPurpose.microphone) {
+      unawaited(_virtualMicrophone.refreshInUse());
+    }
   }
 
   Future<void> _ensureCaptureStarted(AudioGroupSession session) async {
@@ -1443,6 +1472,7 @@ class AudioGroupCoordinator extends ChangeNotifier {
   Future<bool> _startPlayback(
     AudioGroupControlMessage offer, {
     required AudioStreamFormat format,
+    String outputDevice = '',
   }) async {
     final priorGeneration = _playbackGeneration;
     await _stopPlaybackOnly();
@@ -1478,7 +1508,9 @@ class AudioGroupCoordinator extends ChangeNotifier {
           sourcePeerId: offer.sourcePeerId,
           format: format,
           channelRole: offer.channelRole,
-          gain: _playbackGain,
+          // A microphone goes in as it was picked up.
+          gain: outputDevice.isEmpty ? _playbackGain : 1.0,
+          outputDevice: outputDevice,
         ),
         onReport: (report) {
           if (identical(_playback, playback)) {
@@ -1725,6 +1757,7 @@ class AudioGroupCoordinator extends ChangeNotifier {
   /// Takes effect on the next audio written, while this device is playing.
   void updatePlaybackGain(double gain) {
     _playbackGain = _normalizePlaybackGain(gain);
+    if (_session?.purpose == AudioGroupPurpose.microphone) return;
     _playback?.updateGain(_playbackGain);
   }
 

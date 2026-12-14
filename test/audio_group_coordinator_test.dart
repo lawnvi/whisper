@@ -10,6 +10,7 @@ import 'package:whisper/audio/audio_group_session.dart';
 import 'package:whisper/audio/audio_platform.dart';
 import 'package:whisper/audio/audio_protocol.dart';
 import 'package:whisper/audio/audio_share_manager.dart';
+import 'package:whisper/audio/virtual_microphone.dart';
 import 'package:whisper/socket/packet_byte_transport.dart';
 import 'package:whisper/socket/session_upgrade_token_registry.dart';
 
@@ -1038,6 +1039,64 @@ void main() {
         );
       },
     );
+
+    // Played to the speakers, another device's microphone would be heard in
+    // the room and fed back into itself.
+    test('a microphone plays only into a virtual microphone', () async {
+      Future<(List<_SentGroupControl>, List<MethodCall>)> offerTo(
+        String? feed,
+      ) async {
+        calls.clear();
+        final sent = <_SentGroupControl>[];
+        final coordinator = AudioGroupCoordinator(
+          platform: platform,
+          codecFactory: (format) async => _pcmCodec(format),
+          playbackGainProvider: () async => 2.0,
+          virtualMicrophone: _FakeVirtualMicrophone(feed),
+        );
+        await coordinator.handleControlMessage(
+          const AudioGroupControlMessage(
+            action: AudioGroupControlAction.groupOffer,
+            groupId: 'group-microphone',
+            streamId: 'stream-microphone',
+            sessionId: 'session-microphone',
+            sourcePeerId: 'phone',
+            sinkPeerId: 'mac',
+            sinkPeerIds: <String>['mac'],
+            format: AudioStreamFormat.microphone,
+            path: '/audio',
+            channelRole: AudioChannelRole.mono,
+            purpose: AudioGroupPurpose.microphone,
+          ),
+          localPeerId: 'mac',
+          remoteHost: 'phone.local',
+          remotePort: 10002,
+          sendControl: (peerId, control) {
+            sent.add(_SentGroupControl(peerId, control));
+          },
+        );
+        await coordinator.stopLocal();
+        return (sent, List<MethodCall>.of(calls));
+      }
+
+      final (refused, refusedCalls) = await offerTo(null);
+      expect(refused.single.control.action, AudioGroupControlAction.groupReject);
+      expect(refused.single.control.errorMessage, 'unsupported');
+      expect(
+        refusedCalls.map((call) => call.method),
+        isNot(contains('startPlayback')),
+      );
+
+      final (accepted, acceptedCalls) = await offerTo('feed-uid');
+      expect(
+        accepted.single.control.action,
+        AudioGroupControlAction.groupAccept,
+      );
+      final start = acceptedCalls.singleWhere(
+        (call) => call.method == 'startPlayback',
+      );
+      expect((start.arguments as Map)['outputDevice'], 'feed-uid');
+    });
 
     test('cancelled group sink startup never sends a stale accept', () async {
       final codecRequested = Completer<void>();
@@ -2834,4 +2893,13 @@ final class _ImmediateAudioGroupWebSocketSink implements WebSocketSink {
       _done.complete();
     }
   }
+}
+
+class _FakeVirtualMicrophone extends VirtualMicrophone {
+  _FakeVirtualMicrophone(this._feed);
+
+  final String? _feed;
+
+  @override
+  Future<String?> feedDevice() async => _feed;
 }

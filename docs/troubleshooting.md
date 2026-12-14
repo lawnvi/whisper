@@ -100,6 +100,14 @@ xattr -dr com.apple.quarantine /Applications/Whisper.app
 
 **macOS 上共享不了声音、流转窗口没有画面、截不了图**：这几项都要「屏幕录制」权限，macOS 15 起叫「屏幕与系统录音」。在「系统设置 → 隐私与安全性」里打开 Whisper，然后重新打开 Whisper。
 
+**手机上这台电脑的「麦克风」是淡的**：电脑上还没打开 Whisper 麦克风。在电脑的 设置 → 共享与权限 → Whisper 麦克风 里打开（macOS 上是「安装」）。电脑上的 Whisper 太旧也会这样，两边都更新到最新版。
+
+**会议软件里找不到 Whisper Microphone**：macOS 上装好后重新打开会议软件。Linux 上它只在 Whisper 运行时存在，退出 Whisper 就没了。
+
+**手机上写「还没有应用在用」**：声音已经到了电脑，但会议软件用的还是别的麦克风。到它的音频设置里选 Whisper Microphone。
+
+**手机上写「正在放声音，不能同时当麦克风」**：手机同一时间只能做一件和声音有关的事。先停掉正在放的声音，再当麦克风。
+
 **Linux 上流转窗口没有画面**：需要 Wayland 会话和带 H.264 编码器的 FFmpeg，GNOME 还要装设置里的组件。详见使用指南的 [被流转的设备](user-guide.md#被流转的设备)。
 
 ## 剪贴板

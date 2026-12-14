@@ -5,6 +5,7 @@ import '../../remote_files/fs_copies.dart';
 import 'island_center.dart';
 import 'sources/audio_source.dart';
 import 'sources/copy_source.dart';
+import 'sources/microphone_source.dart';
 import 'sources/streamed_source.dart';
 
 /// Puts every kind of activity on the app's island, once.
@@ -25,7 +26,8 @@ abstract final class IslandSetup {
       ..addSource(_offers!)
       ..addSource(StreamedIslandSource())
       ..addSource(CopyIslandSource(FileCopies.shared))
-      ..addSource(AudioIslandSource());
+      ..addSource(AudioIslandSource())
+      ..addSource(MicrophoneIslandSource());
     return center;
   }
 }

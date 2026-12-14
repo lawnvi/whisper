@@ -27,6 +27,7 @@ import 'package:whisper/main.dart';
 import 'package:whisper/model/LocalDatabase.dart';
 import 'package:whisper/new_ui/settings/settings_controls.dart';
 import 'package:whisper/new_ui/settings/settings_panel.dart';
+import 'package:whisper/new_ui/settings/settings_microphone_row.dart';
 import 'package:whisper/new_ui/settings/settings_shared_folders.dart';
 import 'package:whisper/page/appList.dart';
 import 'package:whisper/page/window_stream/android_service/android_service_page.dart';

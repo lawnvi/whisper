@@ -176,6 +176,7 @@ class DesktopAudioGroupMedia implements AudioGroupMedia {
     final handle = await _platform.startPlayback(
       sessionId: spec.streamId,
       format: spec.format,
+      outputDevice: spec.outputDevice,
     );
     if (handle == 0) {
       // This native side can't take direct writes for it.

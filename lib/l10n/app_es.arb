@@ -1729,5 +1729,78 @@
   "sharedFoldersInclude": "Volver a compartir",
   "sharedFoldersMissing": "No encontrada",
   "sharedFoldersAlready": "Esta carpeta ya no se comparte",
-  "sharedFoldersFooter": "Los demás dispositivos solo pueden explorar lo que se comparte aquí. Las carpetas del sistema, los datos de las apps y las claves nunca se comparten."
+  "sharedFoldersFooter": "Los demás dispositivos solo pueden explorar lo que se comparte aquí. Las carpetas del sistema, los datos de las apps y las claves nunca se comparten.",
+  "shellPhoneUseAsMicrophone": "Usar como micrófono de {device}",
+  "@shellPhoneUseAsMicrophone": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneShareNotification": "Micrófono de {device}",
+  "@microphoneShareNotification": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneSharePermission": "Se necesita acceso al micrófono",
+  "microphoneShareBusy": "No puede ser micrófono mientras suena audio",
+  "microphoneShareUnavailable": "{device} no tiene instalado el micrófono de Whisper",
+  "@microphoneShareUnavailable": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneShareStopped": "No se pudo ser el micrófono de {device}",
+  "@microphoneShareStopped": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneTitle": "Micrófono",
+  "microphoneHoldHint": "Mantén pulsado para hablar, toca para dejarlo activo",
+  "microphoneConnecting": "Conectando",
+  "microphoneListening": "Escuchando",
+  "microphoneInUse": "En uso",
+  "microphoneNotInUse": "Sin usar",
+  "islandMicrophoneLive": "Micrófono activo",
+  "microphoneUsedBy": "Una app de {device} lo está usando",
+  "@microphoneUsedBy": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneNotUsed": "Ninguna app lo usa todavía. Elige Whisper Microphone en tu app de reuniones",
+  "microphoneMuted": "Silenciado",
+  "microphoneMute": "Silenciar",
+  "microphoneUnmute": "Activar sonido",
+  "microphoneTapToMute": "Toca para silenciar",
+  "microphoneReleaseToMute": "Suelta para silenciar",
+  "microphoneTurnOnFirst": "Activa el micrófono de Whisper en los ajustes de {device}",
+  "@microphoneTurnOnFirst": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "virtualMicrophoneSetting": "Micrófono de Whisper",
+  "virtualMicrophoneSettingHint": "Permite que tu teléfono sea el micrófono de este ordenador",
+  "virtualMicrophoneInstalled": "Instalado",
+  "virtualMicrophoneNotInstalled": "No instalado",
+  "virtualMicrophoneInstall": "Instalar",
+  "virtualMicrophoneUninstall": "Desinstalar",
+  "virtualMicrophoneWorking": "Procesando. El sonido se detiene un momento",
+  "virtualMicrophonePrompt": "Whisper quiere instalar el micrófono de Whisper para que tu teléfono sea el micrófono de este Mac.",
+  "virtualMicrophonePromptRemove": "Whisper quiere desinstalar el micrófono de Whisper.",
+  "virtualMicrophoneFailed": "No se pudo completar. Inténtalo de nuevo"
 }

@@ -88,6 +88,65 @@ void main() {
       });
       expect(unknown.action, AudioGroupControlAction.error);
     });
+
+    // A sink that took another device's microphone for sound would play it
+    // out loud; older peers never see the key, newer ones never guess it.
+    test('microphone purpose and inUse round-trip; absent and unknown are safe',
+        () {
+      const offer = AudioGroupControlMessage(
+        action: AudioGroupControlAction.groupOffer,
+        groupId: 'g',
+        streamId: 's',
+        sessionId: 'sess',
+        sourcePeerId: 'phone',
+        sinkPeerId: 'mac',
+        format: AudioStreamFormat.microphone,
+        purpose: AudioGroupPurpose.microphone,
+      );
+      final json = offer.toJson();
+      expect(json['purpose'], 'microphone');
+      expect(
+        AudioGroupControlMessage.fromJson(json).purpose,
+        AudioGroupPurpose.microphone,
+      );
+
+      final sound = Map<String, dynamic>.of(json)..remove('purpose');
+      expect(
+        AudioGroupControlMessage.fromJson(sound).purpose,
+        AudioGroupPurpose.sound,
+      );
+      expect(
+        const AudioGroupControlMessage(
+          action: AudioGroupControlAction.groupOffer,
+          groupId: 'g',
+          streamId: 's',
+          sessionId: 'sess',
+          sourcePeerId: 'mac',
+          sinkPeerId: 'phone',
+        ).toJson().containsKey('purpose'),
+        isFalse,
+      );
+
+      expect(
+        () => AudioGroupControlMessage.fromJson({...json, 'purpose': 'camera'}),
+        throwsFormatException,
+      );
+
+      // The sink says whether an app records from its microphone; a sink
+      // that predates it says nothing, which is not "no".
+      const report = AudioGroupControlMessage(
+        action: AudioGroupControlAction.latencyReport,
+        groupId: 'g',
+        streamId: 's',
+        sessionId: 'sess',
+        sourcePeerId: 'phone',
+        sinkPeerId: 'mac',
+        inUse: false,
+      );
+      expect(AudioGroupControlMessage.fromJson(report.toJson()).inUse, false);
+      final older = report.toJson()..remove('inUse');
+      expect(AudioGroupControlMessage.fromJson(older).inUse, isNull);
+    });
   });
 
   group('AudioPacketFrame', () {
