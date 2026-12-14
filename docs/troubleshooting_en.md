@@ -106,6 +106,8 @@ When another program holds one of these numbers, Whisper moves on to one of the 
 
 **The phone says no app is using it yet**: the sound reaches the computer, but the meeting app still uses another microphone. Choose Whisper Microphone in its audio settings.
 
+**Auto is on, but the phone doesn't open when an app on the computer records**: check that the phone's microphone page is still connected; after Disconnect, or after Whisper was closed, open the page once more. On Xiaomi and some other phones, set Whisper's battery use to "No restrictions", or the system freezes Whisper a few seconds after it goes to the background. Then check that the app on the computer uses Whisper Microphone. An old Whisper on the computer is a second or two slower; update both.
+
 **The phone says it can't be a microphone while sound is playing**: the phone does one sound thing at a time. Stop the sound it is playing, then use it as a microphone.
 
 **On Linux, flowed windows stay black**: this needs a Wayland session and FFmpeg with an H.264 encoder, and GNOME also needs the component from Settings. See [The device being shown](user-guide_en.md#the-device-being-shown) in the user guide.

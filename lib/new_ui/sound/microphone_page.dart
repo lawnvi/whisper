@@ -16,10 +16,11 @@ import 'package:whisper/widget/island/island_home.dart';
 /// the microphone closed, so that talking is instant: held anywhere above
 /// the buttons, it talks until let go; tapped, it stays open until the next
 /// tap. The orb shows what it hears. The round buttons below are as on a
-/// call: the microphone, and leaving.
+/// call: auto, the microphone, and leaving. Auto lets apps on [deviceName]
+/// open and close it, as they start and stop recording.
 ///
-/// Left while closed, it disconnects. Left while open, it goes on, with its
-/// controls in the island and the notification.
+/// Left while closed, it disconnects, unless on auto. Left while open or on
+/// auto, it goes on, with its controls in the island and the notification.
 class MicrophonePage extends StatefulWidget {
   const MicrophonePage({
     super.key,
@@ -63,8 +64,13 @@ class _MicrophonePageState extends State<MicrophonePage> {
   @override
   void dispose() {
     _share.removeListener(_changed);
-    // Closed, nothing is going on: no reason to stay connected.
-    if (_share.isOn(widget.peerId) && _share.muted) unawaited(_share.stop());
+    // Closed, nothing is going on: no reason to stay connected. On auto, it
+    // waits for an app there to record.
+    if (_share.isOn(widget.peerId) &&
+        _share.muted &&
+        !_share.follows(widget.peerId)) {
+      unawaited(_share.stop());
+    }
     super.dispose();
   }
 
@@ -75,10 +81,13 @@ class _MicrophonePageState extends State<MicrophonePage> {
         widget.peerId,
         notice: MicrophoneNotice(
           title: l10n.microphoneShareNotification(widget.deviceName),
+          device: widget.deviceName,
           muted: l10n.microphoneMuted,
           mute: l10n.microphoneMute,
           unmute: l10n.microphoneUnmute,
           disconnect: l10n.mediaActionDisconnect,
+          live: l10n.microphoneListening,
+          waiting: l10n.microphoneAutoWaitingShort,
         ),
         muted: muted,
       ),
@@ -116,15 +125,16 @@ class _MicrophonePageState extends State<MicrophonePage> {
     setState(() => _holding = false);
     if (downAt == null) return;
     final held = DateTime.now().difference(downAt) >= _holdAfter;
-    // Held from closed: closes again. Tapped from closed: stays open.
-    // Tapped while open: closes.
-    if (_wasClosed ? held : !held) unawaited(_share.setMuted(true));
+    // Held from closed: as it was (on auto, open if an app records now).
+    // Tapped from closed: stays open. Tapped while open: closes.
+    if (_wasClosed && held) unawaited(_share.rest());
+    if (!_wasClosed && !held) unawaited(_share.setMuted(true));
   }
 
   void _cancel(PointerCancelEvent event) {
     _downAt = null;
     setState(() => _holding = false);
-    if (_wasClosed) unawaited(_share.setMuted(true));
+    if (_wasClosed) unawaited(_share.rest());
   }
 
   String _status(AppLocalizations l10n) {
@@ -143,6 +153,9 @@ class _MicrophonePageState extends State<MicrophonePage> {
     if (_phase == MicrophonePhase.connecting) return l10n.microphoneConnecting;
     return switch (_share.inUse) {
       true => l10n.microphoneUsedBy(widget.deviceName),
+      false when _share.follows(widget.peerId) => l10n.microphoneAutoWaiting(
+        widget.deviceName,
+      ),
       false => l10n.microphoneNotUsed,
       null => l10n.shellCardConnected,
     };
@@ -160,6 +173,12 @@ class _MicrophonePageState extends State<MicrophonePage> {
     } else {
       unawaited(_share.setMuted(_open));
     }
+  }
+
+  void _toggleAuto() {
+    unawaited(HapticFeedback.selectionClick());
+    final peerId = widget.peerId;
+    unawaited(_share.setFollows(peerId, !_share.follows(peerId)));
   }
 
   void _leave() {
@@ -249,13 +268,22 @@ class _MicrophonePageState extends State<MicrophonePage> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 _RoundControl(
+                  glyph: WhisperGlyph.bolt,
+                  label: l10n.microphoneAuto,
+                  hint: l10n.microphoneAutoWaiting(widget.deviceName),
+                  on: _share.follows(widget.peerId),
+                  switches: true,
+                  onTap: _toggleAuto,
+                ),
+                const SizedBox(width: 40),
+                _RoundControl(
                   glyph: WhisperGlyph.mic,
                   offGlyph: WhisperGlyph.micOff,
                   label: l10n.microphoneTitle,
                   on: _open,
                   onTap: _toggle,
                 ),
-                const SizedBox(width: 64),
+                const SizedBox(width: 40),
                 _RoundControl(
                   glyph: WhisperGlyph.x,
                   label: l10n.mediaActionDisconnect,
@@ -273,14 +301,16 @@ class _MicrophonePageState extends State<MicrophonePage> {
 
 /// A round button under the orb, as on a call: paper with a blue glyph, or
 /// solid blue while [on]. With an [offGlyph] it is a switch, and the two
-/// glyphs cross-fade.
+/// glyphs cross-fade; with [switches], a switch with one glyph.
 class _RoundControl extends StatelessWidget {
   const _RoundControl({
     required this.glyph,
     required this.label,
     required this.onTap,
     this.offGlyph,
+    this.hint,
     this.on = false,
+    this.switches = false,
   });
 
   static const double _size = 64;
@@ -288,7 +318,8 @@ class _RoundControl extends StatelessWidget {
   final WhisperGlyph glyph;
   final WhisperGlyph? offGlyph;
   final String label;
-  final bool on;
+  final String? hint;
+  final bool on, switches;
   final VoidCallback onTap;
 
   @override
@@ -296,55 +327,58 @@ class _RoundControl extends StatelessWidget {
     final c = context.wc;
     const type = WhisperType(touch: true);
     final shadow = WhisperShadow.e1(Theme.of(context).brightness);
-    return Pressable(
-      onTap: onTap,
-      radius: WhisperRadius.s,
-      scale: .92,
-      label: label,
-      selected: offGlyph == null ? null : on,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SpringBuilder(
-            value: on ? 1 : 0,
-            spring: WhisperSprings.snappy,
-            animateWhenReduced: true,
-            builder: (context, s, _) {
-              final ink = Color.lerp(c.accentText, c.onAccent, s)!;
-              final off = offGlyph;
-              return Container(
-                width: _size,
-                height: _size,
-                decoration: BoxDecoration(
-                  color: Color.lerp(c.group, c.accent, s),
-                  shape: BoxShape.circle,
-                  boxShadow: s < .5 ? shadow : null,
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Opacity(
-                      opacity: off == null ? 1 : s.clamp(0, 1),
-                      child: WhisperIcon(glyph, size: 26, color: ink),
-                    ),
-                    if (off != null)
+    return Semantics(
+      hint: hint,
+      child: Pressable(
+        onTap: onTap,
+        radius: WhisperRadius.s,
+        scale: .92,
+        label: label,
+        selected: offGlyph == null && !switches ? null : on,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SpringBuilder(
+              value: on ? 1 : 0,
+              spring: WhisperSprings.snappy,
+              animateWhenReduced: true,
+              builder: (context, s, _) {
+                final ink = Color.lerp(c.accentText, c.onAccent, s)!;
+                final off = offGlyph;
+                return Container(
+                  width: _size,
+                  height: _size,
+                  decoration: BoxDecoration(
+                    color: Color.lerp(c.group, c.accent, s),
+                    shape: BoxShape.circle,
+                    boxShadow: s < .5 ? shadow : null,
+                  ),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
                       Opacity(
-                        opacity: (1 - s).clamp(0, 1),
-                        child: WhisperIcon(off, size: 26, color: ink),
+                        opacity: off == null ? 1 : s.clamp(0, 1),
+                        child: WhisperIcon(glyph, size: 26, color: ink),
                       ),
-                  ],
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 8),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: type.note, color: c.ink2),
-          ),
-        ],
+                      if (off != null)
+                        Opacity(
+                          opacity: (1 - s).clamp(0, 1),
+                          child: WhisperIcon(off, size: 26, color: ink),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: type.note, color: c.ink2),
+            ),
+          ],
+        ),
       ),
     );
   }

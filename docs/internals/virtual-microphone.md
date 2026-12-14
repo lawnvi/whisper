@@ -13,6 +13,8 @@
 
 播放端在延迟报告（`latencyReport`）里带 `inUse`：此刻有没有应用在用虚拟麦克风录音。手机据此显示"使用中"或"没有应用在用"。旧版播放端不带，手机看到的是"不知道"，不是"没有"。
 
+报告本来一秒一次，带的还是上一次查到的值。为了「自动」（见手机这一端），电脑收着麦克风时 `VirtualMicrophone.watchInUse` 每 250 ms 查一次，一变就立刻补发一份报告（`AudioGroupCoordinator` 里放麦克风的地方起它，播放换掉或停了它自己停）。没有新消息，所以 0.0.63 的电脑也能配合「自动」，只是慢一两秒。
+
 ## 电脑这一端：`VirtualMicrophone`
 
 `lib/audio/virtual_microphone.dart` 只认四件事，都在声音的平台通道上，各系统的原生代码自己决定由什么组成：
@@ -41,14 +43,16 @@
 
 - **代价**：输出列表里会多一个 "Whisper Microphone Feed"。只用 Pulse 接口做不出看不见的输入端：在 PipeWire 1.0.7 上试过建 `Audio/Source/Virtual` 再用 Pulse 播放流指过去（`--device`、`target.object`、`pw-cat --target`）都连不上，播放流不自动连线时根本不走。要藏起来得用 PipeWire 的原生接口自己连线，见存档分支 `wip/phone-camera` 的原型。
 - **生命周期**：开关存在本地设置里。开着时，每次启动 `restore()` 建一次，退出时 `close()` 拆掉（设置不变）。异常退出留下的模块下次启动直接用，不重复建。
-- **有没有应用在用**：输入源的状态是 `RUNNING`。
+- **有没有应用在用**：输入源的状态是 `RUNNING`。收着麦克风时一秒问四次，所以 `InUse()` 留着一个连接，不像别的操作每次新建；服务端没了就重连。
 
 ## 手机这一端
 
 - `lib/new_ui/sound/microphone_share.dart`：开、关、静音，跟着声音组的状态收尾。连接断开会自己接回；只有停止和拒绝（`unsupported`、`busy`、`permission`、`protocol`）才算关掉。
 - `android/.../MicrophoneCapture.kt`：`AudioRecord` 用 `VOICE_COMMUNICATION`，48 kHz 单声道，开系统的降噪和回声消除。静音时放掉麦克风（系统的麦克风指示灯会灭），按原来的节奏送静音帧，电脑那边的麦克风不断；取消静音只是重新打开麦克风，几十毫秒。
 - `lib/new_ui/sound/microphone_page.dart`：麦克风页。进来就连上、麦克风关着；按钮以上整块都能按住说话，点一下常开。中间的光球（`voice_orb.dart`，着色器 `assets/shaders/voice_orb.frag`）用 `MicrophoneShare.level` 驱动：开着变彩色，大小、云的速度和外围光晕跟着音量，音量从低点跳起时荡出一圈波纹。外观规则见 `DESIGN.md` 的 `voice-orb`。离开页面时关着就断开，开着就继续，控制交给灵动岛（`lib/widget/island/sources/microphone_source.dart`）和通知。
+- **开着时的岛**：`UnifiedForegroundNotification` 里麦克风开着（没静音）时，通知变成实时更新（`setRequestPromotedOngoing`），只剩两行「收音中 · 计时」和对方的名字，按钮只留「静音」；不放大图标，HyperOS 把它画在右边，和左边的麦克风重复（试过，用户嫌难看）；锁屏上那份（`setPublicVersion`，不露设备名）也是实时更新。系统把它画成岛（小米超级岛实测过；OPPO 流体云、vivo 原子岛认不认没测）；小米的胶囊右边是 `shortCriticalText`，由 `MicrophoneIsland.kt` 每秒重发一次写成 0:05。系统不收实时更新的手机，`MicrophoneIsland` 把麦克风放到 Whisper 自己画的悬浮岛上（`IslandOverlay`，要「显示在其他应用上层」），计时每秒更新，带静音和断开。静音就回到普通通知，岛收起来。
 - `MicrophoneCaptureService.kt`：类型为 microphone 的前台服务。安卓不给后台应用麦克风，锁屏后要靠它；它必须在 App 在前台时启动，所以从打开到关掉一直开着，不随每次采集起停。
+- **自动**（麦克风页的「自动」，`MicrophoneShare.follows`）：按设备记在本地设置里（`microphoneFollowPeers`）。开着时，`inUse` 从别的值变成 `true` 就取消静音，变成 `false` 就静音；按住说话松手后回到这个状态（`rest()`），而不是一律静音；离开页面也不断开。它能在后台和锁屏时打开麦克风，靠的就是上面那个在前台启动、一直开着的服务：组一直连着、送静音帧，取消静音只是重新打开 `AudioRecord`。没有用「电脑叫醒手机、手机再建组」的做法：在后台新建前台服务拿不到麦克风，也不能弹出页面。通知在等的时候写「有应用录音时自动打开」（`MicrophoneNotice.waiting`）。只有手机自己能打开「自动」，电脑那边只报告有没有应用在录。
 
 ## 限制
 
@@ -63,3 +67,5 @@
 接进 Whisper 后在真机上测过（2026-12-14）：小米 17 当 Apple 芯片 Mac（macOS 27）和 Arch Linux（KDE、PipeWire 1.x 的 pulse 服务）的麦克风，两边都录到了手机的声音；Linux 上退出时两个模块都拆掉，重启后自动建回，强杀后留下的模块重启时直接用、不重复建。麦克风页的光球在安卓模拟器上看过浅色和深色。
 
 没测的：Intel Mac、macOS 10.15–26、CI 签的正式包、在设置里点「安装」「卸载」（要管理员密码）、纯 PulseAudio（非 PipeWire）的 Linux、Linux 设置里那一行的样子、真实会议软件、光球在低端手机上的帧率。
+
+「自动」（2026-12-14，小米 17 和 Apple 芯片 Mac）：Mac 上用一个直接打开 Whisper Microphone 的小程序当录音的应用，开始录音后 254 ms 手机打开麦克风，停了 224 ms 后关上（手机的 `dumpsys audio` 记录，两边时钟差不到 50 ms），系统记为没被静音。这两次 Whisper 其实在前台。回到桌面和锁屏时 Whisper 几秒内被 HyperOS 冻结（`GreezeManager ... reason=tobg`、`reason=screen_off`），连接断了，电脑叫不醒它：那次重装把 Whisper 的「无限制」耗电设置清掉了，只加进系统的电池优化白名单不管用。测的时候还发现：电脑音频 isolate 自己的端口（`audio_media_server.dart`）从 11-27 起没有解除认证前的 1 MiB 上限（`NoDelayServerSocket` 要路由自己 `trust`），每条声音连接收满 1 MiB 就被切断，麦克风大约 50 秒断一次、1 秒后由来源接回，正在说的话丢一秒；桌面之间放声音走这个端口时也一样。已改成证明通过后解除，修后同一条连接连着 2.5 分钟、7900 个包没断。用户用微信输入法实测过前台；设成「无限制」后在后台和锁屏时的表现、Linux 上留着的连接和重连，都还没测。

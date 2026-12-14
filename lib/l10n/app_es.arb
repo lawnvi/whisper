@@ -1785,6 +1785,16 @@
   "microphoneUnmute": "Activar sonido",
   "microphoneTapToMute": "Toca para silenciar",
   "microphoneReleaseToMute": "Suelta para silenciar",
+  "microphoneAuto": "Auto",
+  "microphoneAutoWaiting": "Se abre cuando una app de {device} empieza a grabar",
+  "@microphoneAutoWaiting": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneAutoWaitingShort": "Se abre cuando una app empieza a grabar",
   "microphoneTurnOnFirst": "Activa el micrófono de Whisper en los ajustes de {device}",
   "@microphoneTurnOnFirst": {
     "placeholders": {

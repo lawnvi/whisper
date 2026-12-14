@@ -45,6 +45,7 @@ class LocalSetting {
   final String _themeMode = "_theme_mode";
   final String _castReceiverEnabled = "_cast_receiver_enabled";
   final String _virtualMicrophoneEnabled = "_virtual_microphone_enabled";
+  final String _microphoneFollowPeers = "_microphone_follow_peers";
   final String _autoConnectEnabled = "_auto_connect_enabled";
   final String _lastManualPeerId = "_last_manual_peer_id";
   final String _androidBackgroundKeepAlive = "_android_background_keep_alive";
@@ -329,6 +330,17 @@ class LocalSetting {
 
   Future<void> setVirtualMicrophoneEnabled(bool enabled) async {
     await _setSP(_virtualMicrophoneEnabled, enabled);
+  }
+
+  /// Android: the devices whose apps open this phone's microphone when they
+  /// record (`microphone_share.dart`).
+  Future<List<String>> microphoneFollowPeers() async {
+    final sp = await _preferences();
+    return sp.getStringList(_microphoneFollowPeers) ?? const <String>[];
+  }
+
+  Future<void> setMicrophoneFollowPeers(List<String> peers) async {
+    await _setSP(_microphoneFollowPeers, peers);
   }
 
   Future<bool> autoConnectEnabled() async {

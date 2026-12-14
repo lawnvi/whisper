@@ -83,11 +83,16 @@ object UnifiedForegroundNotification {
     /** This phone as another device's microphone, with its buttons. */
     data class MicrophoneState(
         val title: String,
+        /** The other device's name, under "listening" while it is open. */
+        val device: String,
         val mutedText: String,
+        val liveText: String,
         val muteLabel: String,
         val unmuteLabel: String,
         val stopLabel: String,
         val muted: Boolean,
+        /** When it last opened (wall clock), for the time on the island. */
+        val openedAt: Long = System.currentTimeMillis(),
     )
 
     private var microphone: MicrophoneState? = null
@@ -122,7 +127,14 @@ object UnifiedForegroundNotification {
 
     @Synchronized
     fun setMicrophone(context: Context, state: MicrophoneState): Notification {
-        microphone = state
+        val before = microphone
+        // Posted again while open (new words): the time goes on.
+        microphone = if (before != null && !before.muted && !state.muted) {
+            state.copy(openedAt = before.openedAt)
+        } else {
+            state
+        }
+        MicrophoneIsland.sync(context, microphone)
         return buildCurrent(context)!!
     }
 
@@ -130,13 +142,19 @@ object UnifiedForegroundNotification {
     fun setMicrophoneMuted(context: Context, muted: Boolean) {
         val state = microphone ?: return
         if (state.muted == muted) return
-        microphone = state.copy(muted = muted)
+        microphone = if (muted) {
+            state.copy(muted = true)
+        } else {
+            state.copy(muted = false, openedAt = System.currentTimeMillis())
+        }
         publishCurrent(context)
+        MicrophoneIsland.sync(context, microphone)
     }
 
     @Synchronized
     fun clearMicrophone(context: Context): Notification? {
         microphone = null
+        MicrophoneIsland.sync(context, null)
         return buildCurrent(context)
     }
 
@@ -309,14 +327,33 @@ object UnifiedForegroundNotification {
         }
 
         microphone?.let { state ->
-            val builder = baseBuilder(
-                context,
-                state.title,
-                if (state.muted) state.mutedText else "",
-            )
+            val live = !state.muted
+            // 开着时就两行:「收音中」和对方的名字,只留「静音」。不放大图标:
+            // HyperOS 把它画在右边,和左边的麦克风重复。
+            val builder = if (live) {
+                baseBuilder(context, state.liveText, state.device.ifBlank { state.title })
+            } else {
+                baseBuilder(context, state.title, state.mutedText)
+            }
                 .setSmallIcon(R.drawable.ic_stat_microphone)
                 .setColor(TRANSFER_BLUE)
                 .setOngoing(true)
+            if (live) {
+                // 开着时上系统的岛(超级岛等),锁屏时也是:胶囊上的时间往上走,
+                // 不用解锁也知道电脑那边正在用它。静音就回到普通通知,岛也
+                // 收起来。锁屏上用的那份不露设备名,但同样是岛。
+                openMicrophone(context, builder, state)
+                builder.setPublicVersion(
+                    openMicrophone(
+                        context,
+                        baseBuilder(context, state.liveText, "Whisper")
+                            .setSmallIcon(R.drawable.ic_stat_microphone)
+                            .setColor(TRANSFER_BLUE)
+                            .setOngoing(true),
+                        state,
+                    ).build(),
+                )
+            }
             if (state.muteLabel.isNotBlank()) {
                 builder.addAction(
                     0,
@@ -324,7 +361,7 @@ object UnifiedForegroundNotification {
                     microphoneControlIntent(context, if (state.muted) "unmute" else "mute", 31),
                 )
             }
-            if (state.stopLabel.isNotBlank()) {
+            if (state.muted && state.stopLabel.isNotBlank()) {
                 builder.addAction(0, state.stopLabel, microphoneControlIntent(context, "stop", 32))
             }
             return builder.build()
@@ -341,6 +378,24 @@ object UnifiedForegroundNotification {
             return builder.build()
         }
         return null
+    }
+
+    /** The open microphone as a live update: the island, with the time. */
+    private fun openMicrophone(
+        context: Context,
+        builder: NotificationCompat.Builder,
+        state: MicrophoneState,
+    ): NotificationCompat.Builder {
+        builder.setWhen(state.openedAt)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+        if (supportsLiveUpdates(context)) {
+            builder.setRequestPromotedOngoing(true)
+            if (NotificationArt.islandShowsShortText()) {
+                builder.setShortCriticalText(MicrophoneIsland.elapsed(state.openedAt))
+            }
+        }
+        return builder
     }
 
     private fun microphoneControlIntent(

@@ -4065,6 +4065,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get microphoneReleaseToMute => 'Release to mute';
 
   @override
+  String get microphoneAuto => 'Auto';
+
+  @override
+  String microphoneAutoWaiting(String device) {
+    return 'Opens when an app on $device starts recording';
+  }
+
+  @override
+  String get microphoneAutoWaitingShort => 'Opens when an app starts recording';
+
+  @override
   String microphoneTurnOnFirst(String device) {
     return 'Turn on Whisper Microphone in $device\'s settings';
   }

@@ -42,8 +42,15 @@ enum MicrophonePhase {
 /// Its page (`microphone_page.dart`) turns it on and off. The group comes
 /// back by itself after a dropped connection, like any group, so only a stop
 /// or a refusal turns it off.
+///
+/// For a device it [follows], it opens when an app there starts recording
+/// from the virtual microphone and closes when it stops, as that device's
+/// reports say (`inUse`). Only this phone turns that on, on the page; it
+/// stays connected and closed in between, which is what lets it open from
+/// the background at all (`MicrophoneCaptureService.kt`).
 class MicrophoneShare extends ChangeNotifier {
   MicrophoneShare._(this._group, this._platform) {
+    unawaited(_loadFollows());
     _group.addListener(_sync);
     _platform.onMicrophoneControl = (action) => unawaited(switch (action) {
       'mute' => setMuted(true),
@@ -73,6 +80,8 @@ class MicrophoneShare extends ChangeNotifier {
   String _failedPeerId = '';
   int _failures = 0;
   StreamSubscription<PlatformPcmFrame>? _frames;
+  final Set<String> _follows = <String>{};
+  MicrophoneNotice? _notice;
 
   /// How loud the phone hears, 0 to 1, while it is on: rises at once, falls
   /// slowly, like a level meter.
@@ -94,6 +103,42 @@ class MicrophoneShare extends ChangeNotifier {
 
   /// Whether an app on the other device records from it; null until it says.
   bool? get inUse => _inUse;
+
+  /// Whether [peerId]'s apps open and close it.
+  bool follows(String peerId) => _follows.contains(peerId);
+
+  /// Kept for [peerId] across restarts. Turned on while connected, it opens
+  /// at once if an app there is recording already.
+  Future<void> setFollows(String peerId, bool follows) async {
+    if (follows == this.follows(peerId)) return;
+    follows ? _follows.add(peerId) : _follows.remove(peerId);
+    notifyListeners();
+    if (isOn(peerId)) {
+      if (follows && _inUse != null) await setMuted(!_inUse!);
+      // On the page, so in front: the notification may be posted again.
+      final notice = _noticeNow;
+      if (notice != null) await _platform.startMicrophoneService(notice);
+    }
+    await LocalSetting().setMicrophoneFollowPeers(_follows.toList());
+  }
+
+  /// Back to how it is when nobody holds it: closed, or open while an app on
+  /// a device it follows records.
+  Future<void> rest() => setMuted(!(follows(_peerId) && _inUse == true));
+
+  Future<void> _loadFollows() async {
+    try {
+      _follows.addAll(await LocalSetting().microphoneFollowPeers());
+      notifyListeners();
+    } catch (_) {
+      // Nothing followed until set again.
+    }
+  }
+
+  MicrophoneNotice? get _noticeNow {
+    final notice = _notice;
+    return notice != null && follows(_peerId) ? notice.whileWaiting() : notice;
+  }
 
   /// Why it went off by itself, until it is turned on again.
   AudioFailureReason? get failure => _failure;
@@ -149,6 +194,7 @@ class MicrophoneShare extends ChangeNotifier {
     }
     _starting = true;
     _peerId = peerId;
+    _notice = notice;
     // Before anything is awaited: a press meanwhile changes it.
     _muted = muted;
     _setPhase(MicrophonePhase.connecting);
@@ -159,7 +205,7 @@ class MicrophoneShare extends ChangeNotifier {
       }
       // Started while the app is in front, as Android requires; it keeps the
       // microphone open with the screen off.
-      await _platform.startMicrophoneService(notice);
+      await _platform.startMicrophoneService(_noticeNow ?? notice);
       await _platform.setMicrophoneMuted(_muted);
       final selfId = (await LocalSetting().instance()).uid;
       // Let go of, or turned off, while it was starting.
@@ -264,6 +310,8 @@ class MicrophoneShare extends ChangeNotifier {
     final inUse = sink?.inUse;
     if (inUse != _inUse) {
       _inUse = inUse;
+      // An app there started or stopped recording.
+      if (inUse != null && follows(_peerId)) unawaited(setMuted(!inUse));
       notifyListeners();
     }
     _setPhase(
@@ -293,6 +341,7 @@ class MicrophoneShare extends ChangeNotifier {
     _heard = false;
     _muted = false;
     _inUse = null;
+    _notice = null;
     _phase = MicrophonePhase.off;
     unawaited(_frames?.cancel());
     _frames = null;

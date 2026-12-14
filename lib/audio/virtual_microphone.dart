@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -37,6 +38,11 @@ class VirtualMicrophone extends ChangeNotifier {
   final LocalSetting? _settings;
   VirtualMicrophoneState _state = VirtualMicrophoneState.unsupported;
   bool? _inUse;
+  Timer? _watch;
+  bool _looking = false;
+
+  /// How often [watchInUse] looks.
+  static const Duration watchEvery = Duration(milliseconds: 250);
 
   LocalSetting get _local => _settings ?? LocalSetting();
 
@@ -94,6 +100,35 @@ class VirtualMicrophone extends ChangeNotifier {
 
   Future<void> refreshInUse() async {
     _inUse = await _platform.virtualMicrophoneInUse();
+  }
+
+  /// Looks at [inUse] every [watchEvery] while [active] holds, and calls
+  /// [onChange] when it changes. A phone set to open its microphone when an
+  /// app here starts recording learns it from this (`microphone_share.dart`),
+  /// so the first words are not lost waiting for the next report.
+  void watchInUse({
+    required bool Function() active,
+    required void Function() onChange,
+  }) {
+    _watch?.cancel();
+    _watch = Timer.periodic(watchEvery, (timer) async {
+      if (!active()) {
+        timer.cancel();
+        if (identical(_watch, timer)) _watch = null;
+        return;
+      }
+      if (_looking) return;
+      _looking = true;
+      final before = _inUse;
+      try {
+        await refreshInUse();
+      } catch (_) {
+        // Asked again next time.
+      } finally {
+        _looking = false;
+      }
+      if (timer.isActive && _inUse != before) onChange();
+    });
   }
 
   /// Where a group with [purpose] plays here: '' for the default output, or

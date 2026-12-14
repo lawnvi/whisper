@@ -361,21 +361,48 @@ class PlatformAudioError {
 class MicrophoneNotice {
   const MicrophoneNotice({
     required this.title,
+    this.device = '',
     required this.muted,
     required this.mute,
     required this.unmute,
     required this.disconnect,
+    this.live = '',
+    this.waiting = '',
   });
 
   final String title;
+
+  /// The other device's name, shown on its own while the microphone is open.
+  final String device;
 
   /// Its text while muted.
   final String muted;
   final String mute, unmute, disconnect;
 
+  /// Its text while open, beside the time it has been open.
+  final String live;
+
+  /// Its text while muted until an app on the other device records.
+  final String waiting;
+
+  /// While waiting, its muted text says so.
+  MicrophoneNotice whileWaiting() => waiting.isEmpty
+      ? this
+      : MicrophoneNotice(
+          title: title,
+          device: device,
+          muted: waiting,
+          mute: mute,
+          unmute: unmute,
+          disconnect: disconnect,
+          live: live,
+        );
+
   Map<String, String> toArguments() => <String, String>{
     'title': title,
+    'device': device,
     'mutedText': muted,
+    'liveText': live,
     'muteLabel': mute,
     'unmuteLabel': unmute,
     'stopLabel': disconnect,

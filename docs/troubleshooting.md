@@ -106,6 +106,8 @@ xattr -dr com.apple.quarantine /Applications/Whisper.app
 
 **手机上写「还没有应用在用」**：声音已经到了电脑，但会议软件用的还是别的麦克风。到它的音频设置里选 Whisper Microphone。
 
+**开了「自动」，电脑上的应用录音时手机没打开**：先看手机上的麦克风页还连着没有；点过「断开」或 Whisper 被关掉后要再进一次这一页。小米等手机要把 Whisper 的耗电设成「无限制」，否则 Whisper 在后台几秒就被系统冻结。再看电脑上的应用用的是不是 Whisper Microphone。电脑上的 Whisper 太旧时会慢一两秒，两边都更新到最新版。
+
 **手机上写「正在放声音，不能同时当麦克风」**：手机同一时间只能做一件和声音有关的事。先停掉正在放的声音，再当麦克风。
 
 **Linux 上流转窗口没有画面**：需要 Wayland 会话和带 H.264 编码器的 FFmpeg，GNOME 还要装设置里的组件。详见使用指南的 [被流转的设备](user-guide.md#被流转的设备)。

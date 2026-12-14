@@ -100,6 +100,7 @@ class AudioGroupCoordinator extends ChangeNotifier {
   final AudioGroupIdFactory _streamIdFactory;
   final AudioGroupIdFactory _sessionIdFactory;
   final VirtualMicrophone _virtualMicrophone;
+  AudioGroupPlaybackReport? _lastPlaybackReport;
   VoidCallback? _removeChannelLifecycleListener;
   int _groupGeneration = 0;
   final Map<String, int> _sinkAcceptGenerations = <String, int>{};
@@ -1250,7 +1251,9 @@ class AudioGroupCoordinator extends ChangeNotifier {
     );
   }
 
-  void _sendPlaybackLatencyReport(AudioGroupPlaybackReport report) {
+  void _sendPlaybackLatencyReport(AudioGroupPlaybackReport? report) {
+    if (report == null) return;
+    _lastPlaybackReport = report;
     final sendControl = _playbackSendControl;
     final localPeerId = _playbackLocalPeerId;
     final current = _session;
@@ -1545,6 +1548,17 @@ class AudioGroupCoordinator extends ChangeNotifier {
     _playbackStartedAtMicros = audioMonotonicMicros();
     _playbackHeardAtMicros = 0;
     _checkHealth();
+    if (outputDevice.isNotEmpty) {
+      // A microphone: its phone may open on an app here starting to record.
+      _virtualMicrophone.watchInUse(
+        active: () => identical(_playback, playback),
+        onChange: () {
+          if (identical(_playback, playback)) {
+            _sendPlaybackLatencyReport(_lastPlaybackReport);
+          }
+        },
+      );
+    }
     return true;
   }
 

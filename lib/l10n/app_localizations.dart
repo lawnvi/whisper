@@ -6789,6 +6789,24 @@ abstract class AppLocalizations {
   /// **'松手静音'**
   String get microphoneReleaseToMute;
 
+  /// No description provided for @microphoneAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动'**
+  String get microphoneAuto;
+
+  /// No description provided for @microphoneAutoWaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'{device} 上有应用录音时自动打开'**
+  String microphoneAutoWaiting(String device);
+
+  /// No description provided for @microphoneAutoWaitingShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'有应用录音时自动打开'**
+  String get microphoneAutoWaitingShort;
+
   /// No description provided for @microphoneTurnOnFirst.
   ///
   /// In zh, this message translates to:

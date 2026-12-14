@@ -23,7 +23,9 @@ class MicrophoneCaptureService : Service() {
             this,
             UnifiedForegroundNotification.MicrophoneState(
                 title = text(EXTRA_TITLE).ifBlank { "Whisper" },
+                device = text(EXTRA_DEVICE),
                 mutedText = text(EXTRA_MUTED_TEXT),
+                liveText = text(EXTRA_LIVE_TEXT),
                 muteLabel = text(EXTRA_MUTE_LABEL),
                 unmuteLabel = text(EXTRA_UNMUTE_LABEL),
                 stopLabel = text(EXTRA_STOP_LABEL),
@@ -60,7 +62,9 @@ class MicrophoneCaptureService : Service() {
 
     companion object {
         private const val EXTRA_TITLE = "title"
+        private const val EXTRA_DEVICE = "device"
         private const val EXTRA_MUTED_TEXT = "mutedText"
+        private const val EXTRA_LIVE_TEXT = "liveText"
         private const val EXTRA_MUTE_LABEL = "muteLabel"
         private const val EXTRA_UNMUTE_LABEL = "unmuteLabel"
         private const val EXTRA_STOP_LABEL = "stopLabel"
@@ -76,7 +80,9 @@ class MicrophoneCaptureService : Service() {
                 .putExtra(EXTRA_MUTED, muted)
             for (key in listOf(
                 EXTRA_TITLE,
+                EXTRA_DEVICE,
                 EXTRA_MUTED_TEXT,
+                EXTRA_LIVE_TEXT,
                 EXTRA_MUTE_LABEL,
                 EXTRA_UNMUTE_LABEL,
                 EXTRA_STOP_LABEL,

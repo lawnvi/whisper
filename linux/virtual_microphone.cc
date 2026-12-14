@@ -9,8 +9,8 @@
 namespace virtual_microphone {
 namespace {
 
-// One short-lived connection to the sound server, for a few requests made
-// one after another from the calling thread.
+// A connection to the sound server, for requests made one after another
+// from the calling thread.
 class Pulse {
  public:
   Pulse() {
@@ -50,6 +50,15 @@ class Pulse {
   Pulse& operator=(const Pulse&) = delete;
 
   bool ready() const { return ready_; }
+
+  // Still connected: false once the server went away.
+  bool alive() {
+    if (!ready_) return false;
+    pa_threaded_mainloop_lock(loop_);
+    const bool good = pa_context_get_state(context_) == PA_CONTEXT_READY;
+    pa_threaded_mainloop_unlock(loop_);
+    return good;
+  }
 
   // Starts a request and waits for its callbacks, which signal the loop.
   template <typename Start>
@@ -231,9 +240,22 @@ bool SetEnabled(bool enabled, std::string* error) {
 }
 
 int InUse() {
-  Pulse pulse;
+  // Asked four times a second while a microphone plays here
+  // (`VirtualMicrophone.watchInUse`): one connection is kept for it, and
+  // made again after the server went away. Only the main thread asks.
+  static Pulse* pulse = nullptr;
+  if (pulse != nullptr && !pulse->alive()) {
+    delete pulse;
+    pulse = nullptr;
+  }
+  if (pulse == nullptr) pulse = new Pulse();
+  if (!pulse->ready()) {
+    delete pulse;
+    pulse = nullptr;
+    return -1;
+  }
   pa_source_state_t state = PA_SOURCE_INVALID_STATE;
-  if (!pulse.ready() || !SourceState(pulse, kSource, &state)) return -1;
+  if (!SourceState(*pulse, kSource, &state)) return -1;
   return state == PA_SOURCE_RUNNING ? 1 : 0;
 }
 

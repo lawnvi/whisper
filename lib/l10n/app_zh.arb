@@ -3009,6 +3009,16 @@
   "microphoneUnmute": "取消静音",
   "microphoneTapToMute": "点一下静音",
   "microphoneReleaseToMute": "松手静音",
+  "microphoneAuto": "自动",
+  "microphoneAutoWaiting": "{device} 上有应用录音时自动打开",
+  "@microphoneAutoWaiting": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneAutoWaitingShort": "有应用录音时自动打开",
   "microphoneTurnOnFirst": "在 {device} 的设置里打开 Whisper 麦克风",
   "@microphoneTurnOnFirst": {
     "placeholders": {

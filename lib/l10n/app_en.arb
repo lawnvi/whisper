@@ -2717,6 +2717,16 @@
   "microphoneUnmute": "Unmute",
   "microphoneTapToMute": "Tap to mute",
   "microphoneReleaseToMute": "Release to mute",
+  "microphoneAuto": "Auto",
+  "microphoneAutoWaiting": "Opens when an app on {device} starts recording",
+  "@microphoneAutoWaiting": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneAutoWaitingShort": "Opens when an app starts recording",
   "microphoneTurnOnFirst": "Turn on Whisper Microphone in {device}'s settings",
   "@microphoneTurnOnFirst": {
     "placeholders": {

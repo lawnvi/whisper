@@ -3838,6 +3838,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get microphoneReleaseToMute => '松手静音';
 
   @override
+  String get microphoneAuto => '自动';
+
+  @override
+  String microphoneAutoWaiting(String device) {
+    return '$device 上有应用录音时自动打开';
+  }
+
+  @override
+  String get microphoneAutoWaitingShort => '有应用录音时自动打开';
+
+  @override
   String microphoneTurnOnFirst(String device) {
     return '在 $device 的设置里打开 Whisper 麦克风';
   }

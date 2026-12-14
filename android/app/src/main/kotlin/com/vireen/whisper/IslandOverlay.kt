@@ -57,7 +57,7 @@ object IslandOverlay {
 
     enum class Direction { OUT, IN, BOTH }
 
-    enum class Glyph { SEND, RECEIVE, BOTH, PHONE, COMPUTER, FOLDER, FLOW }
+    enum class Glyph { SEND, RECEIVE, BOTH, PHONE, COMPUTER, FOLDER, FLOW, MIC }
 
     enum class Role { NEUTRAL, PRIMARY, DECLINE, ACCEPT }
 
@@ -1122,6 +1122,14 @@ private class IslandOverlayView(
                 path.lineTo(cx + 7f * u, cy + 5.2f * u)
                 path.lineTo(cx - 7f * u, cy + 5.2f * u)
                 path.close()
+            }
+            IslandOverlay.Glyph.MIC -> {
+                arc.set(cx - 2.6f * u, cy - 7f * u, cx + 2.6f * u, cy + 2f * u)
+                path.addRoundRect(arc, 2.6f * u, 2.6f * u, Path.Direction.CW)
+                arc.set(cx - 5.4f * u, cy - 3.8f * u, cx + 5.4f * u, cy + 4.6f * u)
+                path.addArc(arc, 0f, 180f)
+                path.moveTo(cx, cy + 4.6f * u)
+                path.lineTo(cx, cy + 7f * u)
             }
             IslandOverlay.Glyph.FLOW -> {
                 // 一叠卡片,和应用里流转的图标一样。
