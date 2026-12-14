@@ -60,13 +60,14 @@ class _MediaChannel {
 /// main isolate issued and checks, the media proof, one channel per token,
 /// and every packet checked against the playback it belongs to.
 class _MediaServer {
-  _MediaServer._(this._runtime, this._listening, this._server);
+  _MediaServer._(this._runtime, this._listening, this._accepted, this._server);
 
   static Future<_MediaServer> bind(_AudioRuntime runtime) async {
     final listening = await _listen(runtime.mediaPort);
-    final server = HttpServer.listenOn(NoDelayServerSocket(listening));
+    final accepted = NoDelayServerSocket(listening);
+    final server = HttpServer.listenOn(accepted);
     server.idleTimeout = const Duration(seconds: 10);
-    final media = _MediaServer._(runtime, listening, server);
+    final media = _MediaServer._(runtime, listening, accepted, server);
     server.listen(
       (request) => unawaited(media._handle(request)),
       onError: (Object _) {},
@@ -95,6 +96,11 @@ class _MediaServer {
 
   final _AudioRuntime _runtime;
   final ServerSocket _listening;
+
+  /// Caps what each connection may send until it has proved itself; a
+  /// proved channel is lifted below, or it would be cut after 1 MiB, which
+  /// is about fifty seconds of a microphone.
+  final NoDelayServerSocket _accepted;
   final HttpServer _server;
   final MediaUpgradeServer _upgrades = MediaUpgradeServer(
     maxProvisional: 8,
@@ -156,6 +162,7 @@ class _MediaServer {
       await _refuse(request, HttpStatus.unauthorized);
       return;
     }
+    final connection = request.connectionInfo;
     final WebSocket socket;
     try {
       socket = await WebSocketTransformer.upgrade(request);
@@ -187,6 +194,7 @@ class _MediaServer {
         onProven: (authenticated) async {
           if (playback?.pipeline.isClosed ?? false) return false;
           proven = true;
+          _accepted.trust(connection);
           final consumed = await _runtime.consumeClaim(claim);
           if (playback == null) {
             final taken = consumed && _takeDialBack(authenticated, claim);
