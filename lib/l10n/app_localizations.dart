@@ -6699,6 +6699,18 @@ abstract class AppLocalizations {
   /// **'{device} 没有装 Whisper 麦克风'**
   String microphoneShareUnavailable(String device);
 
+  /// No description provided for @microphoneShareBusyThere.
+  ///
+  /// In zh, this message translates to:
+  /// **'{device} 正在放声音或在用另一台手机，接不上'**
+  String microphoneShareBusyThere(String device);
+
+  /// No description provided for @microphoneOtherPhone.
+  ///
+  /// In zh, this message translates to:
+  /// **'{device} 设置了用另一台手机当麦克风，可以在它的设置里改'**
+  String microphoneOtherPhone(String device);
+
   /// No description provided for @microphoneShareStopped.
   ///
   /// In zh, this message translates to:
@@ -6824,6 +6836,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'让手机当这台电脑的麦克风'**
   String get virtualMicrophoneSettingHint;
+
+  /// No description provided for @virtualMicrophonePhone.
+  ///
+  /// In zh, this message translates to:
+  /// **'用哪台手机'**
+  String get virtualMicrophonePhone;
+
+  /// No description provided for @virtualMicrophonePhoneHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'几台手机都连着时，只用这一台'**
+  String get virtualMicrophonePhoneHint;
+
+  /// No description provided for @virtualMicrophoneAnyPhone.
+  ///
+  /// In zh, this message translates to:
+  /// **'任意一台'**
+  String get virtualMicrophoneAnyPhone;
 
   /// No description provided for @virtualMicrophoneInstalled.
   ///

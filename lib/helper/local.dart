@@ -46,6 +46,7 @@ class LocalSetting {
   final String _castReceiverEnabled = "_cast_receiver_enabled";
   final String _virtualMicrophoneEnabled = "_virtual_microphone_enabled";
   final String _microphoneFollowPeers = "_microphone_follow_peers";
+  final String _virtualMicrophonePhone = "_virtual_microphone_phone";
   final String _autoConnectEnabled = "_auto_connect_enabled";
   final String _lastManualPeerId = "_last_manual_peer_id";
   final String _androidBackgroundKeepAlive = "_android_background_keep_alive";
@@ -330,6 +331,15 @@ class LocalSetting {
 
   Future<void> setVirtualMicrophoneEnabled(bool enabled) async {
     await _setSP(_virtualMicrophoneEnabled, enabled);
+  }
+
+  /// The one phone, by uid, that the virtual microphone takes; empty for any.
+  Future<String> virtualMicrophonePhone() async {
+    return await getSPDefault(_virtualMicrophonePhone, '');
+  }
+
+  Future<void> setVirtualMicrophonePhone(String peerId) async {
+    await _setSP(_virtualMicrophonePhone, peerId);
   }
 
   /// Android: the devices whose apps open this phone's microphone when they

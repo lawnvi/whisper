@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:whisper/audio/virtual_microphone.dart';
 import 'package:whisper/l10n/app_localizations.dart';
+import 'package:whisper/model/LocalDatabase.dart';
 import 'package:whisper/new_ui/settings/settings_controls.dart';
 import 'package:whisper/socket/svrmanager.dart';
 
@@ -96,6 +97,87 @@ class _VirtualMicrophoneRowState extends State<VirtualMicrophoneRow> {
           ? l10n.virtualMicrophoneUninstall
           : l10n.virtualMicrophoneInstall,
       onAction: () => unawaited(_set(!on)),
+    );
+  }
+}
+
+/// "用哪台手机": the one phone the virtual microphone takes, or any. Shown
+/// once there are two phones to choose from, or one was picked. The others
+/// see on their own page that another phone is picked here.
+class VirtualMicrophonePhoneRow extends StatefulWidget {
+  const VirtualMicrophonePhoneRow({super.key});
+
+  @override
+  State<VirtualMicrophonePhoneRow> createState() =>
+      _VirtualMicrophonePhoneRowState();
+}
+
+class _VirtualMicrophonePhoneRowState extends State<VirtualMicrophonePhoneRow> {
+  final _microphone = VirtualMicrophone.shared;
+
+  /// Paired phones, most recently seen first; null until read.
+  List<DeviceData>? _phones;
+
+  @override
+  void initState() {
+    super.initState();
+    _microphone.addListener(_changed);
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _microphone.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _load() async {
+    final devices = await LocalDatabase().fetchAllDevice();
+    final phones = [
+      for (final device in devices)
+        if (device.auth == true && device.platform == 'android') device,
+    ];
+    // A picked phone that was forgotten here would keep every other out.
+    final picked = _microphone.phone;
+    if (picked.isNotEmpty && !phones.any((phone) => phone.uid == picked)) {
+      await _pick('');
+    }
+    if (mounted) setState(() => _phones = phones);
+  }
+
+  Future<void> _pick(String peerId) async {
+    await _microphone.setPhone(peerId);
+    // Phones learn at once whether they are the one.
+    unawaited(WsSvrManager().broadcastLocalProfileUpdate());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final phones = _phones;
+    final picked = _microphone.phone;
+    if (_microphone.state != VirtualMicrophoneState.on ||
+        phones == null ||
+        (phones.length < 2 && picked.isEmpty)) {
+      return const SizedBox.shrink();
+    }
+    return SettingsRow(
+      title: l10n.virtualMicrophonePhone,
+      subtitle: l10n.virtualMicrophonePhoneHint,
+      stackWhenTight: true,
+      trailing: SettingsPopupButton<String>(
+        title: l10n.virtualMicrophonePhone,
+        selected: picked,
+        items: [
+          SettingsMenuItem('', l10n.virtualMicrophoneAnyPhone),
+          for (final phone in phones) SettingsMenuItem(phone.uid, phone.label),
+        ],
+        onSelected: (peerId) => unawaited(_pick(peerId)),
+      ),
     );
   }
 }

@@ -61,6 +61,7 @@ class AudioGroupCoordinator extends ChangeNotifier {
         _sessionIdFactory = sessionIdFactory ?? const Uuid().v4,
         _virtualMicrophone = virtualMicrophone ?? VirtualMicrophone.shared {
     _media.onSinkFailure = _markSinkFailed;
+    _virtualMicrophone.addListener(_letGoOfUnpickedPhone);
     _removeChannelLifecycleListener =
         _manager?.addChannelLifecycleListener(_handleMediaChannelClosed);
   }
@@ -578,9 +579,17 @@ class AudioGroupCoordinator extends ChangeNotifier {
     _setSession(null);
   }
 
+  /// Each connection that comes up or goes, and each refreshed profile: what
+  /// starts by itself with a device looks again (`microphone_share.dart`).
+  Stream<({String peerId, bool connected})> get peerChanges =>
+      _peerChanges.stream;
+  final _peerChanges =
+      StreamController<({String peerId, bool connected})>.broadcast();
+
   /// The connection to [peerId] is up, or its profile was refreshed. As the
   /// source, a sink the connection lost gets the sound offered again.
   void peerConnected(String peerId) {
+    if (peerId.isNotEmpty) _peerChanges.add((peerId: peerId, connected: true));
     if (peerId.isNotEmpty && _recovery.takeReconnect(peerId)) {
       _reofferLostSink(peerId);
     }
@@ -590,6 +599,7 @@ class AudioGroupCoordinator extends ChangeNotifier {
   /// it connects again; as its sink, playback stops and waits for the source
   /// to offer again.
   void peerDisconnected(String peerId) {
+    if (peerId.isNotEmpty) _peerChanges.add((peerId: peerId, connected: false));
     final current = _session;
     if (current == null || peerId.isEmpty) return;
     if (_isLocalSource(current)) {
@@ -758,6 +768,19 @@ class AudioGroupCoordinator extends ChangeNotifier {
       sendControl(
         offer.sourcePeerId,
         offer.stopReply(),
+      );
+      return;
+    }
+    if (offer.purpose == AudioGroupPurpose.microphone &&
+        !_virtualMicrophone.takesFrom(offer.sourcePeerId)) {
+      // Another phone is picked in the settings. Busy, which phones of every
+      // version stop at; newer ones knew from the profile and don't offer.
+      sendControl(
+        offer.sourcePeerId,
+        offer.reply(
+          AudioGroupControlAction.groupReject,
+          errorMessage: AudioFailureReason.busy.name,
+        ),
       );
       return;
     }
@@ -1746,6 +1769,19 @@ class AudioGroupCoordinator extends ChangeNotifier {
     unawaited(stoppingPlayback.catchError((Object _) {}));
   }
 
+  /// Another phone was picked in the settings: the one playing into the
+  /// virtual microphone now stops, and learns why from the profile.
+  void _letGoOfUnpickedPhone() {
+    final current = _session;
+    if (current == null ||
+        current.purpose != AudioGroupPurpose.microphone ||
+        current.sourcePeerId == _localSourcePeerId ||
+        _virtualMicrophone.takesFrom(current.sourcePeerId)) {
+      return;
+    }
+    unawaited(disconnectPlaybackAsSink());
+  }
+
   void _setSession(AudioGroupSession? session) {
     _session = session;
     notifyListeners();
@@ -1764,6 +1800,8 @@ class AudioGroupCoordinator extends ChangeNotifier {
     _recovery.clear();
     _removeChannelLifecycleListener?.call();
     _removeChannelLifecycleListener = null;
+    _virtualMicrophone.removeListener(_letGoOfUnpickedPhone);
+    unawaited(_peerChanges.close());
     super.dispose();
   }
 

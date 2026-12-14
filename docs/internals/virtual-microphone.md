@@ -28,6 +28,8 @@
 
 没有实现的系统（Windows、安卓）回 `MissingPluginException`，Dart 当作 `unsupported`。
 
+**同一时间只收一台手机。** 默认谁先连上收谁，别的回 `busy`。设置里「用哪台手机」（`VirtualMicrophonePhoneRow`，存在 `virtualMicrophonePhone`）选了一台后，`AudioGroupCoordinator._handleOffer` 对别的手机一律回 `busy`：各版本的手机见到 `busy` 都会停，不认识的原因反而会让旧手机一直等着重连。选的那台也写进这台电脑的资料（`WirePeerProfile.microphonePhone`，只在开着时有），新版手机先看这一项，不是自己就不发请求，按钮变淡、点了说明原因；旧版手机不认这个字段，照常发、被拒。换了选择时，正在放进来的那台被 `disconnectPlaybackAsSink` 断开（`_letGoOfUnpickedPhone`），资料随即广播给所有连着的设备。选的那台被从设备里删掉后，打开设置时这一项自己回到「任意一台」，否则别的手机永远进不来。
+
 ### macOS：Core Audio 驱动
 
 `macos/WhisperMicrophone/WhisperMicrophone.c` 是一个 AudioServerPlugIn，里面两个设备共用一个时钟和一个 16384 帧的环形缓冲：可见的输入设备 "Whisper Microphone"，和隐藏的输出设备（只能按 UID `com.vireen.whisper.microphone.feed` 找到）。Whisper 用 AVAudioEngine 往隐藏设备里放，声音一两个 IO 周期后从输入设备出来；Whisper 和驱动之间没有自己的通信。一个样本读一次就清零，所以没人往里放时麦克风是静音。
@@ -53,6 +55,7 @@
 - **开着时的岛**：`UnifiedForegroundNotification` 里麦克风开着（没静音）时，通知变成实时更新（`setRequestPromotedOngoing`），只剩两行「收音中 · 计时」和对方的名字，按钮只留「静音」；不放大图标，HyperOS 把它画在右边，和左边的麦克风重复（试过，用户嫌难看）；锁屏上那份（`setPublicVersion`，不露设备名）也是实时更新。系统把它画成岛（小米超级岛实测过；OPPO 流体云、vivo 原子岛认不认没测）；小米的胶囊右边是 `shortCriticalText`，由 `MicrophoneIsland.kt` 每秒重发一次写成 0:05。系统不收实时更新的手机，`MicrophoneIsland` 把麦克风放到 Whisper 自己画的悬浮岛上（`IslandOverlay`，要「显示在其他应用上层」），计时每秒更新，带静音和断开。静音就回到普通通知，岛收起来。
 - `MicrophoneCaptureService.kt`：类型为 microphone 的前台服务。安卓不给后台应用麦克风，锁屏后要靠它；它必须在 App 在前台时启动，所以从打开到关掉一直开着，不随每次采集起停。
 - **自动**（麦克风页的「自动」，`MicrophoneShare.follows`）：按设备记在本地设置里（`microphoneFollowPeers`）。开着时，`inUse` 从别的值变成 `true` 就取消静音，变成 `false` 就静音；按住说话松手后回到这个状态（`rest()`），而不是一律静音；离开页面也不断开。它能在后台和锁屏时打开麦克风，靠的就是上面那个在前台启动、一直开着的服务：组一直连着、送静音帧，取消静音只是重新打开 `AudioRecord`。没有用「电脑叫醒手机、手机再建组」的做法：在后台新建前台服务拿不到麦克风，也不能弹出页面。通知在等的时候写「有应用录音时自动打开」（`MicrophoneNotice.waiting`）。只有手机自己能打开「自动」，电脑那边只报告有没有应用在录。
+- **自动连上**（`MicrophoneShare._arm`）：以前「自动」只在进过麦克风页的那次运行里有效，更新、重启、被系统杀掉后，连上电脑也不会自己接上，要再进一次麦克风页（用户装 0.0.64 后就碰到了：Mac 日志里那十几分钟一次麦克风会话也没有）。现在对开着「自动」的电脑，Whisper 在前台、连上它或它的资料刷新时（`AudioGroupCoordinator.peerChanges`），或者 Whisper 回到前台时，自己静音连上。只在前台做，是因为安卓只许在前台启动麦克风类型的前台服务。不弹权限框（没授权就不连），失败不提示（`_gaveUp`，下次回到前台或那台电脑重新连上再试）；手点「断开」（页面、岛、通知都走 `stop()`）后记在 `_letGo`，到那台电脑断开再连上之前不再自己连，进麦克风页手动连就清掉。通知的文字用 App 选的语言（`LocalSetting.localization`）。
 
 ## 限制
 
@@ -62,7 +65,9 @@
 
 ## 测试
 
-`test/audio_protocol_test.dart` 覆盖 `purpose` 和 `inUse` 的新旧兼容；`test/audio_group_coordinator_test.dart` 覆盖没有虚拟麦克风时拒收、有时播进它。原生部分没有自动测试：macOS 驱动和 Linux 模块是在真机上用临时程序验证的，见上面的记录。
+几台手机时的取舍（电脑上选，而不是最后打开的接管或手机上改用）记在 `docs/design/decisions.md`。
+
+`test/audio_protocol_test.dart` 覆盖 `purpose` 和 `inUse` 的新旧兼容；`test/audio_group_coordinator_test.dart` 覆盖没有虚拟麦克风时拒收、有时播进它，以及只收选中的那台、换选择时断开原来那台；`test/peer_profile_test.dart` 覆盖 `microphonePhone` 的收发和非法值。自动连上（`_arm`）没有自动测试：它挂在单例和安卓的前台状态上，靠真机验证。原生部分没有自动测试：macOS 驱动和 Linux 模块是在真机上用临时程序验证的，见上面的记录。
 
 接进 Whisper 后在真机上测过（2026-12-14）：小米 17 当 Apple 芯片 Mac（macOS 27）和 Arch Linux（KDE、PipeWire 1.x 的 pulse 服务）的麦克风，两边都录到了手机的声音；Linux 上退出时两个模块都拆掉，重启后自动建回，强杀后留下的模块重启时直接用、不重复建。麦克风页的光球在安卓模拟器上看过浅色和深色。
 

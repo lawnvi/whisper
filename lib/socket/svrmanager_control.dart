@@ -48,6 +48,10 @@ extension WsSvrManagerControl on WsSvrManager {
       formFactor: await localFormFactor(),
       wake: await localWakeTargetsForProfile(),
       appVersion: await localAppVersion(),
+      microphonePhone:
+          VirtualMicrophone.shared.state == VirtualMicrophoneState.on
+          ? VirtualMicrophone.shared.phone
+          : '',
     );
   }
 

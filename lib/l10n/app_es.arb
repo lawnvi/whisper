@@ -1756,6 +1756,22 @@
       }
     }
   },
+  "microphoneShareBusyThere": "{device} está ocupado con otro sonido u otro teléfono",
+  "@microphoneShareBusyThere": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneOtherPhone": "{device} está configurado para usar otro teléfono como micrófono. Puedes cambiarlo en sus ajustes.",
+  "@microphoneOtherPhone": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "microphoneShareStopped": "No se pudo ser el micrófono de {device}",
   "@microphoneShareStopped": {
     "placeholders": {
@@ -1805,6 +1821,9 @@
   },
   "virtualMicrophoneSetting": "Micrófono de Whisper",
   "virtualMicrophoneSettingHint": "Permite que tu teléfono sea el micrófono de este ordenador",
+  "virtualMicrophonePhone": "Qué teléfono",
+  "virtualMicrophonePhoneHint": "Con varios teléfonos conectados, solo se usa este",
+  "virtualMicrophoneAnyPhone": "Cualquiera",
   "virtualMicrophoneInstalled": "Instalado",
   "virtualMicrophoneNotInstalled": "No instalado",
   "virtualMicrophoneInstall": "Instalar",

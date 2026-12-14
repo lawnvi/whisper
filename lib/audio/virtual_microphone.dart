@@ -24,9 +24,11 @@ enum VirtualMicrophoneState {
 /// - Linux: two PulseAudio modules (`linux/virtual_microphone.cc`), made
 ///   while Whisper runs. On is a setting, made again at every start.
 ///
-/// Here it is only a state, an output to play into, and whether some app
-/// records from it. Its state goes in this device's profile as
-/// `virtualMicrophoneSinkV1`: no microphone is offered to a device without.
+/// Here it is only a state, an output to play into, whether some app
+/// records from it, and which phone it takes. Its state goes in this
+/// device's profile as `virtualMicrophoneSinkV1`: no microphone is offered to
+/// a device without. It takes one phone at a time: any that comes first, or
+/// the one picked in the settings ([phone], `microphonePhone` in the profile).
 class VirtualMicrophone extends ChangeNotifier {
   VirtualMicrophone({AudioPlatform? platform, LocalSetting? settings})
     : _platform = platform ?? AudioPlatform.shared,
@@ -38,6 +40,7 @@ class VirtualMicrophone extends ChangeNotifier {
   final LocalSetting? _settings;
   VirtualMicrophoneState _state = VirtualMicrophoneState.unsupported;
   bool? _inUse;
+  String _phone = '';
   Timer? _watch;
   bool _looking = false;
 
@@ -58,8 +61,28 @@ class VirtualMicrophone extends ChangeNotifier {
     return _state;
   }
 
+  /// The phone, by uid, that it takes; empty while it takes any.
+  String get phone => _phone;
+
+  /// Whether a microphone from [peerId] is taken.
+  bool takesFrom(String peerId) => _phone.isEmpty || _phone == peerId;
+
+  /// Takes only [peerId]'s microphone from now on, or any with ''. Whoever
+  /// plays into it now and is not that one is let go (`audio_group_coordinator.dart`).
+  Future<void> setPhone(String peerId) async {
+    if (peerId == _phone) return;
+    _phone = peerId;
+    notifyListeners();
+    await _local.setVirtualMicrophonePhone(peerId);
+  }
+
   /// At start: Linux makes it again if it was on.
   Future<void> restore() async {
+    try {
+      _phone = await _local.virtualMicrophonePhone();
+    } catch (_) {
+      // Any phone until one is picked again.
+    }
     if (Platform.isLinux && await _local.virtualMicrophoneEnabled()) {
       try {
         await _platform.setVirtualMicrophone(enable: true);

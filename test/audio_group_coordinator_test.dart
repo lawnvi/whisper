@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:whisper/audio/audio_codec.dart';
 import 'package:whisper/audio/audio_fanout_transport.dart';
@@ -1096,6 +1097,66 @@ void main() {
         (call) => call.method == 'startPlayback',
       );
       expect((start.arguments as Map)['outputDevice'], 'feed-uid');
+    });
+
+    // Several phones may be connected: the computer takes the one picked in
+    // its settings, and lets go of the one playing into it when another is
+    // picked. Refused as busy, which phones of every version stop at.
+    test('a microphone is taken only from the phone picked here', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final microphone = _FakeVirtualMicrophone('feed-uid');
+      final sent = <_SentGroupControl>[];
+      final coordinator = AudioGroupCoordinator(
+        platform: platform,
+        codecFactory: (format) async => _pcmCodec(format),
+        playbackGainProvider: () async => 2.0,
+        virtualMicrophone: microphone,
+      );
+      Future<AudioGroupControlMessage> offerFrom(String phone) async {
+        sent.clear();
+        await coordinator.handleControlMessage(
+          AudioGroupControlMessage(
+            action: AudioGroupControlAction.groupOffer,
+            groupId: 'group-$phone',
+            streamId: 'stream-$phone',
+            sessionId: 'session-$phone',
+            sourcePeerId: phone,
+            sinkPeerId: 'mac',
+            sinkPeerIds: const <String>['mac'],
+            format: AudioStreamFormat.microphone,
+            path: '/audio',
+            channelRole: AudioChannelRole.mono,
+            purpose: AudioGroupPurpose.microphone,
+          ),
+          localPeerId: 'mac',
+          remoteHost: '$phone.local',
+          remotePort: 10002,
+          sendControl: (peerId, control) {
+            sent.add(_SentGroupControl(peerId, control));
+          },
+        );
+        return sent.single.control;
+      }
+
+      await microphone.setPhone('phone-a');
+      final refused = await offerFrom('phone-b');
+      expect(refused.action, AudioGroupControlAction.groupReject);
+      expect(refused.errorMessage, 'busy');
+      expect(
+        (await offerFrom('phone-a')).action,
+        AudioGroupControlAction.groupAccept,
+      );
+
+      sent.clear();
+      await microphone.setPhone('phone-b');
+      await pumpEventQueue();
+      expect(sent.single.peerId, 'phone-a');
+      expect(sent.single.control.action, AudioGroupControlAction.groupStop);
+      expect(
+        (await offerFrom('phone-b')).action,
+        AudioGroupControlAction.groupAccept,
+      );
+      await coordinator.stopLocal();
     });
 
     test('cancelled group sink startup never sends a stale accept', () async {

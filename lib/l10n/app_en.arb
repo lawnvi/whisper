@@ -2688,6 +2688,22 @@
       }
     }
   },
+  "microphoneShareBusyThere": "{device} is busy with other sound or another phone",
+  "@microphoneShareBusyThere": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "microphoneOtherPhone": "{device} is set to use another phone as its microphone. You can change that in its settings.",
+  "@microphoneOtherPhone": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "microphoneShareStopped": "Couldn't be {device}'s microphone",
   "@microphoneShareStopped": {
     "placeholders": {
@@ -2737,6 +2753,9 @@
   },
   "virtualMicrophoneSetting": "Whisper Microphone",
   "virtualMicrophoneSettingHint": "Lets your phone be this computer's microphone",
+  "virtualMicrophonePhone": "Which phone",
+  "virtualMicrophonePhoneHint": "With several phones connected, only this one is used",
+  "virtualMicrophoneAnyPhone": "Any",
   "virtualMicrophoneInstalled": "Installed",
   "virtualMicrophoneNotInstalled": "Not installed",
   "virtualMicrophoneInstall": "Install",

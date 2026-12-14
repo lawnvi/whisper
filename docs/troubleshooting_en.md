@@ -106,7 +106,7 @@ When another program holds one of these numbers, Whisper moves on to one of the 
 
 **The phone says no app is using it yet**: the sound reaches the computer, but the meeting app still uses another microphone. Choose Whisper Microphone in its audio settings.
 
-**Auto is on, but the phone doesn't open when an app on the computer records**: check that the phone's microphone page is still connected; after Disconnect, or after Whisper was closed, open the page once more. On Xiaomi and some other phones, set Whisper's battery use to "No restrictions", or the system freezes Whisper a few seconds after it goes to the background. Then check that the app on the computer uses Whisper Microphone. An old Whisper on the computer is a second or two slower; update both.
+**Auto is on, but the phone doesn't open when an app on the computer records**: check that Whisper on the phone has been opened: after the phone restarts, Whisper is updated or Whisper was closed, open Whisper once and it connects by itself once connected to the computer. After Disconnect, wait for the next time it connects to that computer, or open the microphone page once more. With several phones connected, check that the computer's Settings → Sharing & Permissions → Which phone is set to this one. On Xiaomi and some other phones, set Whisper's battery use to "No restrictions", or the system freezes Whisper a few seconds after it goes to the background. Then check that the app on the computer uses Whisper Microphone. An old Whisper on the computer is a second or two slower; update both.
 
 **The phone says it can't be a microphone while sound is playing**: the phone does one sound thing at a time. Stop the sound it is playing, then use it as a microphone.
 

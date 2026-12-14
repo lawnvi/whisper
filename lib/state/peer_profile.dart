@@ -111,6 +111,7 @@ class WirePeerProfile {
     this.formFactor = '',
     this.wake = const <WakeTarget>[],
     this.appVersion = '',
+    this.microphonePhone = '',
     Map<String, Object?>? rawWireJson,
   }) : _rawWireJson = rawWireJson;
 
@@ -126,6 +127,7 @@ class WirePeerProfile {
     'formFactor',
     'wake',
     'appVersion',
+    'microphonePhone',
   };
 
   final String uid;
@@ -145,6 +147,12 @@ class WirePeerProfile {
   /// See [AppVersionField]; empty when not said.
   final String appVersion;
 
+  /// The one phone, by uid, that this computer's virtual microphone takes,
+  /// as picked in its settings; empty when it takes any. Every phone gets
+  /// it, so each can tell whether it is that one before offering. Older
+  /// versions ignore it and are refused as busy.
+  final String microphonePhone;
+
   final Map<String, Object?>? _rawWireJson;
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -158,6 +166,7 @@ class WirePeerProfile {
     if (wake.isNotEmpty)
       'wake': <Object>[for (final target in wake) target.toJson()],
     if (appVersion.isNotEmpty) 'appVersion': appVersion,
+    if (microphonePhone.isNotEmpty) 'microphonePhone': microphonePhone,
   };
 
   String toJsonString() => jsonEncode(toJson());
@@ -229,6 +238,9 @@ class WirePeerProfile {
         (appVersion is! String || !AppVersionField.valid(appVersion))) {
       throw const FormatException('Invalid profile app version');
     }
+    final microphonePhone = json.containsKey('microphonePhone')
+        ? _requiredProfileString(json, 'microphonePhone', maxBytes: 256)
+        : '';
     final capabilities = PeerCapabilities.fromWireJson(capabilitiesJson);
     final wake = wakeValue is List
         ? List<WakeTarget>.unmodifiable(wakeValue.map(WakeTarget.fromJson))
@@ -247,6 +259,7 @@ class WirePeerProfile {
       formFactor: formFactor,
       wake: wake,
       appVersion: appVersion is String ? appVersion : '',
+      microphonePhone: microphonePhone,
       rawWireJson: frozenRaw,
     );
   }
@@ -264,7 +277,8 @@ class WirePeerProfile {
           _canonicalJson(displayTopology?.toJson()) &&
       other.formFactor == formFactor &&
       _sameWake(other.wake, wake) &&
-      other.appVersion == appVersion;
+      other.appVersion == appVersion &&
+      other.microphonePhone == microphonePhone;
 
   @override
   int get hashCode => Object.hash(
@@ -277,6 +291,7 @@ class WirePeerProfile {
     formFactor,
     Object.hashAll(wake),
     appVersion,
+    microphonePhone,
   );
 }
 
@@ -292,6 +307,7 @@ class PeerProfile {
     this.formFactor = '',
     this.wake = const <WakeTarget>[],
     this.appVersion = '',
+    this.microphonePhone = '',
   });
 
   final DeviceData device;
@@ -311,6 +327,9 @@ class PeerProfile {
   /// See [WirePeerProfile.appVersion].
   final String appVersion;
 
+  /// See [WirePeerProfile.microphonePhone].
+  final String microphonePhone;
+
   bool trustsPeer(String peerId) {
     return trustedPeerIds.contains(peerId);
   }
@@ -327,6 +346,7 @@ class PeerProfile {
     formFactor: formFactor,
     wake: wake,
     appVersion: appVersion,
+    microphonePhone: microphonePhone,
   );
 
   Map<String, dynamic> toJson() {
@@ -383,6 +403,7 @@ class PeerProfile {
       formFactor: wire.formFactor,
       wake: wire.wake,
       appVersion: wire.appVersion,
+      microphonePhone: wire.microphonePhone,
     );
   }
 
@@ -396,6 +417,7 @@ class PeerProfile {
     formFactor: formFactor,
     wake: wake,
     appVersion: appVersion,
+    microphonePhone: microphonePhone,
   );
 }
 

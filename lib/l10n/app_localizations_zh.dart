@@ -3789,6 +3789,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String microphoneShareBusyThere(String device) {
+    return '$device 正在放声音或在用另一台手机，接不上';
+  }
+
+  @override
+  String microphoneOtherPhone(String device) {
+    return '$device 设置了用另一台手机当麦克风，可以在它的设置里改';
+  }
+
+  @override
   String microphoneShareStopped(String device) {
     return '没能当 $device 的麦克风';
   }
@@ -3858,6 +3868,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get virtualMicrophoneSettingHint => '让手机当这台电脑的麦克风';
+
+  @override
+  String get virtualMicrophonePhone => '用哪台手机';
+
+  @override
+  String get virtualMicrophonePhoneHint => '几台手机都连着时，只用这一台';
+
+  @override
+  String get virtualMicrophoneAnyPhone => '任意一台';
 
   @override
   String get virtualMicrophoneInstalled => '已安装';

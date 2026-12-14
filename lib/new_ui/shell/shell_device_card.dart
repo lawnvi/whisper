@@ -125,6 +125,8 @@ class _ShellDeviceCardState extends State<ShellDeviceCard> {
     final l10n = context.shellL10n;
     showAppToast(switch (share.failure) {
       AudioFailureReason.permission => l10n.microphoneSharePermission,
+      AudioFailureReason.busy when share.failedThere =>
+        l10n.microphoneShareBusyThere(_device.label),
       AudioFailureReason.busy => l10n.microphoneShareBusy,
       AudioFailureReason.unsupported =>
         l10n.microphoneShareUnavailable(_device.label),

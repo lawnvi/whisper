@@ -121,6 +121,33 @@ void main() {
     });
   });
 
+  // Which phone a computer's virtual microphone takes: a phone that is not
+  // it doesn't offer. Older versions ignore it and are refused as busy.
+  test('a computer names the one phone its microphone takes', () {
+    const mac = WirePeerProfile(
+      uid: 'mac',
+      name: 'Mac',
+      platform: 'macos',
+      microphonePhone: 'phone-a',
+    );
+    final json = mac.toJson();
+    expect(json['microphonePhone'], 'phone-a');
+    final decoded = WirePeerProfile.fromJson(json);
+    expect(decoded, mac);
+    expect(decoded.canonicalDigest(), mac.canonicalDigest());
+    expect(PeerProfile.fromWire(decoded).microphonePhone, 'phone-a');
+    expect(PeerProfile.fromWire(decoded).toWireProfile(), mac);
+
+    const any = WirePeerProfile(uid: 'mac', name: 'Mac', platform: 'macos');
+    expect(any.toJson(), isNot(contains('microphonePhone')));
+    for (final bad in <Object?>['', 42, 'x' * 257]) {
+      expect(
+        () => WirePeerProfile.fromJson({...any.toJson(), 'microphonePhone': bad}),
+        throwsFormatException,
+      );
+    }
+  });
+
   group('wake targets', () {
     const desk = WirePeerProfile(
       uid: 'desk',

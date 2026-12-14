@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:whisper/audio/audio_failure_reason.dart';
-import 'package:whisper/audio/audio_platform.dart';
 import 'package:whisper/l10n/app_localizations.dart';
 import 'package:whisper/new_ui/phone/phone_parts.dart';
 import 'package:whisper/new_ui/sound/microphone_share.dart';
@@ -79,16 +78,7 @@ class _MicrophonePageState extends State<MicrophonePage> {
     unawaited(
       _share.start(
         widget.peerId,
-        notice: MicrophoneNotice(
-          title: l10n.microphoneShareNotification(widget.deviceName),
-          device: widget.deviceName,
-          muted: l10n.microphoneMuted,
-          mute: l10n.microphoneMute,
-          unmute: l10n.microphoneUnmute,
-          disconnect: l10n.mediaActionDisconnect,
-          live: l10n.microphoneListening,
-          waiting: l10n.microphoneAutoWaitingShort,
-        ),
+        notice: MicrophoneShare.noticeFor(l10n, widget.deviceName),
         muted: muted,
       ),
     );
@@ -139,9 +129,15 @@ class _MicrophonePageState extends State<MicrophonePage> {
 
   String _status(AppLocalizations l10n) {
     if (_phase == MicrophonePhase.off) {
+      if (_share.availability(widget.peerId) ==
+          MicrophoneAvailability.otherPhone) {
+        return l10n.microphoneOtherPhone(widget.deviceName);
+      }
       if (_share.failedPeerId != widget.peerId) return '';
       return switch (_share.failure) {
         AudioFailureReason.permission => l10n.microphoneSharePermission,
+        AudioFailureReason.busy when _share.failedThere =>
+          l10n.microphoneShareBusyThere(widget.deviceName),
         AudioFailureReason.busy => l10n.microphoneShareBusy,
         AudioFailureReason.unsupported => l10n.microphoneShareUnavailable(
           widget.deviceName,

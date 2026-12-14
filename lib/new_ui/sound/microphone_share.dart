@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:whisper/audio/audio_failure_reason.dart';
 import 'package:whisper/audio/audio_group_coordinator.dart';
@@ -11,6 +11,7 @@ import 'package:whisper/audio/audio_group_session.dart';
 import 'package:whisper/audio/audio_platform.dart';
 import 'package:whisper/audio/audio_protocol.dart';
 import 'package:whisper/helper/local.dart';
+import 'package:whisper/l10n/app_localizations.dart';
 import 'package:whisper/socket/svrmanager.dart';
 
 /// Whether a device can take this phone's microphone.
@@ -21,6 +22,9 @@ enum MicrophoneAvailability {
 
   /// It has one, turned off: its settings turn it on.
   off,
+
+  /// It has one, set in its settings to take another phone's.
+  otherPhone,
   on,
 }
 
@@ -47,11 +51,23 @@ enum MicrophonePhase {
 /// from the virtual microphone and closes when it stops, as that device's
 /// reports say (`inUse`). Only this phone turns that on, on the page; it
 /// stays connected and closed in between, which is what lets it open from
-/// the background at all (`MicrophoneCaptureService.kt`).
+/// the background at all (`MicrophoneCaptureService.kt`). It connects so by
+/// itself whenever Whisper is in front and connected to that device, as
+/// Android starts a microphone service only from the front: after a restart
+/// of Whisper the page need not be opened again ([_arm]).
 class MicrophoneShare extends ChangeNotifier {
   MicrophoneShare._(this._group, this._platform) {
     unawaited(_loadFollows());
     _group.addListener(_sync);
+    _peers = _group.peerChanges.listen(_peerChanged);
+    if (supportedHere) {
+      _lifecycle = AppLifecycleListener(
+        onResume: () {
+          _gaveUp.clear();
+          unawaited(_arm());
+        },
+      );
+    }
     _platform.onMicrophoneControl = (action) => unawaited(switch (action) {
       'mute' => setMuted(true),
       'unmute' => setMuted(false),
@@ -82,6 +98,18 @@ class MicrophoneShare extends ChangeNotifier {
   StreamSubscription<PlatformPcmFrame>? _frames;
   final Set<String> _follows = <String>{};
   MicrophoneNotice? _notice;
+  String _selfId = '';
+  bool _failedThere = false;
+
+  /// Connected by [_arm], not yet taken: a refusal now is not told.
+  bool _auto = false;
+
+  /// Devices it was stopped for by hand, or failed to connect to by itself:
+  /// not connected to by itself again until they connect again ([_gaveUp]
+  /// also when Whisper comes to the front).
+  final Set<String> _letGo = <String>{}, _gaveUp = <String>{};
+  StreamSubscription<({String peerId, bool connected})>? _peers;
+  AppLifecycleListener? _lifecycle;
 
   /// How loud the phone hears, 0 to 1, while it is on: rises at once, falls
   /// slowly, like a level meter.
@@ -128,11 +156,65 @@ class MicrophoneShare extends ChangeNotifier {
 
   Future<void> _loadFollows() async {
     try {
+      _selfId = (await LocalSetting().instance()).uid;
       _follows.addAll(await LocalSetting().microphoneFollowPeers());
       notifyListeners();
     } catch (_) {
       // Nothing followed until set again.
     }
+    unawaited(_arm());
+  }
+
+  void _peerChanged(({String peerId, bool connected}) change) {
+    if (!change.connected) {
+      _letGo.remove(change.peerId);
+      _gaveUp.remove(change.peerId);
+    }
+    // Its profile may say it is on auto's device, or no longer.
+    unawaited(_arm());
+  }
+
+  /// Connects, closed, to a device it [follows], if Whisper is in front and
+  /// nothing else goes on. Quiet: a refusal is not told, and it waits for the
+  /// next time that device connects or Whisper comes to the front.
+  Future<void> _arm() async {
+    if (!supportedHere || _peerId.isNotEmpty || _starting) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    if (_group.hasLiveSession) return;
+    final peerId = _follows.firstWhere(
+      (peer) =>
+          !_letGo.contains(peer) && !_gaveUp.contains(peer) && canServe(peer),
+      orElse: () => '',
+    );
+    if (peerId.isEmpty) return;
+    if (!await Permission.microphone.status.isGranted) return;
+    final l10n = lookupAppLocalizations(
+      Locale(await LocalSetting().localization()),
+    );
+    final name = WsSvrManager().remoteProfileFor(peerId)?.device.label ?? '';
+    if (_peerId.isNotEmpty || _starting) return;
+    await start(
+      peerId,
+      notice: noticeFor(l10n, name),
+      muted: true,
+      byItself: true,
+    );
+  }
+
+  /// The words of its notification, as connected to [deviceName].
+  static MicrophoneNotice noticeFor(AppLocalizations l10n, String deviceName) {
+    return MicrophoneNotice(
+      title: l10n.microphoneShareNotification(deviceName),
+      device: deviceName,
+      muted: l10n.microphoneMuted,
+      mute: l10n.microphoneMute,
+      unmute: l10n.microphoneUnmute,
+      disconnect: l10n.mediaActionDisconnect,
+      live: l10n.microphoneListening,
+      waiting: l10n.microphoneAutoWaitingShort,
+    );
   }
 
   MicrophoneNotice? get _noticeNow {
@@ -146,6 +228,10 @@ class MicrophoneShare extends ChangeNotifier {
   /// Whose microphone it failed to be, with [failure].
   String get failedPeerId => _failedPeerId;
 
+  /// Whether that device refused, rather than this phone ([failure] busy
+  /// means that device plays sound or takes another phone).
+  bool get failedThere => _failedThere;
+
   /// Counts failures, so that each is told once.
   int get failures => _failures;
 
@@ -157,7 +243,13 @@ class MicrophoneShare extends ChangeNotifier {
     if (!socket.isConnectedTo(peerId) || capabilities == null) {
       return MicrophoneAvailability.none;
     }
-    if (capabilities.virtualMicrophoneSinkV1) return MicrophoneAvailability.on;
+    if (capabilities.virtualMicrophoneSinkV1) {
+      final picked = socket.remoteProfileFor(peerId)?.microphonePhone ?? '';
+      final self = _selfId.isNotEmpty ? _selfId : socket.sender;
+      return picked.isNotEmpty && self.isNotEmpty && picked != self
+          ? MicrophoneAvailability.otherPhone
+          : MicrophoneAvailability.on;
+    }
     if (capabilities.virtualMicrophoneV1) return MicrophoneAvailability.off;
     return MicrophoneAvailability.none;
   }
@@ -178,14 +270,21 @@ class MicrophoneShare extends ChangeNotifier {
   }
 
   /// Connects; with [muted] the microphone stays closed until [setMuted].
+  /// [byItself] is [_arm]'s.
   Future<void> start(
     String peerId, {
     required MicrophoneNotice notice,
     bool muted = false,
+    bool byItself = false,
   }) async {
     if (_starting || !canServe(peerId)) return;
     if (_peerId.isNotEmpty) await stop();
     _failure = null;
+    _auto = byItself;
+    if (!byItself) {
+      _letGo.remove(peerId);
+      _gaveUp.remove(peerId);
+    }
     if (_group.hasLiveSession) {
       // Playing another device's sound, or sharing: one group at a time.
       _peerId = peerId;
@@ -238,7 +337,10 @@ class MicrophoneShare extends ChangeNotifier {
     }
   }
 
+  /// Stopped: on auto, it waits until that device connects again before it
+  /// connects by itself.
   Future<void> stop() async {
+    if (_peerId.isNotEmpty) _letGo.add(_peerId);
     final mine = _mySession();
     _end();
     if (mine != null && mine.isLive) {
@@ -302,11 +404,13 @@ class MicrophoneShare extends ChangeNotifier {
           failure == AudioFailureReason.busy ||
           failure == AudioFailureReason.permission ||
           failure == AudioFailureReason.protocol) {
-        _fail(failure);
+        _fail(failure, there: true);
         unawaited(stop());
         return;
       }
     }
+    // Taken: from now on it is as if connected by hand.
+    if (sink?.isActive == true) _auto = false;
     final inUse = sink?.inUse;
     if (inUse != _inUse) {
       _inUse = inUse;
@@ -321,16 +425,30 @@ class MicrophoneShare extends ChangeNotifier {
     );
   }
 
+  @override
+  void dispose() {
+    unawaited(_peers?.cancel());
+    _lifecycle?.dispose();
+    _group.removeListener(_sync);
+    super.dispose();
+  }
+
   void _setPhase(MicrophonePhase phase) {
     if (phase == _phase) return;
     _phase = phase;
     notifyListeners();
   }
 
-  void _fail(AudioFailureReason reason) {
-    _failure = reason;
-    _failedPeerId = _peerId;
-    _failures++;
+  void _fail(AudioFailureReason reason, {bool there = false}) {
+    if (_auto) {
+      // Not asked for: tried again when Whisper comes to the front.
+      _gaveUp.add(_peerId);
+    } else {
+      _failure = reason;
+      _failedPeerId = _peerId;
+      _failedThere = there;
+      _failures++;
+    }
     _end();
   }
 
@@ -342,6 +460,7 @@ class MicrophoneShare extends ChangeNotifier {
     _muted = false;
     _inUse = null;
     _notice = null;
+    _auto = false;
     _phase = MicrophonePhase.off;
     unawaited(_frames?.cancel());
     _frames = null;

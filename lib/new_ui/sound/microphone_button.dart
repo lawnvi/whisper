@@ -10,8 +10,8 @@ import 'package:whisper/theme/whisper_ui.dart';
 
 /// "麦克风" among the round ways in on a computer's device page: opens
 /// [MicrophonePage]. Solid while the phone is that computer's microphone, so
-/// it shows from the page too. With the computer's own switch off it is
-/// dimmed and says where that switch is.
+/// it shows from the page too. With the computer's own switch off, or set
+/// to take another phone, it is dimmed and says where to change that.
 class MicrophoneEntry extends StatelessWidget {
   const MicrophoneEntry({
     super.key,
@@ -28,7 +28,8 @@ class MicrophoneEntry extends StatelessWidget {
     final c = context.wc;
     final type = WhisperType(touch: true);
     final share = MicrophoneShare.shared;
-    final available = share.availability(peerId) == MicrophoneAvailability.on;
+    final availability = share.availability(peerId);
+    final available = availability == MicrophoneAvailability.on;
     final phase = share.phaseFor(peerId);
     final on = phase != MicrophonePhase.off;
     final status = switch (phase) {
@@ -39,7 +40,11 @@ class MicrophoneEntry extends StatelessWidget {
     };
     void open() {
       if (!available && !on) {
-        showAppToast(l10n.microphoneTurnOnFirst(deviceName));
+        showAppToast(
+          availability == MicrophoneAvailability.otherPhone
+              ? l10n.microphoneOtherPhone(deviceName)
+              : l10n.microphoneTurnOnFirst(deviceName),
+        );
         return;
       }
       unawaited(

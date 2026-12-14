@@ -4015,6 +4015,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String microphoneShareBusyThere(String device) {
+    return '$device is busy with other sound or another phone';
+  }
+
+  @override
+  String microphoneOtherPhone(String device) {
+    return '$device is set to use another phone as its microphone. You can change that in its settings.';
+  }
+
+  @override
   String microphoneShareStopped(String device) {
     return 'Couldn\'t be $device\'s microphone';
   }
@@ -4086,6 +4096,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get virtualMicrophoneSettingHint =>
       'Lets your phone be this computer\'s microphone';
+
+  @override
+  String get virtualMicrophonePhone => 'Which phone';
+
+  @override
+  String get virtualMicrophonePhoneHint =>
+      'With several phones connected, only this one is used';
+
+  @override
+  String get virtualMicrophoneAnyPhone => 'Any';
 
   @override
   String get virtualMicrophoneInstalled => 'Installed';

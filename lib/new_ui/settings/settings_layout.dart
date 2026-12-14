@@ -171,6 +171,8 @@ extension _RedesignedSettings on _SettingsScreenState {
           _gainRow(l10n),
           if (VirtualMicrophoneRow.supportedHere)
             VirtualMicrophoneRow(onError: _say),
+          if (VirtualMicrophoneRow.supportedHere)
+            const VirtualMicrophonePhoneRow(),
           if (desktop) _scrollSpeedRow(l10n),
         ],
       ),
