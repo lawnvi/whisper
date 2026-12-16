@@ -1101,10 +1101,15 @@ void main() {
       await sender.waitForState(transferId, FileTransferState.completed);
 
       expect(_snapshot(Directory(received.finalPath)), _snapshot(source));
-      // The whole tree fits in a handful of frames; nothing is per file.
+      // The whole tree fits in a handful of frames, as many as its bytes
+      // need; nothing is per file.
       expect(
         sender.sent.where((frame) => frame.type == WhisperFrameType.fileData),
-        hasLength(lessThan(12)),
+        hasLength(
+          lessThanOrEqualTo(
+            received.size ~/ fileTransferV3EmitFramePayloadSize + 2,
+          ),
+        ),
       );
       expect(sender.sent.length + receiver.sent.length, lessThan(400));
       expect(receiver.messages, hasLength(1));

@@ -68,7 +68,7 @@
 - **发。** worker 自己读盘、组帧、加密、写出，读缓冲区复用。`TransferPacer` 留在主 isolate（它要看 `LinkDelay`），只把允许的速率和窗口告诉 worker，速率变化本来就最多每 40 ms 一次；worker 按这个速率自己放行。
 - **文件夹。** 文件夹的读写流（`folder_transfer_source.dart`、`folder_transfer_sink.dart`、`folder_write_pool.dart`）改成直接和传输 isolate 对接，不经过主 isolate。具体接法实现时定。
 - **安卓选的文件。** 现在通过平台通道按段读（`AndroidContentUriTransferSource`），后台 isolate 用不了平台通道。改成在主 isolate 打开一次，拿到文件描述符交给 worker 读；拿不到的退回现在的路径。
-- **缓冲。** 每帧的分配从现在的三四块降到一块以内；评估加解密能不能就地进行。
+- **缓冲。** 加解密本来就是就地进行的（`aead_engine.dart` 的 leaf FFI）。剩下的大块分配在 dart:io 内部：读 socket、拼 WebSocket 消息，`writeFrom` 遇到视图还会再复制一份。所以每帧上限（`fileTransferV3EmitFramePayloadSize`）降到了 128 KiB，让每块都留在新生代：回环上 CPU 少一半、速度翻倍，真机上两端各少四分之一（[记录](../records/2026-12-16-transfer-frame-size-gc.md)）。
 - **风险。** 这里动的是数据安全：断点续传、取消时写到一半、Windows 上文件的共享方式、接收完在安卓上登记媒体库。靠现有的 `test/transfer_channel_integration_test.dart` 和续传、完整性测试兜底；状态从主 isolate 挪到 worker 的那部分（谁记着写到了哪里）属于决定发送和停止的状态机，按 AGENTS.md 要有测试覆盖。
 - **怎么量。** iMac 按线程采样；1 GiB 实测速度；Windows 和 Mac 有线千兆实测。
 
@@ -86,7 +86,7 @@
 - **拆文件。** 按 AGENTS.md 的规则，键鼠的 Swift 代码从 `macos/Runner/MainFlutterWindow.swift` 拆到自己的文件。
 - **顺序。** macOS 先做（两台测试机都是 Mac），再做 Windows、Linux。安卓只当触控板，手势本来就在界面线程上，不在范围内。
 - **补上计时。** 发送端按硬件事件自己的时间戳计时（macOS `CGEvent` 的 timestamp，Windows `MSLLHOOKSTRUCT.time`，Linux 输入事件的时间），接收端记下注入完成的时间，写进 `remote_input_lane`。这样以后统计能看到现在看不到的那两段。
-- **堆是共用的。** 用 `Isolate.spawn` 开的 isolate 和主 isolate 共用一个堆，新生代回收时同组的 isolate 都要停一下，通常几毫秒。所以 A 要先把文件传输的大块分配降下来，B 做完再量指针还会不会被回收打断。
+- **堆是共用的。** 用 `Isolate.spawn` 开的 isolate 和主 isolate 共用一个堆，回收时同组的 isolate 都要停一下。2026-12-16 量到：每帧 512 KiB 时，接收端主 isolate 的采样里将近一半是 `GCOldSpace`（[记录](../records/2026-12-16-transfer-frame-size-gc.md)），所以先把帧降到了 128 KiB。Flutter 里开不了另一个 isolate 组（发布版不支持 `Isolate.spawnUri`），所以实时 isolate 同样会被回收停住。B 做完要专门量：指针会不会被回收打断。如果会，就把收 UDP 和注入都放到原生线程上，Dart 只管会话和路由。
 - **怎么量。** 窗口在前台、传着文件，人眼看；新的计时看 p99。
 
 ## 不变的

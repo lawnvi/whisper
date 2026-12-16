@@ -12,7 +12,13 @@ const int fileTransferV3FramePayloadSize = 4 * 1024 * 1024;
 /// control and mount frames can overtake bulk traffic within one frame.
 /// Kept separate from negotiated [fileTransferV3FramePayloadSize] so wire
 /// flow-parameter validation remains unchanged.
-const int fileTransferV3EmitFramePayloadSize = 512 * 1024;
+///
+/// Small enough that every buffer a frame passes through on either end
+/// stays under the Dart VM's 256 KiB limit for the young generation: larger
+/// ones go straight to the old generation, whose collections mark the whole
+/// heap, the interface's included, and stop the main isolate. 512 KiB frames
+/// took twice the CPU and half the speed of 128 KiB ones (2026-12-16 record).
+const int fileTransferV3EmitFramePayloadSize = 128 * 1024;
 const int fileTransferV3AckIntervalSize = 32 * 1024 * 1024;
 const int fileTransferV3WindowSize = 64 * 1024 * 1024;
 const int fileTransferV3MaxOfferWindowSize = 64 * 1024 * 1024;

@@ -75,5 +75,6 @@
 - [2026-12-02 键盘钩子吃掉按键时，系统快捷键还响不响（Windows）](records/2026-12-02-lock-hotkey-vs-keyboard-hook.md)
 - [2026-12-16 传文件时 CPU 高，窗口在前台时指针掉帧](records/2026-12-16-transfer-cpu-pointer.md)
 - [2026-12-16 收文件进传输 isolate 前后](records/2026-12-16-receive-in-transfer-isolate.md)
+- [2026-12-16 传输帧的大小和垃圾回收](records/2026-12-16-transfer-frame-size-gc.md)
 
 各子系统的设计稿和计划在 [superpowers/specs](superpowers/specs) 和 [superpowers/plans](superpowers/plans)，按日期命名。它们记录的是当时的打算，代码和上面的开发文档以现在为准。
