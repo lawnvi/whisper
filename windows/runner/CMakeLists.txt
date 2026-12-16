@@ -16,6 +16,7 @@ add_executable(${BINARY_NAME} WIN32
   "input_service_manifest.cpp"
   "input_service_update.cpp"
   "main.cpp"
+  "remote_input_ffi.cpp"
   "remote_input_plugin.cpp"
   "screenshot_plugin.cpp"
   "single_instance.cpp"

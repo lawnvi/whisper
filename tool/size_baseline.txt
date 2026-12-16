@@ -33,4 +33,4 @@
 1746 packages/window_stream_native/linux/receiver/surface.cc
 1864 packages/window_stream_native/windows/receiver/surface.cpp
 1602 packages/window_stream_native/windows/receiver/volume_control.cpp
-3851 windows/runner/remote_input_plugin.cpp
+3933 windows/runner/remote_input_plugin.cpp

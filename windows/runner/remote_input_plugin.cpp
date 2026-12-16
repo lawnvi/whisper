@@ -1,5 +1,6 @@
 #include "remote_input_plugin.h"
 #include "remote_input_cursor.h"
+#include "remote_input_ffi.h"
 #include "remote_input_hotkey.h"
 #include "remote_input_service_client.h"
 #include "remote_input_wheel_capture.h"
@@ -23,6 +24,7 @@
 #include <cmath>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -38,6 +40,8 @@ constexpr int kEdgeThreshold = 6;
 constexpr UINT kKeyboardInputMessage = WM_APP + 0x575;
 constexpr UINT kMouseInputMessage = WM_APP + 0x576;
 constexpr UINT kRawMouseInputMessage = WM_APP + 0x577;
+// Work for the window's thread from another one (OnMainThread).
+constexpr UINT kMainThreadWorkMessage = WM_APP + 0x579;
 // The lock screen, Ctrl+Alt+Del and UAC prompts take input to a desktop this
 // process cannot join. GetCursorPos and SendInput then fail with
 // ERROR_ACCESS_DENIED, so the reverse edge can never be crossed.
@@ -1011,6 +1015,7 @@ class RemoteInputPlugin : public flutter::Plugin {
  public:
   RemoteInputPlugin(flutter::PluginRegistrarWindows* registrar, HWND window)
       : window_(window),
+        main_thread_id_(GetCurrentThreadId()),
         channel_(std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
             registrar->messenger(), kRemoteInputChannel,
             &flutter::StandardMethodCodec::GetInstance())) {
@@ -1018,10 +1023,15 @@ class RemoteInputPlugin : public flutter::Plugin {
         [this](const auto& call, auto result) {
           HandleMethodCall(call, std::move(result));
         });
+    remote_input_ffi::SetInjector(&InjectFromRealtime, this);
   }
 
   ~RemoteInputPlugin() override {
-    StopInjection();
+    remote_input_ffi::SetInjector(nullptr, nullptr);
+    {
+      std::lock_guard<std::recursive_mutex> lock(injection_mutex_);
+      StopInjection();
+    }
     StopCapture();
     if (front_sink_ != nullptr) {
       DestroyWindow(front_sink_);
@@ -1111,6 +1121,12 @@ class RemoteInputPlugin : public flutter::Plugin {
                            UINT message,
                            WPARAM wparam,
                            LPARAM lparam) {
+    if (message == kMainThreadWorkMessage) {
+      std::unique_ptr<std::function<void()>> work(
+          reinterpret_cast<std::function<void()>*>(lparam));
+      if (work != nullptr) (*work)();
+      return true;
+    }
     if (message == kMouseInputMessage) {
       std::unique_ptr<LowLevelMousePacket> packet(
           reinterpret_cast<LowLevelMousePacket*>(lparam));
@@ -1167,6 +1183,7 @@ class RemoteInputPlugin : public flutter::Plugin {
     }
     if (message == WM_WTSSESSION_CHANGE) {
       if (wparam == WTS_SESSION_UNLOCK) {
+        std::lock_guard<std::recursive_mutex> lock(injection_mutex_);
         RecoverBlockedInjection();
       }
       return false;
@@ -1209,6 +1226,18 @@ class RemoteInputPlugin : public flutter::Plugin {
       const flutter::MethodCall<flutter::EncodableValue>& call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
     const std::string& method = call.method_name();
+    // Injection may run on the realtime isolate's thread (InjectFromRealtime);
+    // what changes its state here waits for the event in hand.
+    std::unique_lock<std::recursive_mutex> injection_lock(injection_mutex_,
+                                                          std::defer_lock);
+    if (method == "startInjection" || method == "updateInjectionRoutes" ||
+        method == "injectEvent" || method == "stopInjection") {
+      injection_lock.lock();
+    }
+    if (method == "ffiEntryPoints") {
+      result->Success(flutter::EncodableValue(remote_input_ffi::EntryPoints()));
+      return;
+    }
     if (method == "startCapture") {
       const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
       const auto* session_id =
@@ -1600,7 +1629,7 @@ class RemoteInputPlugin : public flutter::Plugin {
   }
 
   void StopInjection() {
-    remote_cursor_.Reset();
+    ResetRemoteCursor();
     ReleaseInjectedButtons();
     ReleaseInjectedKeys();
     ReleaseCommonModifierKeys();
@@ -2987,7 +3016,7 @@ class RemoteInputPlugin : public flutter::Plugin {
       return false;
     }
     last_injected_point_ = point;
-    remote_cursor_.Update(point);
+    UpdateRemoteCursor(point);
     return true;
   }
 
@@ -3119,6 +3148,8 @@ class RemoteInputPlugin : public flutter::Plugin {
       return nullptr;
     }
     DWORD_PTR hit = HTNOWHERE;
+    // From the realtime isolate's thread this waits on the window's thread,
+    // which may be waiting on injection_mutex_: the timeout bounds it.
     if (SendMessageTimeoutW(
             window, WM_NCHITTEST, 0,
             MAKELPARAM(static_cast<WORD>(point.x), static_cast<WORD>(point.y)),
@@ -3340,6 +3371,53 @@ class RemoteInputPlugin : public flutter::Plugin {
     return true;
   }
 
+  // A desktop session's event, on the realtime isolate's thread
+  // (remote_input_ffi).
+  static void InjectFromRealtime(void* context,
+                                 const std::string& session_id,
+                                 const std::string& event_type,
+                                 const std::vector<uint8_t>& payload) {
+    auto* plugin = static_cast<RemoteInputPlugin*>(context);
+    std::lock_guard<std::recursive_mutex> lock(plugin->injection_mutex_);
+    plugin->InjectEvent(session_id, event_type, payload);
+  }
+
+  // Runs [work] on the window's thread: now when on it, otherwise in turn
+  // after what was posted before. The channel and the windows live there.
+  void OnMainThread(std::function<void()> work) {
+    if (GetCurrentThreadId() == main_thread_id_) {
+      work();
+      return;
+    }
+    auto* posted = new std::function<void()>(std::move(work));
+    if (!PostMessage(window_, kMainThreadWorkMessage, 0,
+                     reinterpret_cast<LPARAM>(posted))) {
+      delete posted;
+    }
+  }
+
+  void Invoke(const char* method, flutter::EncodableMap arguments) {
+    OnMainThread([this, method = std::string(method),
+                  arguments = std::move(arguments)]() {
+      std::lock_guard<std::mutex> lock(channel_mutex_);
+      channel_->InvokeMethod(
+          method, std::make_unique<flutter::EncodableValue>(arguments));
+    });
+  }
+
+  // The pointer window is the window's thread's (RemoteInputCursor); an
+  // update posted from injection is dropped once injection has stopped.
+  void UpdateRemoteCursor(POINT point) {
+    OnMainThread([this, point]() {
+      std::lock_guard<std::recursive_mutex> lock(injection_mutex_);
+      if (!injection_session_id_.empty()) remote_cursor_.Update(point);
+    });
+  }
+
+  void ResetRemoteCursor() {
+    OnMainThread([this]() { remote_cursor_.Reset(); });
+  }
+
   void InjectEvent(const std::string& session_id,
                    const std::string& event_type,
                    const std::vector<uint8_t>& payload) {
@@ -3373,7 +3451,7 @@ class RemoteInputPlugin : public flutter::Plugin {
               : std::nullopt;
       if (routed_edge_unit.has_value()) {
         const std::string release_session_id = injection_session_id_;
-        remote_cursor_.Reset();
+        ResetRemoteCursor();
         ReleaseInjectedButtons();
         ReleaseInjectedKeys();
         ReleaseCommonModifierKeys();
@@ -3392,7 +3470,7 @@ class RemoteInputPlugin : public flutter::Plugin {
       if (!manual_injection_ && IsInjectionReverseRelease(json, current, delta_x, delta_y)) {
         const std::string release_session_id = injection_session_id_;
         const double edge_unit = InjectionEdgeUnit(current);
-        remote_cursor_.Reset();
+        ResetRemoteCursor();
         ReleaseInjectedButtons();
         ReleaseInjectedKeys();
         ReleaseCommonModifierKeys();
@@ -3500,7 +3578,7 @@ class RemoteInputPlugin : public flutter::Plugin {
   void ReleaseBlockedInjection(POINT point) {
     const std::string release_session_id = injection_session_id_;
     injection_blocked_ = true;
-    remote_cursor_.Reset();
+    ResetRemoteCursor();
     ReleaseInjectedButtons();
     ReleaseInjectedKeys();
     ReleaseCommonModifierKeys();
@@ -3632,11 +3710,17 @@ class RemoteInputPlugin : public flutter::Plugin {
 
   void EmitInputEvent(const std::string& event_type,
                       std::vector<uint8_t> payload) {
+    const auto sequence = static_cast<int64_t>(++sequence_);
+    // Straight to the realtime isolate when it asked; else by the channel.
+    if (remote_input_ffi::Deliver(capture_session_id_, sequence, NowMicros(),
+                                  event_type, payload)) {
+      return;
+    }
     flutter::EncodableMap arguments;
     arguments[flutter::EncodableValue("sessionId")] =
         flutter::EncodableValue(capture_session_id_);
     arguments[flutter::EncodableValue("sequence")] =
-        flutter::EncodableValue(static_cast<int64_t>(++sequence_));
+        flutter::EncodableValue(sequence);
     arguments[flutter::EncodableValue("timestampMicros")] =
         flutter::EncodableValue(NowMicros());
     arguments[flutter::EncodableValue("eventType")] =
@@ -3696,10 +3780,7 @@ class RemoteInputPlugin : public flutter::Plugin {
           flutter::EncodableValue(source_segment.end);
     }
 
-    std::lock_guard<std::mutex> lock(channel_mutex_);
-    channel_->InvokeMethod(
-        "onRelease",
-        std::make_unique<flutter::EncodableValue>(std::move(arguments)));
+    Invoke("onRelease", std::move(arguments));
   }
 
   void EmitDiagnostic(RemoteInputDiagnosticEvent event) {
@@ -3710,13 +3791,14 @@ class RemoteInputPlugin : public flutter::Plugin {
     arguments[flutter::EncodableValue("event")] =
         flutter::EncodableValue(RemoteInputDiagnosticEventName(event));
 
-    std::lock_guard<std::mutex> lock(channel_mutex_);
-    channel_->InvokeMethod(
-        "onDiagnostic",
-        std::make_unique<flutter::EncodableValue>(std::move(arguments)));
+    Invoke("onDiagnostic", std::move(arguments));
   }
 
   HWND window_ = nullptr;
+  DWORD main_thread_id_ = 0;
+  // Everything injection keeps: the window's thread and, for a desktop
+  // session, the realtime isolate's take it (InjectFromRealtime).
+  std::recursive_mutex injection_mutex_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   std::mutex channel_mutex_;
   std::string capture_session_id_;

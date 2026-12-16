@@ -1,6 +1,6 @@
 # 线程分工：主线程只管界面和信令
 
-> **状态：2026-12-16 设计稿。C 已做完；A 做完了（文件、文件夹、安卓选的文件都在传输 isolate 里收发；限速放行挪进 worker 是可选的后续）；B 做了实时 isolate 宿主、键鼠的 UDP 和发送端路由、macOS 的捕获直达和被控端注入，Windows、Linux 还没有。** 按 C → A → B 的顺序做，每做完一步，这页就改成「现在怎么工作」，量到的数写进 `docs/records/`。
+> **状态：2026-12-16 设计稿。C 已做完；A 做完了（文件、文件夹、安卓选的文件都在传输 isolate 里收发；限速放行挪进 worker 是可选的后续）；B 做了实时 isolate 宿主、键鼠的 UDP 和发送端路由、macOS 和 Linux 的捕获直达和被控端注入；Windows 的注入和捕获直达写了，还没在 Windows 上编译和测试，Windows 的捕获判断仍在窗口线程上。** 按 C → A → B 的顺序做，每做完一步，这页就改成「现在怎么工作」，量到的数写进 `docs/records/`。
 
 起因和实测见 [2026-12-16 的记录](../records/2026-12-16-transfer-cpu-pointer.md)。一句话：接收端收文件时，CPU 大部分不是花在解密和校验上，而是花在把数据在线程之间搬来搬去、以及每次进度都重建整个界面上；而界面线程就是系统主线程，指针的注入也在上面，窗口一在前台，指针就掉帧。
 
@@ -93,7 +93,9 @@
   - 不在桌面上、或者实时 isolate 起不来时，全部照旧留在主 isolate。`test/remote_input_lane_test.dart` 的真实套接字用例两种都跑。
   - macOS 的捕获直达（已做，还没在真实使用里验证）：事件钩子在自己的线程和 run loop 上（`RemoteInputCaptureThread.swift`），捕获的状态都在这个线程上读写，方法通道的开始、停止、暂停在主线程上同步交给它做；它不会反过来等主线程。光标的隐藏和显示是主线程的状态，捕获只是按顺序请主线程做。捕获到的事件经 FFI 回调（`RemoteInputFfi`，入口由 `ffiEntryPoints` 给出）直接交给实时 isolate 的 `NativeCallable.listener`；属于那边正在路由的会话就地路由，别的（比如会话页的单设备共享）交回主 isolate 的 `RemoteInputPlatform.inputEvents`。没有回调时（Windows、Linux 还没做）照旧走方法通道。几何改用 CoreGraphics，AppKit 的 `NSScreen` 只在主线程上用。
   - 被控端（macOS 已做，还没在真实使用里验证）：每个包的处理拆成了 `RemoteInputSinkPipeline`（`lib/remote_input/remote_input_sink_pipeline.dart`）：进入时按路由换到对应的显示器、滚动换算、按键翻译、粘贴前等文件、有上限的注入队列（移动和滚动在队列里合并）。原生能直接注入的平台，桌面会话的管道开在实时 isolate 里（`remote_input_realtime_sink.dart`）：UDP 的包直接进那边的合并器，WebSocket 的包由主 isolate 转过去，管道在那个线程上经 FFI 调 `RemoteInputFfi.injectEvent` 注入；Swift 一侧的注入状态由 `injectionLock` 守着，方法通道的开始、更新路由、停止也拿这把锁。管道要主 isolate 做的事（指针进出、粘贴等文件、文本结果、出错）发回来，由协调器照旧处理；从边缘离开仍由原生经方法通道报给主 isolate，主 isolate 问那边要序号再回给控制端。手机的会话（文本、心跳）和别的平台仍在主 isolate 跑同一个管道。`test/remote_input_lane_test.dart` 多了一种：管道在实时 isolate 里，注入换成把事件送回测试。
-  - 还没做的：Windows、Linux 的捕获直达和注入。
+  - Linux（X11 已在 Arch KDE 上验证，Wayland 的 libei、Mutter 没测）：入口在 `linux/remote_input_ffi.cc`，和 macOS 同一个约定。捕获本来就在自己的线程上，`EmitInputEvent` 先交给 FFI 回调，实时 isolate 没要时照旧经主循环走方法通道。注入在实时 isolate 的线程上调 `InjectEvent`，它从头到尾拿着 `injection_mutex_`，X11 的 `XTest` 连接和 libei 的收发都在这把锁里（`XInitThreads` 在注册时调过）。从边缘离开等通知用 `g_main_context_invoke` 送回主循环。
+  - Windows（写了，没在 Windows 上编译和测试）：入口在 `windows/runner/remote_input_ffi.cpp`。注入的状态由一把递归锁守着，方法通道的开始、改路由、注入、停止和解锁后的恢复都拿它；发给 Dart 的调用和无鼠标时画的光标窗口不在窗口线程上时用 `PostMessage` 交回窗口线程（`OnMainThread`）。注入里只有判断是不是按在 Whisper 自己标题栏按钮上的那一次 `SendMessageTimeout` 会等窗口线程，最多 100 ms。捕获事件经 FFI 直达实时 isolate，但 Raw Input、跨边判断和管理员窗口那套（边缘条、前台提示、透明覆盖窗）仍在窗口线程上：那些窗口属于窗口线程，挪走要先把它们和捕获拆开。
+  - 还没做的：Windows 真机编译和测试；Windows 的捕获判断离开窗口线程。
 
 原来的设计：现在的音频 isolate 改成实时 isolate：一个宿主，声音、麦克风和键鼠是它的模块，共用 UDP 端点、加密和 `LinkDelay`。键鼠的 UDP 车道、`RemoteInputLaneTransport`、`RemoteInputLaneMerger` 和每个事件的编解码挪进来。会话的开始和结束、工作区和布局（`RemoteInputCoordinator`、`RemoteInputWorkspaceCoordinator`）留在主 isolate，由它把会话密钥、路由告诉实时 isolate。端口号（键鼠默认 10002/udp，声音 10004）不变。
 - **为什么放在一起。** 声音的工作（编解码一帧 20 ms 的音频）每次不到 1–2 ms，指针最多被挡这么久；声音有几十毫秒的缓冲，不怕被指针挡。放一起，调速器只看一份 `LinkDelay`，不用再经代理车道每 100 ms 转报一次声音的排队。做完后在同时放声音、传文件、动指针的情况下量一次，声音真的挡到指针再拆开。
