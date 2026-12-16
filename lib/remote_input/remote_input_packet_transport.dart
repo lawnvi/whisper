@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:web_socket_channel/web_socket_channel.dart';
+import 'package:whisper/remote_input/realtime/remote_input_realtime.dart';
 import 'package:whisper/remote_input/remote_input_activity.dart';
 import 'package:whisper/remote_input/remote_input_datagrams.dart';
 import 'package:whisper/remote_input/remote_input_lane.dart';
@@ -147,10 +148,24 @@ class RemoteInputWebSocketPacketTransport extends RemoteInputPacketByteTransport
       if (ask == null || !mediaPeerUnreachable(error)) rethrow;
       final dialed = await ask(accept);
       if (dialed == null) rethrow;
-      return RemoteInputWebSocketPacketTransport.forChannel(
+      final socket = RemoteInputWebSocketPacketTransport.forChannel(
         dialed.channel,
         packetEncoder: dialed.encoder,
         preserveMouseMoves: preserveMouseMoves,
+      );
+      final realtime = RemoteInputRealtime.shared;
+      return realtime.running ? realtime.transport(socket) : socket;
+    }
+    // The lane, and with it every packet, is in the realtime isolate where
+    // that runs; the WebSocket stays here.
+    final realtime = RemoteInputRealtime.shared;
+    if (realtime.running) {
+      return realtime.transport(
+        transport,
+        uri: uri,
+        mediaKey: mediaMacKey,
+        accept: accept,
+        lane: !preserveMouseMoves,
       );
     }
     final lane = preserveMouseMoves

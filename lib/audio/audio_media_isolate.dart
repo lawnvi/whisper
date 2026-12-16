@@ -5,7 +5,6 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
-import 'package:sodium/sodium.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:whisper/audio/audio_capture_source.dart';
@@ -22,12 +21,11 @@ import 'package:whisper/audio/audio_share_diagnostics.dart';
 import 'package:whisper/audio/audio_share_manager.dart';
 import 'package:whisper/helper/privacy_log.dart';
 import 'package:whisper/helper/local.dart';
-import 'package:whisper/socket/aead_engine.dart';
+import 'package:whisper/realtime/realtime_isolate.dart';
 import 'package:whisper/socket/bounded_binary_websocket_session.dart';
 import 'package:whisper/socket/datagram_endpoint.dart';
 import 'package:whisper/socket/media_channel_dial.dart';
 import 'package:whisper/socket/media_dial_back.dart';
-import 'package:whisper/socket/link_delay.dart';
 import 'package:whisper/socket/media_upgrade_server.dart';
 import 'package:whisper/socket/no_delay_socket.dart';
 import 'package:whisper/socket/packet_byte_transport.dart';
@@ -374,54 +372,24 @@ class _PlaybackListener {
 
 /// The main isolate's side of the audio isolate.
 class _IsolateClient implements AudioRemoteMediaChannels {
-  _IsolateClient._(this._isolate, this._commands, this._receive, this._media);
+  _IsolateClient._(this._commands, this._media);
 
   static Future<_IsolateClient> spawn(
     AudioNativeEntryPoints entry,
     DesktopAudioGroupMedia media,
     int mediaPort,
   ) async {
-    final receive = ReceivePort('audio');
-    final ready = Completer<SendPort>();
-    late final _IsolateClient client;
-    receive.listen((message) {
-      if (message is SendPort) {
-        ready.complete(message);
-        return;
-      }
-      if (ready.isCompleted) {
-        client._handle(message);
-      }
-    });
-    final Isolate isolate;
-    try {
-      isolate = await Isolate.spawn(
-        _audioIsolateMain,
-        _IsolateStart(receive.sendPort, entry, mediaPort),
-        debugName: 'audio',
-        errorsAreFatal: false,
-      );
-    } catch (_) {
-      receive.close();
-      rethrow;
-    }
-    final commands = await ready.future.timeout(
-      const Duration(seconds: 5),
-      onTimeout: () {
-        isolate.kill(priority: Isolate.immediate);
-        receive.close();
-        throw TimeoutException('audio isolate did not start');
-      },
+    _IsolateClient? client;
+    final commands = await RealtimeIsolate.shared.attach(
+      _audioModule,
+      (message) => client?._take(message) ?? false,
     );
-    client = _IsolateClient._(isolate, commands, receive, media);
+    client = _IsolateClient._(commands, media);
+    await client.request<void>((id) => _AudioStart(id, entry, mediaPort));
     return client;
   }
 
-  // ignore: unused_field
-  final Isolate _isolate;
   final SendPort _commands;
-  // ignore: unused_field
-  final ReceivePort _receive;
   final DesktopAudioGroupMedia _media;
   final Map<int, Completer<Object?>> _requests = <int, Completer<Object?>>{};
   final Map<int, _PlaybackListener> playbackListeners =
@@ -429,7 +397,6 @@ class _IsolateClient implements AudioRemoteMediaChannels {
   final Map<int, void Function(int sentAtMicros)> captureListeners =
       <int, void Function(int sentAtMicros)>{};
   final Map<int, _PendingClaim> _claims = <int, _PendingClaim>{};
-  late final _ReportedLanes _lanes = _ReportedLanes(send);
   int _nextId = 0;
 
   int nextId() => ++_nextId;
@@ -464,12 +431,13 @@ class _IsolateClient implements AudioRemoteMediaChannels {
     );
   }
 
-  void _handle(Object? message) {
+  /// Takes [message] if it is the sound's.
+  bool _take(Object? message) {
     switch (message) {
       case _Reply():
         final completer = _requests.remove(message.id);
         if (completer == null) {
-          return;
+          return true;
         }
         final reason = message.failure;
         if (reason != null) {
@@ -504,11 +472,12 @@ class _IsolateClient implements AudioRemoteMediaChannels {
               .catchError((Object _) => false)
               .then((asked) => send(_DialBackAsked(message.requestId, asked))),
         );
-      case _LaneReport():
-        _lanes.update(message);
       case _Log():
         _media._log(message.line);
+      default:
+        return false;
     }
+    return true;
   }
 }
 
@@ -516,20 +485,25 @@ class _IsolateClient implements AudioRemoteMediaChannels {
 
 // ---- The audio isolate ----
 
-Future<void> _audioIsolateMain(_IsolateStart start) async {
-  try {
-    // AEAD acceleration is per isolate; without it the packets go through
-    // the much slower pure-Dart cipher.
-    WhisperAead.installNativeAcceleration(await SodiumInit.init());
-  } catch (_) {
-    // Pure-Dart fallback still works.
+RealtimeModule _audioModule(SendPort main) => _AudioModule(main);
+
+/// The sound's part of the realtime isolate, started by [_AudioStart].
+class _AudioModule implements RealtimeModule {
+  _AudioModule(this._main);
+
+  final SendPort _main;
+  _AudioRuntime? _runtime;
+
+  @override
+  bool handle(Object? message) {
+    if (message is _AudioStart) {
+      _runtime ??= _AudioRuntime(_main, _NativeAudio(message.entry))
+        ..mediaPort = message.mediaPort;
+      _main.send(_Reply(message.id));
+      return true;
+    }
+    return _runtime?.handle(message) ?? false;
   }
-  final runtime = _AudioRuntime(start.main, _NativeAudio(start.entry))
-    ..mediaPort = start.mediaPort
-    ..lanes.start();
-  final receive = ReceivePort();
-  start.main.send(receive.sendPort);
-  receive.listen(runtime.handle);
 }
 
 class _AudioRuntime {
@@ -542,7 +516,6 @@ class _AudioRuntime {
   final _NativeAudio _native;
   final AudioShareDiagnostics _diagnostics;
   int mediaPort = 0;
-  late final _LaneReporter lanes = _LaneReporter(_main.send);
   final Map<int, AudioGroupPacketTransport> _links =
       <int, AudioGroupPacketTransport>{};
   late final AudioFanoutTransport _fanout = AudioFanoutTransport(
@@ -568,7 +541,7 @@ class _AudioRuntime {
   int _nextLinkId = 0;
   int _nextClaimId = 0;
 
-  void handle(Object? message) {
+  bool handle(Object? message) {
     switch (message) {
       case _ConnectSink():
         _reply(message.id, () => _connect(message));
@@ -643,9 +616,10 @@ class _AudioRuntime {
         _claimConsumes.remove(message.requestId)?.complete(message.consumed);
       case _DialBackAsked():
         _dialBackAsks.remove(message.requestId)?.complete(message.asked);
-      case _ProbeLanes(:final on):
-        lanes.probe(on);
+      default:
+        return false;
     }
+    return true;
   }
 
   void _reply(

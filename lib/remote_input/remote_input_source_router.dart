@@ -34,13 +34,57 @@ typedef RemoteInputRouterRelease = ({
   int sourceActivationSequence,
 });
 
+/// What the workspace coordinator asks of the routing of its captured
+/// events, wherever that runs ([RemoteInputSourceRouter] here, or in the
+/// realtime isolate). Calls take effect in order with the events.
+abstract interface class RemoteInputRouting {
+  /// Starts routing the events captured for [sessionId], or stops with an
+  /// empty one; everything from before is forgotten.
+  void reset({String sessionId = ''});
+
+  /// Events still on their way when capture was locked are dropped.
+  set locked(bool value);
+
+  void setTarget(
+    String peerId, {
+    required String sessionId,
+    required Set<String> routeIds,
+    required RemoteInputPacketTransport? transport,
+  });
+
+  void removeTarget(String peerId);
+
+  /// Sends one captured event where it goes.
+  void route(RemoteInputPacketFrame captured);
+
+  /// Whether a release from [peerId]'s session, for the crossing numbered
+  /// [releaseActivationSequence] there (0: any), ends the active device's
+  /// turn; and what pausing capture then needs.
+  Future<RemoteInputRouterRelease> release(
+    String peerId, {
+    int releaseActivationSequence = 0,
+  });
+
+  /// The pointer is back on this device: no device is active.
+  void deactivate();
+
+  /// The pointer comes back without the active device giving it: the keys
+  /// sent down there and not yet up are released, as a stopped session
+  /// would have.
+  void takePointerBack();
+
+  /// The active device let the pointer go across to [peerId]: it enters
+  /// there by [entry], and what is held down here goes along.
+  void handOff(String peerId, {required Uint8List entry});
+}
+
 /// Where the captured events of a controlling workspace go. It holds every
 /// piece of state an event changes (the active device, the sequences, the
 /// keys held down), so it can run where the events arrive, beside the
 /// transports; the workspace coordinator keeps the sessions and the layout
 /// and acts on it only at the moments the pointer changes hands, in order
 /// with the events.
-final class RemoteInputSourceRouter {
+final class RemoteInputSourceRouter implements RemoteInputRouting {
   RemoteInputSourceRouter({
     required RemoteInputPlatformKind Function() sourcePlatform,
     required void Function(String peerId) onActivated,
@@ -63,8 +107,7 @@ final class RemoteInputSourceRouter {
 
   String get activePeerId => _activePeerId;
 
-  /// Starts routing the events captured for [sessionId], or stops with an
-  /// empty one; everything from before is forgotten.
+  @override
   void reset({String sessionId = ''}) {
     _sessionId = sessionId;
     _locked = false;
@@ -76,9 +119,10 @@ final class RemoteInputSourceRouter {
     _pressedKeys.clear();
   }
 
-  /// Events still on their way when capture was locked are dropped.
+  @override
   set locked(bool value) => _locked = value;
 
+  @override
   void setTarget(
     String peerId, {
     required String sessionId,
@@ -96,12 +140,13 @@ final class RemoteInputSourceRouter {
     if (transport == null && _activePeerId == peerId) _activePeerId = '';
   }
 
+  @override
   void removeTarget(String peerId) {
     _targets.remove(peerId);
     if (_activePeerId == peerId) _activePeerId = '';
   }
 
-  /// Sends one captured event where it goes.
+  @override
   void route(RemoteInputPacketFrame captured) {
     if (captured.sessionId != _sessionId || _sessionId.isEmpty || _locked) {
       return;
@@ -128,10 +173,15 @@ final class RemoteInputSourceRouter {
     _onActivated(target.peerId);
   }
 
-  /// Whether a release from [peerId]'s session, for the crossing numbered
-  /// [releaseActivationSequence] there (0: any), ends the active device's
-  /// turn; and what pausing capture then needs.
-  RemoteInputRouterRelease release(
+  @override
+  Future<RemoteInputRouterRelease> release(
+    String peerId, {
+    int releaseActivationSequence = 0,
+  }) async =>
+      releaseNow(peerId, releaseActivationSequence: releaseActivationSequence);
+
+  /// [release], answered at once.
+  RemoteInputRouterRelease releaseNow(
     String peerId, {
     int releaseActivationSequence = 0,
   }) {
@@ -152,15 +202,13 @@ final class RemoteInputSourceRouter {
     );
   }
 
-  /// The pointer is back on this device: no device is active.
+  @override
   void deactivate() {
     _clearActivation(_targets[_activePeerId]);
     _activePeerId = '';
   }
 
-  /// The pointer comes back without the active device giving it: the keys
-  /// sent down there and not yet up are released, as a stopped session
-  /// would have.
+  @override
   void takePointerBack() {
     final target = _targets[_activePeerId];
     if (target == null) return;
@@ -186,12 +234,10 @@ final class RemoteInputSourceRouter {
     deactivate();
   }
 
-  /// The active device let the pointer go across to [peerId]: it enters
-  /// there by [entry], and what is held down here goes along. False when
-  /// that device is not connected.
-  bool handOff(String peerId, {required Uint8List entry}) {
+  @override
+  void handOff(String peerId, {required Uint8List entry}) {
     final next = _targets[peerId];
-    if (next == null || next.transport == null) return false;
+    if (next == null || next.transport == null) return;
     final routed = _send(
       next,
       RemoteInputPacketFrame(
@@ -202,7 +248,7 @@ final class RemoteInputSourceRouter {
         payload: entry,
       ),
     );
-    final sourceActivationSequence = release(
+    final sourceActivationSequence = releaseNow(
       _activePeerId,
     ).sourceActivationSequence;
     _clearActivation(_targets[_activePeerId]);
@@ -214,7 +260,6 @@ final class RemoteInputSourceRouter {
     for (final pressed in _pressedKeys.values) {
       _send(next, pressed);
     }
-    return true;
   }
 
   RemoteInputRouterTarget? _targetFor(Map<String, dynamic>? payload) {

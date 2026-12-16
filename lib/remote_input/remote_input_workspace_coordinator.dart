@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import 'package:whisper/helper/helper.dart';
 import 'package:whisper/helper/privacy_log.dart';
+import 'package:whisper/remote_input/realtime/remote_input_realtime.dart';
 import 'package:whisper/remote_input/remote_input_coordinator.dart';
 import 'package:whisper/remote_input/remote_input_exit_shortcut.dart';
 import 'package:whisper/remote_input/remote_input_failure_reason.dart';
@@ -72,7 +73,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
   final Set<String> _onlinePeerIds = <String>{};
   List<RemoteInputWorkspaceRoute> _workspaceRoutes =
       const <RemoteInputWorkspaceRoute>[];
-  late final RemoteInputSourceRouter _router = RemoteInputSourceRouter(
+  late final RemoteInputRouting _router = remoteInputRouting(
     sourcePlatform: _platformKindProvider,
     onActivated: _handleActivated,
   );
@@ -631,7 +632,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
     if (_snapshot.activePeerId != target.request.peerId) {
       return false;
     }
-    final release = _router.release(
+    final release = await _router.release(
       target.request.peerId,
       releaseActivationSequence: message.releaseActivationSequence,
     );

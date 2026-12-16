@@ -3,10 +3,11 @@ part of 'audio_media_isolate.dart';
 // The messages between the main isolate and the audio isolate: plain data,
 // sent through ports.
 
-class _IsolateStart {
-  const _IsolateStart(this.main, this.entry, this.mediaPort);
+/// Starts the sound's part of the realtime isolate.
+class _AudioStart {
+  const _AudioStart(this.id, this.entry, this.mediaPort);
 
-  final SendPort main;
+  final int id;
   final AudioNativeEntryPoints entry;
 
   /// The media port to listen on (`WhisperPorts.audioMedia`); 0: any.

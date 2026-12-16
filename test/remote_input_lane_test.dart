@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:whisper/remote_input/realtime/remote_input_realtime.dart';
 import 'package:whisper/remote_input/remote_input_datagrams.dart';
 import 'package:whisper/remote_input/remote_input_lane.dart';
 import 'package:whisper/remote_input/remote_input_manager.dart';
@@ -252,104 +253,117 @@ void main() {
     expect(applied, plain);
   });
 
-  test(
-    'over real sockets: an accepted offer names a UDP port, the session '
-    'gets the lane, moves go by it and everything arrives in order',
-    () async {
-      const sessionId = '22222222-2222-4222-8222-222222222222';
-      final key = Uint8List.fromList(List<int>.generate(32, (i) => i + 1));
-      await RemoteInputDatagrams.open();
-      addTearDown(RemoteInputDatagrams.close);
-      final tokens = SessionUpgradeTokenRegistry();
-      final manager = RemoteInputManager();
-      final offer = manager.createOffer(
-        sourcePeerId: 'source',
-        sinkPeerId: 'sink',
-        layoutEdge: RemoteInputEdge.right,
-        releaseHotkey: '',
-      );
-      expect(offer.datagrams, isTrue);
-      final accept = manager.acceptOffer(
-        RemoteInputControlMessage.fromJson({
-          ...offer.toJson(),
-          'sessionId': sessionId,
-        }),
-      );
-      // As it goes on the wire, once the server adds the upgrade token.
-      final wire = accept.withTransportToken('t').toJson();
-      expect(
-        RemoteInputControlMessage.fromJson(wire).datagramPort,
-        RemoteInputDatagrams.endpoint!.port,
-      );
-      // What an older sink answers: no port, so the WebSocket only.
-      expect(
-        RemoteInputControlMessage.fromJson(
-          wire..remove('datagramPort'),
-        ).datagramPort,
-        0,
-      );
+  // The realtime one second: once started it stays for the process.
+  for (final realtime in [false, true]) {
+    test(
+      'over real sockets${realtime ? ', through the realtime isolate' : ''}: '
+      'an accepted offer names a UDP port, the session gets the lane, '
+      'moves go by it and everything arrives in order',
+      () => _overRealSockets(realtime: realtime),
+    );
+  }
+}
 
-      final applied = <RemoteInputPacketFrame>[];
-      manager.onPacket = applied.add;
-      final server = WsSvrManager.forTesting(
-        remoteInputManager: manager,
-        sessionUpgradeTokens: tokens,
-        // No chat connection in this test to tie the media session to.
-        mediaPeerClaimValidator: (_) => true,
-        manageSharedCoordinators: false,
-      );
-      final started = await server.startServer(0);
-      addTearDown(
-        () => server.closeGracefully(closeServer: true, forceServerClose: true),
-      );
-      final token = tokens.issue(
-        route: '/input',
-        sessionId: sessionId,
-        peerId: 'source',
-        mediaMacKey: key,
-        now: DateTime.now(),
-      );
-      final transport = await RemoteInputWebSocketPacketTransport.connect(
-        buildPeerPacketUri(
-          host: '127.0.0.1',
-          port: started.port,
-          path: '/input',
-          queryParameters: {'session': sessionId, 'token': token},
-        ),
-        mediaMacKey: key,
-        accept: accept,
-      );
-      addTearDown(transport.close);
-      expect(transport, isA<RemoteInputLaneTransport>());
-      final lane = transport as RemoteInputLaneTransport;
-      final deadline = DateTime.now().add(const Duration(seconds: 3));
-      while (!lane.laneHealthy) {
-        if (DateTime.now().isAfter(deadline)) fail('the lane never answered');
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-
-      _frameSession = sessionId;
-      addTearDown(() => _frameSession = 's');
-      final (:events, :at) = _session();
-      events.forEach(transport.send);
-      while (applied.isEmpty || applied.last.sequence < events.last.sequence) {
-        if (DateTime.now().isAfter(deadline)) fail('not everything arrived');
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      expect(lane.movesByLane, greaterThan(0));
-      var x = 0.0, y = 0.0;
-      final fenced = <int>[];
-      for (final packet in applied) {
-        if (packet.eventType == RemoteInputEventType.mouseMove) {
-          x += (_payload(packet)['deltaX'] as num).toDouble();
-          y += (_payload(packet)['deltaY'] as num).toDouble();
-        }
-        if (isFencedInput(packet)) {
-          fenced.add(packet.sequence);
-          expect((x, y), at[packet.sequence]);
-        }
-      }
-      expect(fenced, at.keys.toList());
-    },
+Future<void> _overRealSockets({required bool realtime}) async {
+  const sessionId = '22222222-2222-4222-8222-222222222222';
+  final key = Uint8List.fromList(List<int>.generate(32, (i) => i + 1));
+  if (realtime) {
+    await RemoteInputDatagrams.open();
+    expect(RemoteInputRealtime.shared.running, isTrue);
+  } else {
+    await RemoteInputDatagrams.bindHere();
+  }
+  addTearDown(RemoteInputDatagrams.close);
+  final tokens = SessionUpgradeTokenRegistry();
+  final manager = RemoteInputManager();
+  final offer = manager.createOffer(
+    sourcePeerId: 'source',
+    sinkPeerId: 'sink',
+    layoutEdge: RemoteInputEdge.right,
+    releaseHotkey: '',
   );
+  expect(offer.datagrams, isTrue);
+  final accept = manager.acceptOffer(
+    RemoteInputControlMessage.fromJson({
+      ...offer.toJson(),
+      'sessionId': sessionId,
+    }),
+  );
+  // As it goes on the wire, once the server adds the upgrade token.
+  final wire = accept.withTransportToken('t').toJson();
+  expect(
+    RemoteInputControlMessage.fromJson(wire).datagramPort,
+    RemoteInputDatagrams.port,
+  );
+  // What an older sink answers: no port, so the WebSocket only.
+  expect(
+    RemoteInputControlMessage.fromJson(
+      wire..remove('datagramPort'),
+    ).datagramPort,
+    0,
+  );
+
+  final applied = <RemoteInputPacketFrame>[];
+  manager.onPacket = applied.add;
+  final server = WsSvrManager.forTesting(
+    remoteInputManager: manager,
+    sessionUpgradeTokens: tokens,
+    // No chat connection in this test to tie the media session to.
+    mediaPeerClaimValidator: (_) => true,
+    manageSharedCoordinators: false,
+  );
+  final started = await server.startServer(0);
+  addTearDown(
+    () => server.closeGracefully(closeServer: true, forceServerClose: true),
+  );
+  final token = tokens.issue(
+    route: '/input',
+    sessionId: sessionId,
+    peerId: 'source',
+    mediaMacKey: key,
+    now: DateTime.now(),
+  );
+  final transport = await RemoteInputWebSocketPacketTransport.connect(
+    buildPeerPacketUri(
+      host: '127.0.0.1',
+      port: started.port,
+      path: '/input',
+      queryParameters: {'session': sessionId, 'token': token},
+    ),
+    mediaMacKey: key,
+    accept: accept,
+  );
+  addTearDown(transport.close);
+  final lane = realtime ? null : transport as RemoteInputLaneTransport;
+  final deadline = DateTime.now().add(const Duration(seconds: 3));
+  // Over there the lanes can not be seen; the answering end's health,
+  // as it is told here, says they reach each other.
+  while (!(lane?.laneHealthy ??
+      manager.controllerLaneHealthy(sessionId) == true)) {
+    if (DateTime.now().isAfter(deadline)) fail('the lane never answered');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+
+  _frameSession = sessionId;
+  addTearDown(() => _frameSession = 's');
+  final (:events, :at) = _session();
+  events.forEach(transport.send);
+  while (applied.isEmpty || applied.last.sequence < events.last.sequence) {
+    if (DateTime.now().isAfter(deadline)) fail('not everything arrived');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  if (lane != null) expect(lane.movesByLane, greaterThan(0));
+  var x = 0.0, y = 0.0;
+  final fenced = <int>[];
+  for (final packet in applied) {
+    if (packet.eventType == RemoteInputEventType.mouseMove) {
+      x += (_payload(packet)['deltaX'] as num).toDouble();
+      y += (_payload(packet)['deltaY'] as num).toDouble();
+    }
+    if (isFencedInput(packet)) {
+      fenced.add(packet.sequence);
+      expect((x, y), at[packet.sequence]);
+    }
+  }
+  expect(fenced, at.keys.toList());
 }

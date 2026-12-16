@@ -37,7 +37,18 @@ class AppLog {
     _schedule();
   }
 
+  void Function(String line)? _forward;
+
+  /// Hands each line to [sink] instead of writing it: on an isolate other
+  /// than the main one, whose lines the main isolate writes.
+  void forwardTo(void Function(String line) sink) => _forward = sink;
+
   void write(String line) {
+    final forward = _forward;
+    if (forward != null) {
+      forward(line);
+      return;
+    }
     _pending.add('${DateTime.now().toIso8601String()} $line');
     if (_pending.length > _maxPending) {
       _pending.removeRange(0, _pending.length - _maxPending);
