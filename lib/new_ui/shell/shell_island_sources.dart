@@ -8,11 +8,13 @@ import 'package:whisper/new_ui/shell/shell_requests.dart';
 import 'package:whisper/new_ui/paste_island/paste_island_app.dart';
 import 'package:whisper/remote_files/fs_copies.dart';
 import 'package:whisper/socket/svrmanager.dart';
+import 'package:whisper/state/transfer_progress.dart';
 import 'package:whisper/theme/whisper_icons.dart';
 import 'package:whisper/theme/whisper_ui.dart';
 import 'package:whisper/widget/island/island_activity.dart';
 import 'package:whisper/widget/island/island_center.dart';
 import 'package:whisper/widget/island/island_home.dart';
+import 'package:whisper/widget/transfer_motion.dart';
 
 bool _momentsAdded = false;
 
@@ -38,6 +40,10 @@ class TransferIslandSource extends IslandListSource {
 
   final Map<String, DateTime> _since = {};
 
+  /// What the island last wrote for each: the ring moves on its own, so a
+  /// report that changes none of this changes nothing on the island.
+  final Map<String, (IslandStatus, String, int)> _written = {};
+
   void update(TransferSnapshot snapshot) {
     final id = 'transfer:${snapshot.transferId}';
     if (FileCopies.shared.holds(snapshot.transferId) ||
@@ -45,6 +51,7 @@ class TransferIslandSource extends IslandListSource {
             WsSvrManager().carriesRemoteClipboardTransfer(
               snapshot.transferId,
             ))) {
+      _written.remove(id);
       remove(id);
       return;
     }
@@ -52,6 +59,7 @@ class TransferIslandSource extends IslandListSource {
     // for what is moving now, not a number that stays at 1% all day.
     if (snapshot.state == FileTransferState.waitingReconnect ||
         snapshot.state == FileTransferState.paused) {
+      _written.remove(id);
       remove(id);
       return;
     }
@@ -67,6 +75,9 @@ class TransferIslandSource extends IslandListSource {
       FileTransferState.failed => IslandStatus.failed,
       FileTransferState.canceled => IslandStatus.ended,
     };
+    final written = (status, name, wholePercent(snapshot));
+    if (_written[id] == written) return;
+    _written[id] = written;
     put(
       IslandActivity(
         id: id,
@@ -94,6 +105,7 @@ class TransferIslandSource extends IslandListSource {
   @override
   void retired(String id) {
     _since.remove(id);
+    _written.remove(id);
     remove(id);
     super.retired(id);
   }
@@ -130,7 +142,11 @@ class _TransferPresenter extends IslandPresenter with MomentViews {
           size: 16,
           color: Radix.amber9,
         )
-      : IslandProgressRing(progress ?? 0, key: const ValueKey('ring'));
+      : TransferMotion(
+          key: const ValueKey('ring'),
+          transferId: transferId,
+          child: IslandProgressRing(progress ?? 0),
+        );
 
   @override
   IslandMoment moment(BuildContext context) {
@@ -155,7 +171,8 @@ class _TransferPresenter extends IslandPresenter with MomentViews {
   String describe(BuildContext context) => '$name $_percent';
 }
 
-/// The ring of something on its way, 20 across. It follows the bytes with a
+/// The ring of something on its way, 20 across. Under a [TransferMotion] it
+/// moves with the bytes on every frame; otherwise it follows [value] with a
 /// spring instead of stepping each time they are counted.
 class IslandProgressRing extends StatelessWidget {
   const IslandProgressRing(this.value, {super.key});
@@ -165,12 +182,19 @@ class IslandProgressRing extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: 20,
-    child: SpringBuilder(
-      value: value.clamp(0.0, 1.0),
-      spring: WhisperSprings.smooth,
-      builder: (context, shown, _) =>
-          CustomPaint(painter: IslandRingPainter(shown)),
-    ),
+    child: switch (TransferMotionScope.maybeOf(context)) {
+      final motion? => ValueListenableBuilder<double>(
+        valueListenable: motion.fraction,
+        builder: (context, shown, _) =>
+            CustomPaint(painter: IslandRingPainter(shown)),
+      ),
+      null => SpringBuilder(
+        value: value.clamp(0.0, 1.0),
+        spring: WhisperSprings.smooth,
+        builder: (context, shown, _) =>
+            CustomPaint(painter: IslandRingPainter(shown)),
+      ),
+    },
   );
 }
 

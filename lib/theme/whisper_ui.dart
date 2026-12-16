@@ -14,6 +14,7 @@ import 'package:flutter/physics.dart';
 import 'package:whisper/theme/radix_colors.dart';
 
 export 'package:whisper/theme/radix_colors.dart';
+export 'package:whisper/theme/whisper_progress_bar.dart';
 export 'package:whisper/theme/whisper_settings_icons.dart';
 
 /// All colors of the design language. Values come from DESIGN.md.
@@ -1588,94 +1589,6 @@ SliderThemeData whisperSliderTheme(BuildContext context, {bool touch = false}) {
     showValueIndicator: ShowValueIndicator.never,
     padding: EdgeInsets.symmetric(horizontal: thumb / 2),
   );
-}
-
-/// Progress: a 4 high bar. The fill follows a spring, and a soft highlight
-/// passes over it only while it is running, not when full or with reduced motion.
-class WhisperProgressBar extends StatefulWidget {
-  const WhisperProgressBar({super.key, required this.value});
-
-  final double value;
-
-  @override
-  State<WhisperProgressBar> createState() => _WhisperProgressBarState();
-}
-
-class _WhisperProgressBarState extends State<WhisperProgressBar>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _sheen = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1800),
-  );
-
-  bool get _running => widget.value < 1;
-
-  void _sync() {
-    final run = _running && !MediaQuery.disableAnimationsOf(context);
-    if (run && !_sheen.isAnimating) _sheen.repeat();
-    if (!run && _sheen.isAnimating) _sheen.stop();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(WhisperProgressBar old) {
-    super.didUpdateWidget(old);
-    _sync();
-  }
-
-  @override
-  void dispose() {
-    _sheen.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.wc;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(2),
-      child: SizedBox(
-        height: 4,
-        child: ColoredBox(
-          color: c.fill2,
-          child: SpringBuilder(
-            value: widget.value.clamp(0.0, 1.0),
-            builder: (context, v, _) => FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: v.clamp(0.0, 1.0),
-              child: ColoredBox(
-                color: c.accent,
-                child: !_sheen.isAnimating
-                    ? null
-                    : AnimatedBuilder(
-                        animation: _sheen,
-                        builder: (context, _) => FractionalTranslation(
-                          translation: Offset(-1 + 2 * _sheen.value, 0),
-                          child: const DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Radix.whiteA0,
-                                  Radix.whiteA7,
-                                  Radix.whiteA0,
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 enum GlassKind { sidebar, control, panel }

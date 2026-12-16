@@ -87,6 +87,7 @@ import 'package:whisper/state/pairing_request.dart';
 import 'package:whisper/state/peer_reconnect_controller.dart';
 import 'package:whisper/state/peer_profile.dart';
 import 'package:whisper/state/peer_traits.dart';
+import 'package:whisper/state/transfer_progress.dart';
 
 import '../helper/notification.dart';
 
@@ -359,7 +360,7 @@ class WsSvrManager {
     emitTransferUpdated: (snapshot) {
       // Copies made in the file manager go to the folder chosen there.
       unawaited(TransferPlacements.shared.onTransferUpdated(snapshot));
-      _dispatchToAll((event) => event.onTransferUpdated(snapshot));
+      dispatchTransfer(snapshot);
     },
     notify: (message) => _dispatchToPrimary((event) => event.onNotice(message)),
     remoteProfileFor: remoteProfileFor,
@@ -574,6 +575,7 @@ class WsSvrManager {
   }
 
   void dispatchTransfer(TransferSnapshot snapshot) {
+    TransferProgress.shared.update(snapshot);
     _dispatchToAll((event) => event.onTransferUpdated(snapshot));
   }
 

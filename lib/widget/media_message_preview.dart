@@ -16,6 +16,7 @@ import 'package:whisper/helper/memory_bounded_image.dart';
 import 'package:whisper/helper/toast.dart';
 import 'package:whisper/helper/video_thumbnail.dart';
 import 'package:whisper/l10n/app_localizations.dart';
+import 'package:whisper/widget/transfer_motion.dart';
 
 enum MediaFileKind { image, video, audio, other }
 
@@ -614,34 +615,42 @@ class _TransferStateOverlay extends StatelessWidget {
                 SizedBox.square(
                   key: const ValueKey<String>('visual-transfer-progress'),
                   dimension: 52,
-                  child: CircularProgressIndicator(
-                    value: verifying ? null : progressValue,
-                    strokeWidth: 3.2,
-                    color: Colors.white,
-                    backgroundColor: Radix.whiteA5,
+                  child: followingFraction(
+                    context,
+                    verifying ? null : progressValue,
+                    (value) => CircularProgressIndicator(
+                      value: value,
+                      strokeWidth: 3.2,
+                      color: Colors.white,
+                      backgroundColor: Radix.whiteA5,
+                    ),
                   ),
                 ),
               const SizedBox(height: 10),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 190),
-                child: Text(
+                child: followingPercentLabel(
+                  context,
                   displayStatus,
-                  key: const ValueKey<String>('visual-transfer-status'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: failed ? palette.bad : Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    shadows: const [
-                      Shadow(
-                        color: Radix.blackA8,
-                        blurRadius: 5,
-                        offset: Offset(0, 1),
-                      ),
-                    ],
+                  (label) => Text(
+                    label,
+                    key: const ValueKey<String>('visual-transfer-status'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: failed ? palette.bad : Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      shadows: const [
+                        Shadow(
+                          color: Radix.blackA8,
+                          blurRadius: 5,
+                          offset: Offset(0, 1),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -932,12 +941,16 @@ class _AudioTransferPreview extends StatelessWidget {
                 children: [
                   SizedBox.square(
                     dimension: 28,
-                    child: CircularProgressIndicator(
-                      value: verifying ? null : progress?.clamp(0, 1),
-                      strokeWidth: 2.5,
-                      color: colorScheme.primary,
-                      backgroundColor: colorScheme.primary.withValues(
-                        alpha: 0.14,
+                    child: followingFraction(
+                      context,
+                      verifying ? null : progress?.clamp(0, 1),
+                      (value) => CircularProgressIndicator(
+                        value: value,
+                        strokeWidth: 2.5,
+                        color: colorScheme.primary,
+                        backgroundColor: colorScheme.primary.withValues(
+                          alpha: 0.14,
+                        ),
                       ),
                     ),
                   ),

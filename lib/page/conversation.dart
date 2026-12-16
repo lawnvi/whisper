@@ -48,7 +48,7 @@ import 'package:whisper/socket/svrmanager.dart';
 import 'package:whisper/state/connection_attempt.dart';
 import 'package:whisper/state/connection_coordinator.dart';
 import 'package:whisper/state/folder_message.dart';
-import 'package:whisper/state/transfer_speed_meter.dart';
+import 'package:whisper/state/transfer_progress.dart';
 import 'package:whisper/state/pairing_request.dart';
 import 'package:whisper/state/peer_endpoint.dart';
 import 'package:whisper/theme/whisper_ui.dart';
@@ -80,6 +80,7 @@ import '../helper/notification.dart';
 
 import '../l10n/app_localizations.dart';
 import 'package:whisper/widget/subtle_motion.dart';
+import 'package:whisper/widget/transfer_motion.dart';
 
 enum ConversationOperationKind {
   deleteFile,
@@ -133,11 +134,6 @@ class SendMessageScreen extends StatefulWidget {
 class _SendMessageScreen extends State<SendMessageScreen>
     with WidgetsBindingObserver
     implements ISocketEvent {
-  static const int _transferUiSpeedRefreshMs = 500;
-  static const Duration _transferProgressAnimationDuration = Duration(
-    milliseconds: 180,
-  );
-
   final db = LocalDatabase();
   final socketManager = WsSvrManager();
   final AudioGroupCoordinator _audioGroupCoordinator =
@@ -168,10 +164,6 @@ class _SendMessageScreen extends State<SendMessageScreen>
   final TextEditingController _textController = TextEditingController();
   final FocusNode _composerFocusNode = FocusNode();
   bool isInputEmpty = true;
-  double percent = 0;
-  String _speed = "";
-  final TransferSpeedMeter _speedMeter = TransferSpeedMeter();
-  int _speedShownAt = 0;
   final Map<String, TransferSnapshot> _transferSnapshots =
       <String, TransferSnapshot>{};
   String? _activeTransferId;
@@ -345,22 +337,12 @@ class _SendMessageScreen extends State<SendMessageScreen>
     }
   }
 
-  Widget _buildAnimatedTransferProgress({
-    required double value,
-    required Widget Function(BuildContext context, double value) builder,
-  }) {
-    final target = value.clamp(0, 1).toDouble();
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: target),
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : _transferProgressAnimationDuration,
-      curve: Curves.easeOutCubic,
-      builder: (context, animatedValue, child) {
-        return builder(context, animatedValue.clamp(0, 1).toDouble());
-      },
-    );
-  }
+  /// Under [TransferMotion] the progress below moves on its own, without
+  /// this page rebuilding.
+  Widget _moving(TransferSnapshot? transfer, Widget child) =>
+      transfer == null || _isTransferTerminal(transfer.state)
+      ? child
+      : TransferMotion(transferId: transfer.transferId, child: child);
 
   Future<void> _loadTransferSnapshotsForMessages(
     Iterable<MessageData> messages,
@@ -1261,25 +1243,15 @@ class _SendMessageScreen extends State<SendMessageScreen>
           ),
         ),
       );
-    } else if (percent > 0 && percent < 1 && _isConnectedSession) {
+    } else if (activeTransfer?.state == FileTransferState.transferring &&
+        _isConnectedSession) {
       actions.add(
         Padding(
           padding: const EdgeInsets.only(right: 10),
-          child: _buildAnimatedTransferProgress(
-            value: percent,
-            builder: (context, value) => Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  _speed,
-                  style: TextStyle(fontSize: 12, color: palette.ink2),
-                ),
-                Text(
-                  "${(100 * value).toStringAsFixed(2)}%",
-                  style: TextStyle(fontSize: 12, color: palette.ink2),
-                ),
-              ],
+          child: _moving(
+            activeTransfer,
+            TransferFigures(
+              style: TextStyle(fontSize: 12, color: palette.ink2),
             ),
           ),
         ),
@@ -2548,49 +2520,44 @@ class _SendMessageScreen extends State<SendMessageScreen>
       path: messagePath,
       name: message.name,
       enabled: _canDragFileMessage(message, transfer),
-      child: FileMessageCard(
-        name: message.name,
-        isFolder: isFolder,
-        // Cancelled on purpose: it says so, without the warning.
-        problem: missingLocalFile
-            ? l10n.fileMissingHere
-            : failed && transfer?.state != FileTransferState.canceled
-            ? (isOpponent ? l10n.fileReceiveFailed : l10n.fileSendFailed)
-            : null,
-        active: isActiveTransfer,
-        verifying: transfer?.state == FileTransferState.verifying,
-        progress: transfer?.progress ?? 0,
-        statusKey: (failed, transfer?.state),
-        statusText: (progress) {
-          final status = _fileStatusText(
+      child: _moving(
+        isActiveTransfer ? transfer : null,
+        FileMessageCard(
+          name: message.name,
+          isFolder: isFolder,
+          // Cancelled on purpose: it says so, without the warning.
+          problem: missingLocalFile
+              ? l10n.fileMissingHere
+              : failed && transfer?.state != FileTransferState.canceled
+              ? (isOpponent ? l10n.fileReceiveFailed : l10n.fileSendFailed)
+              : null,
+          active: isActiveTransfer,
+          verifying: transfer?.state == FileTransferState.verifying,
+          progress: transfer?.progress ?? 0,
+          statusKey: (failed, transfer?.state),
+          // The page does not rebuild as the bytes move: read the latest.
+          statusText: (progress) => _fileStatusText(
             message,
-            transfer,
+            _transferForMessage(message) ?? transfer,
             progressOverride: progress,
-          );
-          final speed = _speed.trim();
-          return isActiveTransfer &&
-                  transfer.transferId == _activeTransferId &&
-                  speed.isNotEmpty
-              ? '$status · $speed'
-              : status;
-        },
-        cardColor: cardColor,
-        borderColor: cardBorderColor,
-        animationDuration: _transferProgressAnimationDuration,
-        skippedLabel: skippedCount > 0
-            ? l10n.folderSkippedCount(skippedCount)
-            : null,
-        onShowSkipped: () => unawaited(
-          showFolderSkippedDialog(
-            context,
-            transferId: message.uuid,
-            skippedCount: skippedCount,
           ),
+          cardColor: cardColor,
+          borderColor: cardBorderColor,
+          skippedLabel: skippedCount > 0
+              ? l10n.folderSkippedCount(skippedCount)
+              : null,
+          onShowSkipped: () => unawaited(
+            showFolderSkippedDialog(
+              context,
+              transferId: message.uuid,
+              skippedCount: skippedCount,
+            ),
+          ),
+          retryTooltip: l10n.retry,
+          cancelTooltip: l10n.cancel,
+          onRetry: showRetry ? () => _retryTransfer(message.uuid) : null,
+          onCancel: showCancel ? () => _cancelTransfer(message.uuid) : null,
         ),
-        retryTooltip: l10n.retry,
-        cancelTooltip: l10n.cancel,
-        onRetry: showRetry ? () => _retryTransfer(message.uuid) : null,
-        onCancel: showCancel ? () => _cancelTransfer(message.uuid) : null,
       ),
     );
   }
@@ -2629,12 +2596,7 @@ class _SendMessageScreen extends State<SendMessageScreen>
       // No bubble behind a picture: it stands on its own.
       child: ClipRRect(
         borderRadius: BorderRadius.circular(WhisperRadius.m),
-        child: showProgress && transfer.state != FileTransferState.verifying
-            ? _buildAnimatedTransferProgress(
-                value: transfer.progress,
-                builder: (context, value) => buildPreview(value),
-              )
-            : buildPreview(null),
+        child: _moving(showProgress ? transfer : null, buildPreview(null)),
       ),
     );
   }
@@ -2762,8 +2724,6 @@ class _SendMessageScreen extends State<SendMessageScreen>
 
   @override
   void onClose() {
-    percent = 0;
-    _speed = "";
     unawaited(
       AndroidBackgroundKeepAliveCoordinator.shared.setReason(
         AndroidKeepAliveReason.activeSession,
@@ -2858,37 +2818,24 @@ class _SendMessageScreen extends State<SendMessageScreen>
         TransferPlacements.shared.isQuiet(snapshot.transferId)) {
       return;
     }
-    if (_isTransferTerminal(snapshot.state)) _knownOnDisk.clear();
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (_activeTransferId != snapshot.transferId) {
-      _speedMeter.reset();
-    }
-    if (snapshot.state == FileTransferState.transferring) {
-      _speedMeter.add(now, snapshot.committedBytes);
-      final bytesPerSecond = _speedMeter.bytesPerSecond;
-      if (bytesPerSecond != null &&
-          now - _speedShownAt >= _transferUiSpeedRefreshMs) {
-        _speed = '${formatSize(bytesPerSecond)}/s ';
-        _speedShownAt = now;
-      }
-    }
-
-    if (_isTransferTerminal(snapshot.state)) {
-      if (_activeTransferId == snapshot.transferId) {
-        _activeTransferId = null;
-        percent = 0;
-        _speed = '';
-        _speedMeter.reset();
-        _speedShownAt = 0;
-      }
-    } else {
+    final ended = _isTransferTerminal(snapshot.state);
+    if (ended) _knownOnDisk.clear();
+    // How far it got is drawn by the widgets that show it, under
+    // TransferMotion: the page rebuilds only when more than that changed.
+    final reshaped =
+        changesShape(_transferSnapshots[snapshot.transferId], snapshot) ||
+        (ended
+            ? _activeTransferId == snapshot.transferId
+            : _activeTransferId != snapshot.transferId);
+    if (!ended) {
       _activeTransferId = snapshot.transferId;
-      percent = snapshot.progress.clamp(0, 1);
+    } else if (_activeTransferId == snapshot.transferId) {
+      _activeTransferId = null;
     }
-
+    _transferSnapshots[snapshot.transferId] = snapshot;
+    if (!reshaped) return;
     if (mounted) {
       setState(() {
-        _transferSnapshots[snapshot.transferId] = snapshot;
         if (snapshot.state == FileTransferState.completed &&
             snapshot.finalPath.isNotEmpty) {
           final messageIndex = messageList.indexWhere(

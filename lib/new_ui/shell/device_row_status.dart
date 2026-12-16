@@ -11,6 +11,7 @@ class DeviceRowFacts {
     this.lastMessage,
     this.transferName,
     this.transferPercent,
+    this.transferId,
     this.soundHere = false,
     this.controllingThis = false,
     this.pointerThere = false,
@@ -28,6 +29,10 @@ class DeviceRowFacts {
   final String? lastMessage;
   final String? transferName;
   final int? transferPercent;
+
+  /// The transfer under way, so the row can keep its percent current
+  /// without the list rebuilding for every report.
+  final String? transferId;
 
   /// It plays its sound on this device.
   final bool soundHere;

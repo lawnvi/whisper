@@ -101,6 +101,7 @@ import 'package:whisper/state/peer_endpoint.dart';
 import 'package:whisper/state/connection_models.dart';
 import 'package:whisper/state/pairing_invite.dart';
 import 'package:whisper/state/pairing_request.dart';
+import 'package:whisper/state/transfer_progress.dart';
 import 'package:whisper/socket/device_identity.dart';
 import 'package:whisper/socket/peer_socket_session.dart';
 import 'package:whisper/widget/app_dialogs.dart' as app_dialogs;
@@ -2235,6 +2236,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
       transferPercent: moving && transfer!.size > 0
           ? (transfer.committedBytes * 100 ~/ transfer.size).clamp(0, 100)
           : null,
+      transferId: moving ? transfer!.transferId : null,
       soundHere: playingFromIt,
       controllingThis: activity?.phase == RemoteInputPeerPhase.receiving,
       pointerThere: activity?.phase == RemoteInputPeerPhase.controlling,
@@ -3430,9 +3432,16 @@ class _DeviceListScreen extends State<DeviceListScreen>
 
   @override
   void onTransferUpdated(TransferSnapshot snapshot) {
-    setState(() => _shellTransfers[snapshot.peerUid] = snapshot);
+    final before = _shellTransfers[snapshot.peerUid];
+    _shellTransfers[snapshot.peerUid] = snapshot;
     TransferIslandSource.shared.update(snapshot);
-    // Device list only needs to refresh high-level presence state for now.
+    // A row keeps its percent current from TransferProgress: the whole window
+    // rebuilt for every report. The open tray still hears of each.
+    if (changesShape(before, snapshot)) {
+      setState(() {});
+    } else if (_trayPanel?.visible == true) {
+      _pushTrayState();
+    }
   }
 
   @override

@@ -926,95 +926,9 @@ SliderThemeData whisperSliderTheme(BuildContext context, {bool touch = false}) {
     padding: EdgeInsets.symmetric(horizontal: thumb / 2),
   );
 }
-
-/// Progress: a 4 high bar. The fill follows a spring, and a soft highlight
-/// passes over it only while it is running, not when full or with reduced motion.
-class WhisperProgressBar extends StatefulWidget {
-  const WhisperProgressBar({super.key, required this.value});
-
-  final double value;
-
-  @override
-  State<WhisperProgressBar> createState() => _WhisperProgressBarState();
-}
-
-class _WhisperProgressBarState extends State<WhisperProgressBar>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _sheen = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1800),
-  );
-
-  bool get _running => widget.value < 1;
-
-  void _sync() {
-    final run = _running && !MediaQuery.disableAnimationsOf(context);
-    if (run && !_sheen.isAnimating) _sheen.repeat();
-    if (!run && _sheen.isAnimating) _sheen.stop();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(WhisperProgressBar old) {
-    super.didUpdateWidget(old);
-    _sync();
-  }
-
-  @override
-  void dispose() {
-    _sheen.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.wc;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(2),
-      child: SizedBox(
-        height: 4,
-        child: ColoredBox(
-          color: c.fill2,
-          child: SpringBuilder(
-            value: widget.value.clamp(0.0, 1.0),
-            builder: (context, v, _) => FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: v.clamp(0.0, 1.0),
-              child: ColoredBox(
-                color: c.accent,
-                child: !_sheen.isAnimating
-                    ? null
-                    : AnimatedBuilder(
-                        animation: _sheen,
-                        builder: (context, _) => FractionalTranslation(
-                          translation: Offset(-1 + 2 * _sheen.value, 0),
-                          child: const DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Color(0x00FFFFFF),
-                                  Color(0x80FFFFFF),
-                                  Color(0x00FFFFFF),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 ```
+
+进度条是 `lib/theme/whisper_progress_bar.dart` 的 `WhisperProgressBar`：高 4，`fill2` 底、`accent` 填充、圆角 2，由一个 `CustomPainter` 画。给它一个数时，填充走弹簧，运行时有一道高光在画布上扫过，1.8 秒一趟，满了或减少动效时停。传输用 `WhisperProgressBar.following(motion.fraction)`，值来自 `TransferMotion`（`lib/widget/transfer_motion.dart`）：两次进度报告之间按最近的速度往前推，最多推到下一次报告该到的位置，不回退；每走 0.3%（卡片上的进度条不到一个像素）更新一次，最多每秒 25 次，只重画这一条，不重建页面。它不用扫过的高光，用不动的光泽：填充上半从白 20% 渐到透明，头部 28（最多填充的一半）从透明渐到白 40%。不按屏幕刷新率画，也不做扫光：每一帧都要重画整个窗口，隔几秒扫一趟就让绘制线程从 8% 涨到 40%。
 
 进度环（灵动岛、托盘）：`CustomPaint` 画，直径 20，粗 2.5，圆头，从 12 点钟方向顺时针，底环白 24%（玻璃上是 `fill2`）。
 

@@ -3,6 +3,7 @@ import 'package:whisper/helper/helper.dart';
 import 'package:whisper/theme/whisper_icons.dart';
 import 'package:whisper/theme/whisper_ui.dart';
 import 'package:whisper/widget/subtle_motion.dart';
+import 'package:whisper/widget/transfer_motion.dart';
 
 /// The card a conversation shows for a file or a folder that is not
 /// previewed as media: what it is, how its transfer stands, and the actions
@@ -20,7 +21,6 @@ class FileMessageCard extends StatelessWidget {
     required this.statusText,
     required this.cardColor,
     required this.borderColor,
-    required this.animationDuration,
     required this.retryTooltip,
     required this.cancelTooltip,
     this.skippedLabel,
@@ -45,11 +45,11 @@ class FileMessageCard extends StatelessWidget {
   /// Changes whenever the status line should cross-fade to a new text.
   final Object statusKey;
 
-  /// The status line; called with the animated progress while [active].
+  /// The status line; called with the progress shown while [active]. Under
+  /// a [TransferMotion] that is its whole percent, and the speed follows.
   final String Function(double? progress) statusText;
   final Color cardColor;
   final Color borderColor;
-  final Duration animationDuration;
   final String retryTooltip;
   final String cancelTooltip;
 
@@ -59,21 +59,41 @@ class FileMessageCard extends StatelessWidget {
   final VoidCallback? onRetry;
   final VoidCallback? onCancel;
 
-  Widget _animatedProgress(
-    BuildContext context,
-    Widget Function(BuildContext context, double value) builder,
-  ) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: progress.clamp(0, 1).toDouble()),
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : animationDuration,
-      curve: Curves.easeOutCubic,
-      builder: (context, animatedValue, child) {
-        return builder(context, animatedValue.clamp(0, 1).toDouble());
-      },
-    );
-  }
+  /// The status line while a transfer moves. Under a [TransferMotion] it
+  /// rebuilds when the whole percent or the speed changes; without one it
+  /// stands at [progress].
+  Widget _movingStatus(TextStyle style) => Builder(
+    builder: (context) {
+      final motion = TransferMotionScope.maybeOf(context);
+      if (motion == null || verifying) {
+        return Text(statusText(progress), style: style);
+      }
+      return ListenableBuilder(
+        listenable: Listenable.merge([motion.percent, motion.speed]),
+        builder: (context, _) {
+          final speed = motion.speed.value;
+          final status = statusText(motion.percent.value / 100);
+          return Text(
+            speed == null || speed <= 0
+                ? status
+                : '$status · ${formatSize(speed.round())}/s',
+            style: style,
+          );
+        },
+      );
+    },
+  );
+
+  /// The bar: it repaints on its own under a [TransferMotion].
+  Widget _movingBar() => Builder(
+    builder: (context) {
+      final motion = TransferMotionScope.maybeOf(context);
+      if (verifying) return const WhisperProgressBar(value: 1);
+      return motion == null
+          ? WhisperProgressBar(value: progress.clamp(0, 1))
+          : WhisperProgressBar.following(motion.fraction);
+    },
+  );
 
   /// `.fcard`: paper, a name on one line, then size and progress. The sheet stays
   /// the same whatever happens to the transfer; only the words say so.
@@ -163,23 +183,14 @@ class FileMessageCard extends StatelessWidget {
                   value: statusKey,
                   alignment: Alignment.centerLeft,
                   child: active
-                      ? _animatedProgress(
-                          context,
-                          (context, value) =>
-                              Text(statusText(value), style: second),
-                        )
+                      ? _movingStatus(second)
                       : warned(
                           statusText(null),
                           warn: problem != null,
                           problem: problem,
                         ),
                 ),
-                if (active) ...[
-                  const SizedBox(height: 6),
-                  WhisperProgressBar(
-                    value: verifying ? 1 : progress.clamp(0, 1),
-                  ),
-                ],
+                if (active) ...[const SizedBox(height: 6), _movingBar()],
                 if (skippedLabel != null)
                   Pressable(
                     key: skippedKey,

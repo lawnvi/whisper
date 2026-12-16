@@ -3,11 +3,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:whisper/new_ui/shell/shell_device_drop.dart';
 import 'package:whisper/page/remote_files/remote_files_page.dart';
+import 'package:whisper/l10n/app_localizations.dart';
 import 'package:whisper/model/LocalDatabase.dart';
 import 'package:whisper/new_ui/shell/device_row_status.dart';
 import 'package:whisper/new_ui/shell/shell_data.dart';
 import 'package:whisper/new_ui/shell/shell_parts.dart';
 import 'package:whisper/state/chat_session_list.dart';
+import 'package:whisper/state/transfer_progress.dart';
 import 'package:whisper/theme/whisper_device_art.dart';
 import 'package:whisper/theme/whisper_icons.dart';
 import 'package:whisper/theme/whisper_ui.dart';
@@ -444,17 +446,21 @@ class _DeviceRow extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         Expanded(
-                          child: Text(
-                            deviceRowText(l10n, facts),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: touch ? 13 : 12,
-                              height: 1.25,
-                              fontWeight: live
-                                  ? FontWeight.w500
-                                  : FontWeight.w400,
-                              color: live ? c.accentText : c.deviceMuted,
+                          child: _rowText(
+                            l10n,
+                            facts,
+                            (text) => Text(
+                              text,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: touch ? 13 : 12,
+                                height: 1.25,
+                                fontWeight: live
+                                    ? FontWeight.w500
+                                    : FontWeight.w400,
+                                color: live ? c.accentText : c.deviceMuted,
+                              ),
                             ),
                           ),
                         ),
@@ -509,5 +515,24 @@ class _BottomEdgeState extends State<_BottomEdge> {
         child: widget.child,
       ),
     ),
+  );
+}
+
+/// [deviceRowText], but a transfer's percent comes from [TransferProgress]
+/// and changes on its own: the list does not rebuild for every report.
+Widget _rowText(
+  AppLocalizations l10n,
+  DeviceRowFacts facts,
+  Widget Function(String text) build,
+) {
+  final id = facts.transferId;
+  if (id == null ||
+      facts.transferPercent == null ||
+      deviceRowLine(facts) != DeviceRowLine.transfer) {
+    return build(deviceRowText(l10n, facts));
+  }
+  return ValueListenableBuilder<int>(
+    valueListenable: TransferProgress.shared.percentOf(id),
+    builder: (context, percent, _) => build('${facts.transferName!} $percent%'),
   );
 }

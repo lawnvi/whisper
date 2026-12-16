@@ -20,6 +20,9 @@ class TrayPanelHost {
 
   WindowController? _window;
   bool _visible = false;
+
+  /// The panel is open: what it shows has to stay current.
+  bool get visible => _visible;
   TrayState _state = const TrayState();
   String? _myId;
 
