@@ -93,6 +93,14 @@ class RemoteInputManager {
   void debugSetControllerLane(String sessionId, DatagramPath lane) =>
       _answerLanes[sessionId] = lane;
 
+  /// The moves injected for each attached session, for its lane report.
+  final Map<String, InjectedMoves> _injected = <String, InjectedMoves>{};
+
+  /// A move of [sessionId], stamped [stampMicros] by its sender, has just
+  /// been injected.
+  void noteInjected(String sessionId, int stampMicros) =>
+      _injected[sessionId]?.add(stampMicros);
+
   void _forgetLane(String sessionId, DatagramPath? lane) {
     if (lane != null && identical(_answerLanes[sessionId], lane)) {
       _answerLanes.remove(sessionId);
@@ -389,10 +397,12 @@ class RemoteInputManager {
     final merger = RemoteInputLaneMerger(
       (packet) => tail = tail.then((_) => _deliver(packet)),
     );
-    final report = RemoteInputLaneReport(
-      RemoteInputLaneSide.receiver,
-      merger.takeWindow,
-    );
+    final injected = _injected[claim.sessionId] = InjectedMoves();
+    final report = RemoteInputLaneReport(RemoteInputLaneSide.receiver, () {
+      final window = merger.takeWindow();
+      final injection = injected.take();
+      return window == null ? null : {...window, ...?injection};
+    });
     RemoteInputPacketFrame framed(Uint8List bytes) {
       final packet = RemoteInputPacketFrame.decode(bytes);
       if (packet.sessionId != claim.sessionId) {
@@ -426,6 +436,9 @@ class RemoteInputManager {
     if (lane != null) _answerLanes[claim.sessionId] = lane;
     void cleanUp() {
       report.close();
+      if (identical(_injected[claim.sessionId], injected)) {
+        _injected.remove(claim.sessionId);
+      }
       _forgetLane(claim.sessionId, lane);
     }
 

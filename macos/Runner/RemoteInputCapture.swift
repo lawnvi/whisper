@@ -78,7 +78,7 @@ extension RemoteInputPlugin {
     let arguments: [String: Any] = [
       "sessionId": captureSessionId,
       "sequence": sequence,
-      "timestampMicros": Int(Date().timeIntervalSince1970 * 1_000_000),
+      "timestampMicros": Int(eventWallMicros(event)),
       "eventType": eventType,
       "payload": FlutterStandardTypedData(bytes: encoded)
     ]
@@ -669,6 +669,37 @@ extension RemoteInputPlugin {
       segmentEnd: captureSegmentEnd)
   }
 }
+
+/// When [event] came from the input device, on the wall clock: the time
+/// the system stamped on it, so that waiting for this thread before the tap
+/// ran is counted too. The stamp is nanoseconds since boot on some systems
+/// and mach ticks on others; whichever reads as under ten seconds old is
+/// taken, and the time now when neither does.
+func eventWallMicros(_ event: CGEvent) -> Int64 {
+  let now = Int64(Date().timeIntervalSince1970 * 1_000_000)
+  let stamp = event.timestamp
+  let limit: UInt64 = 10_000_000_000
+  guard stamp > 0 else { return now }
+  let uptime = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+  if stamp <= uptime && uptime - stamp < limit {
+    return now - Int64((uptime - stamp) / 1000)
+  }
+  let ticks = mach_absolute_time()
+  if stamp <= ticks && ticks - stamp < limit {
+    let age = (ticks - stamp) * UInt64(machTimebase.numer)
+      / UInt64(machTimebase.denom)
+    if age < limit {
+      return now - Int64(age / 1000)
+    }
+  }
+  return now
+}
+
+private let machTimebase: mach_timebase_info_data_t = {
+  var info = mach_timebase_info_data_t()
+  mach_timebase_info(&info)
+  return info
+}()
 
 let remoteInputShortcutEventMarker: Int64 = 0x57484953504552
 let remoteInputLocalPasteEventMarker: Int64 = 0x57484953505653

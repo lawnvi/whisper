@@ -98,7 +98,10 @@
 - **退回。** UDP 不可用时，移动包照旧经 WebSocket，由主 isolate 转交。这条路少见，不为它单独做优化。
 - **拆文件（macOS 已做）。** 键鼠的 Swift 代码已从 `macos/Runner/MainFlutterWindow.swift` 拆出来：`RemoteInputPlugin.swift`（方法通道、状态、路由），扩展 `RemoteInputCapture.swift`（事件钩子和跨边缘）、`RemoteInputInjection.swift`（注入和从边缘离开）、`RemoteInputKeyboard.swift`（虚拟键盘、快捷键过滤、键码）、`RemoteInputGeometry.swift`（显示器和边缘），以及和声音共用的 `RemoteInputTrace.swift`。只是搬家：行为不变，`private` 改成了模块内可见，因为 Swift 的 `private` 跨不了文件。
 - **顺序。** macOS 先做（两台测试机都是 Mac），再做 Windows、Linux。安卓只当触控板，手势本来就在界面线程上，不在范围内。
-- **补上计时。** 发送端按硬件事件自己的时间戳计时（macOS `CGEvent` 的 timestamp，Windows `MSLLHOOKSTRUCT.time`，Linux 输入事件的时间），接收端记下注入完成的时间，写进 `remote_input_lane`。这样以后统计能看到现在看不到的那两段。
+- **补上计时（macOS 发送端和接收端已做）。** 发送端按硬件事件自己的时间戳计时（macOS `CGEvent` 的 timestamp，Windows `MSLLHOOKSTRUCT.time`，Linux 输入事件的时间），接收端记下注入完成的时间，写进 `remote_input_lane`。这样以后统计能看到现在看不到的那两段。
+  - macOS 的捕获用 `eventWallMicros`（`RemoteInputCapture.swift`）把事件上的时间换成墙上时间。这个时间有的系统是开机以来的纳秒，有的是 mach 计数；两种读法里取不到十秒前的那个，都不像就用当下时间，和原来一样。所以发送端的 `wait` 从此包括钩子回调之前在主线程上等的时间。
+  - 接收端每注入完一个移动，`RemoteInputManager.noteInjected` 记一次，接收端那一行多出 `injectP50Ms`…`injectMaxMs`：从发送端的时间到注入完，比这次会话最快的一次多等了多久。合并过的移动按其中最早的一个算。`wait` 和 `inject` 两组都有 p99。
+  - Windows 和 Linux 的发送端还是回调里打的时间，做到它们时再换。
 - **堆是共用的。** 用 `Isolate.spawn` 开的 isolate 和主 isolate 共用一个堆，回收时同组的 isolate 都要停一下。2026-12-16 量到：每帧 512 KiB 时，接收端主 isolate 的采样里将近一半是 `GCOldSpace`（[记录](../records/2026-12-16-transfer-frame-size-gc.md)），所以先把帧降到了 128 KiB。Flutter 里开不了另一个 isolate 组（发布版不支持 `Isolate.spawnUri`），所以实时 isolate 同样会被回收停住。B 做完要专门量：指针会不会被回收打断。如果会，就把收 UDP 和注入都放到原生线程上，Dart 只管会话和路由。
 - **怎么量。** 窗口在前台、传着文件，人眼看；新的计时看 p99。
 

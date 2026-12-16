@@ -48,9 +48,28 @@ final class RemoteInputLaneReport {
 }
 
 /// How long the moves of a few seconds waited: at the sending end from
-/// being captured to being sent, at the receiving end longer on the way
+/// the input device to being sent, at the receiving end longer on the way
 /// than the quickest of the session. Fewer than [least] say nothing.
 final class MoveWaits {
+  MoveWaits() : _fields = _waitFields;
+
+  /// Times until the move was injected rather than received.
+  MoveWaits.injected() : _fields = _injectFields;
+
+  static const _waitFields = [
+    PrivacyField.waitP50Ms,
+    PrivacyField.waitP95Ms,
+    PrivacyField.waitP99Ms,
+    PrivacyField.waitMaxMs,
+  ];
+  static const _injectFields = [
+    PrivacyField.injectP50Ms,
+    PrivacyField.injectP95Ms,
+    PrivacyField.injectP99Ms,
+    PrivacyField.injectMaxMs,
+  ];
+
+  final List<PrivacyField> _fields;
   final List<int> _ms = [];
   static const least = 20;
 
@@ -69,12 +88,34 @@ final class MoveWaits {
     int at(double fraction) =>
         _ms[((_ms.length - 1) * fraction).round()] - quickest;
     final fields = <PrivacyField, Object>{
-      PrivacyField.count: _ms.length,
-      PrivacyField.waitP50Ms: at(0.5),
-      PrivacyField.waitP95Ms: at(0.95),
-      PrivacyField.waitMaxMs: at(1),
+      if (identical(_fields, _waitFields)) PrivacyField.count: _ms.length,
+      _fields[0]: at(0.5),
+      _fields[1]: at(0.95),
+      _fields[2]: at(0.99),
+      _fields[3]: at(1),
     };
     _ms.clear();
     return fields;
   }
+}
+
+/// How long each move took from its sender's clock to being injected
+/// here, above the quickest of the session: what the receiving end of the
+/// lane times, plus waiting for the injection itself.
+final class InjectedMoves {
+  final MoveWaits _waits = MoveWaits.injected();
+  int? _quickestMs;
+
+  /// [stampMicros] is the move's time on the sender's clock; 0 is unknown.
+  void add(int stampMicros, {int? nowMicros}) {
+    if (stampMicros == 0) return;
+    final ms =
+        (nowMicros ?? DateTime.now().microsecondsSinceEpoch) ~/ 1000 -
+        stampMicros ~/ 1000;
+    _waits.add(ms);
+    final quickest = _quickestMs;
+    if (quickest == null || ms < quickest) _quickestMs = ms;
+  }
+
+  Map<PrivacyField, Object>? take() => _waits.take(quickest: _quickestMs ?? 0);
 }

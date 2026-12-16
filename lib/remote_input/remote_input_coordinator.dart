@@ -49,10 +49,15 @@ typedef RemoteClipboardPasteDeferrer =
     });
 
 final class _PendingInjectionEntry {
-  _PendingInjectionEntry({required this.frame, required this.byteLength});
+  _PendingInjectionEntry({required this.frame, required this.byteLength})
+    : stampMicros = frame.timestampMicros;
 
   RemoteInputPacketFrame frame;
   int byteLength;
+
+  /// The sender's stamp of the oldest move merged into [frame], which waited
+  /// the longest.
+  final int stampMicros;
 }
 
 class RemoteInputCoordinator extends ChangeNotifier {
@@ -1395,6 +1400,9 @@ class RemoteInputCoordinator extends ChangeNotifier {
           await _platform
               .injectEvent(entry.frame)
               .timeout(_nativeInjectionTimeout);
+          if (entry.frame.eventType == RemoteInputEventType.mouseMove) {
+            _manager.noteInjected(entry.frame.sessionId, entry.stampMicros);
+          }
           if (entry.frame.eventType == RemoteInputEventType.textCommit &&
               _isCurrentInjectionQueue(message.sessionId, generation)) {
             sendControl(
