@@ -30,6 +30,10 @@ const int remoteClipboardTransferMaxBatchBytes = 256 * 1024 * 1024 * 1024;
 // (`maxNonterminalTransfersPerPeer`): room is left for others.
 const int remoteClipboardTransferMaxItems = 20;
 
+/// Files copied over there up to this much in all come here at once, before
+/// any paste; larger ones wait for a paste, which may never come.
+const int remoteClipboardPrefetchMaxBytes = 32 * 1024 * 1024;
+
 /// A transfer that has made no progress this long has stalled.
 const Duration remoteClipboardTransferStallLimit = Duration(seconds: 60);
 
@@ -647,13 +651,13 @@ final class RemoteClipboardTransferEngine {
   Future<void> handleFrame(
     TransferConnectionBinding binding,
     WhisperFrameV3 frame, {
-    bool prepareImages = false,
+    bool prefetch = false,
   }) async {
     traceRemoteClipboard('frame_received', reason: frame.type.name);
     switch (frame.type) {
       case WhisperFrameType.clipboardOffer:
         await _handleOffer(binding, frame);
-        if (prepareImages) {
+        if (prefetch) {
           final offer = _remoteOffers.values
               .where(
                 (offer) =>
@@ -661,13 +665,9 @@ final class RemoteClipboardTransferEngine {
                     offer.peerId == binding.peerId,
               )
               .firstOrNull;
-          if (offer != null &&
-              offer.items.length == 1 &&
-              offer.items.single.isImage) {
-            // Completion/data and edge-release/stop controls use this same
-            // receive queue. Never wait for the download inside its handler.
-            unawaited(_prepareImageOffer(offer));
-          }
+          // Completion/data and edge-release/stop controls use this same
+          // receive queue. Never wait for the download inside its handler.
+          if (offer != null) _prefetch(offer);
         }
         return;
       case WhisperFrameType.clipboardClear:
@@ -682,6 +682,20 @@ final class RemoteClipboardTransferEngine {
       default:
         throw const FormatException('not a remote clipboard frame');
     }
+  }
+
+  /// An image goes on this clipboard at once. Small files are fetched now
+  /// and pasted from the cache: the pointer is usually back here only
+  /// seconds later, and a screenshot tool often copies a file, not an image.
+  void _prefetch(_RemoteOffer offer) {
+    if (offer.items.length == 1 && offer.items.single.isImage) {
+      unawaited(_prepareImageOffer(offer));
+      return;
+    }
+    final total = offer.items.fold<int>(0, (sum, item) => sum + item.size);
+    if (total > remoteClipboardPrefetchMaxBytes) return;
+    traceRemoteClipboard('prefetch_start', count: offer.items.length);
+    unawaited(_materializeRemoteOffer(offer));
   }
 
   Future<void> _prepareImageOffer(_RemoteOffer offer) async {

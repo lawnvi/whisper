@@ -308,7 +308,7 @@ class ChannelRouter {
           generation: session.connectionGeneration,
         ),
         frame,
-        prepareImages:
+        prefetch:
             frame.type == WhisperFrameType.clipboardOffer &&
             await LocalSetting().clipboardAutoSync(),
       );

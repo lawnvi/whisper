@@ -5,7 +5,7 @@
 ## 发给谁
 
 - **文字**：所有已连接、可信（`auth`，有身份公钥）、开着剪贴板同步（设备的 `clipboard`）的设备。以前没开键鼠时只发给界面上选中的那台（`WsSvrManager.receiver`），见 `docs/records/2026-11-27-network-architecture-consensus.md` 的 F8、U2。
-- **文件和图片**：只发给正在进行的键鼠共享会话，不论本机是主控端还是被控端；主控端带多台设备时发给每一台。对方粘贴时才开始传。
+- **文件和图片**：只发给正在进行的键鼠共享会话，不论本机是主控端还是被控端；主控端带多台设备时发给每一台。图片和加起来不超过 32 MB 的文件，对方收到就先取（`remoteClipboardPrefetchMaxBytes`，要开着自动同步），更大的对方粘贴时才开始传。
 - 键鼠共享的主控端收到一台被控端的文字，会转发给其余被控端（`WsSvrManager._relayWorkspaceClipboardText`），因为被控端之间不一定互相连着。
 
 ## 哪些不发：`ClipboardLedger`

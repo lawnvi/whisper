@@ -107,7 +107,7 @@ void main() {
         engine.handleFrame(
           binding,
           offer(transferId, sessionId),
-          prepareImages: true,
+          prefetch: true,
         ),
         throwsFormatException,
       );
@@ -118,6 +118,60 @@ void main() {
     }
     expect(await keep.exists(), isTrue);
     expect(await victim.list().length, 2);
+  });
+
+  // A file copied over there comes here before any paste only when it is
+  // small: a large one pulled unasked fills the link and this disk.
+  test('only small copied files are fetched before a paste', () async {
+    final root = await Directory.systemTemp.createTemp('whisper-prefetch');
+    addTearDown(() => root.delete(recursive: true));
+    const binding = TransferConnectionBinding(peerId: 'source', generation: 1);
+    final requested = <String>[];
+    final engine = RemoteClipboardTransferEngine(
+      currentBinding: (_) => binding,
+      sessionValidator:
+          ({required peerId, required sessionId, required sourceIsLocal}) =>
+              true,
+      directoryProvider: () async => root,
+      sendFrame: (_, frame) async {
+        if (frame.type == WhisperFrameType.clipboardRequest) {
+          requested.add(frame.transferId);
+        }
+        return true;
+      },
+      cancelTransfer: (_) async {},
+      placements: TransferPlacements(),
+    );
+    addTearDown(() => engine.clearSession('session'));
+    for (final (offerId, sizes, fetched) in [
+      (_oldOffer, [remoteClipboardPrefetchMaxBytes ~/ 2, 1], true),
+      (_newOffer, [remoteClipboardPrefetchMaxBytes, 1], false),
+    ]) {
+      await engine.handleFrame(
+        binding,
+        WhisperFrameV3(
+          type: WhisperFrameType.clipboardOffer,
+          transferId: offerId,
+          offset: 0,
+          sequence: 0,
+          payload: Uint8List.fromList(
+            utf8.encode(
+              jsonEncode({
+                'protocolVersion': 1,
+                'sessionId': 'session',
+                'items': [
+                  for (final (i, size) in sizes.indexed)
+                    {'name': 'shot$i.png', 'size': size, 'kind': 'file'},
+                ],
+              }),
+            ),
+          ),
+        ),
+        prefetch: true,
+      );
+      await pumpEventQueue();
+      expect(requested.contains(offerId), fetched, reason: '$sizes');
+    }
   });
 
   test('a failed old request cannot remove its replacement', () async {
@@ -287,7 +341,7 @@ void main() {
           () => sink.handleFrame(
             const TransferConnectionBinding(peerId: 'source', generation: 1),
             frame,
-            prepareImages: true,
+            prefetch: true,
           ),
         ),
       );
