@@ -28,8 +28,15 @@ Future<Directory> _databaseDirectory() async {
     }
     final home = Platform.environment['HOME'];
     if (home != null && home.isNotEmpty) {
+      // The sandboxed versions kept it in this app's own container. Another
+      // build (a debug one, say) must not reach into the release's: macOS
+      // asks the user first, and launched without a prompt it waits forever.
+      final bundleId = currentDirectory.uri.pathSegments.lastWhere(
+        (segment) => segment.isNotEmpty,
+        orElse: () => '',
+      );
       final legacyDirectory = Directory(
-        '$home/Library/Containers/com.vireen.whisper/Data/Documents',
+        '$home/Library/Containers/$bundleId/Data/Documents',
       );
       final legacyDatabase = File('${legacyDirectory.path}/db.sqlite');
       if (await migrateLegacyMacOSDatabase(
