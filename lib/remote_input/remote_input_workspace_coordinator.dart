@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -16,7 +15,7 @@ import 'package:whisper/remote_input/remote_input_manager.dart';
 import 'package:whisper/remote_input/remote_input_packet_transport.dart';
 import 'package:whisper/remote_input/remote_input_platform.dart';
 import 'package:whisper/remote_input/remote_input_protocol.dart';
-import 'package:whisper/remote_input/remote_input_scroll.dart';
+import 'package:whisper/remote_input/remote_input_source_router.dart';
 import 'package:whisper/remote_input/remote_input_workspace_graph.dart';
 import 'package:whisper/remote_input/remote_input_workspace_models.dart';
 import 'package:whisper/socket/media_channel_dial.dart';
@@ -73,12 +72,11 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
   final Set<String> _onlinePeerIds = <String>{};
   List<RemoteInputWorkspaceRoute> _workspaceRoutes =
       const <RemoteInputWorkspaceRoute>[];
-  final Map<String, RemoteInputPacketFrame> _pressedKeyFrames =
-      <String, RemoteInputPacketFrame>{};
+  late final RemoteInputSourceRouter _router = RemoteInputSourceRouter(
+    sourcePlatform: _platformKindProvider,
+    onActivated: _handleActivated,
+  );
   Future<void> _routingSerial = Future<void>.value();
-  int _latestSourceSequence = 0;
-  int _nextRoutedSequence = 0;
-  int _activeSourceActivationSequence = 0;
   int _workspaceRevision = 0;
   String _sourcePeerId = '';
 
@@ -148,11 +146,8 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
     );
     _workspaceRoutesByRuntimeId.clear();
     _reverseRuntimeRouteIds.clear();
-    _pressedKeyFrames.clear();
     _routingSerial = Future<void>.value();
-    _latestSourceSequence = 0;
-    _nextRoutedSequence = 0;
-    _activeSourceActivationSequence = 0;
+    _router.reset(sessionId: workspaceSessionId);
     _workspaceRevision = 1;
     _sourcePeerId = sourcePeerId;
     _indexWorkspaceRoutes(workspaceSessionId, _effectiveWorkspaceRoutes());
@@ -205,6 +200,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
         routedMappings: routedMappings,
         injectionMappings: injectionMappings,
       );
+      _syncRouterTarget(_targets[target.peerId]!);
       snapshots[target.peerId] = RemoteInputWorkspaceTargetSnapshot(
         peerId: target.peerId,
         peerName: target.peerName,
@@ -269,6 +265,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
         .toList(growable: false);
     for (final peerId in removedPeerIds) {
       final runtime = _targets.remove(peerId)!;
+      _router.removeTarget(peerId);
       _onlinePeerIds.remove(peerId);
       await _disposeTarget(runtime, notifyPeer: sendControlTo);
       if (generation != _lifecycle.generation) return false;
@@ -294,6 +291,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
           target: target,
         );
         _targets[target.peerId] = runtime;
+        _syncRouterTarget(runtime);
         sendControlTo(target.peerId, runtime.offer);
         continue;
       }
@@ -309,6 +307,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
         ..request = target
         ..routedMappings = captureMappings
         ..injectionMappings = injectionMappings;
+      _syncRouterTarget(runtime);
     }
     await _reconcileWorkspaceGraph(sendControlTo: sendControlTo);
     return true;
@@ -407,6 +406,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
         target: runtime.request,
       );
       _targets[entry.key] = replacement;
+      _syncRouterTarget(replacement);
       sendControlTo(entry.key, replacement.offer);
     }
     _publishTargets(statusFallback: RemoteInputWorkspaceStatus.offering);
@@ -441,6 +441,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
     if (!_snapshot.isControllerLive) return false;
     if (_snapshot.captureLocked == locked) return true;
     if (locked) _takePointerBack();
+    _router.locked = locked;
     _setSnapshot(_snapshot.copyWith(captureLocked: locked));
     return _captureChange(() async {
       if (!locked) {
@@ -480,28 +481,8 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
   /// giving it: the keys this side sent down there and has not seen come up
   /// are released, as a stopped session would have.
   void _takePointerBack() {
-    final target = _targets[_snapshot.activePeerId];
-    if (target == null) return;
-    for (final pressed in _pressedKeyFrames.values) {
-      final payload = _jsonPayload(pressed);
-      if (payload == null) continue;
-      _sendRoutedPacket(
-        target,
-        RemoteInputPacketFrame(
-          sessionId: pressed.sessionId,
-          sequence: 0,
-          timestampMicros: DateTime.now().microsecondsSinceEpoch,
-          eventType: RemoteInputEventType.key,
-          payload: Uint8List.fromList(
-            utf8.encode(
-              jsonEncode(<String, dynamic>{...payload, 'down': false}),
-            ),
-          ),
-        ),
-      );
-    }
-    _pressedKeyFrames.clear();
-    _clearActiveCaptureRoute(target);
+    if (_targets[_snapshot.activePeerId] == null) return;
+    _router.takePointerBack();
     _snapshot = _snapshot.copyWith(
       status: RemoteInputWorkspaceStatus.armed,
       activePeerId: '',
@@ -619,6 +600,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
       status: RemoteInputWorkspaceTargetStatus.connected,
       errorMessage: '',
     );
+    _syncRouterTarget(target);
     try {
       await _refreshCapture();
     } catch (error) {
@@ -649,34 +631,26 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
     if (_snapshot.activePeerId != target.request.peerId) {
       return false;
     }
-    if (message.releaseActivationSequence > 0 &&
-        target.targetActivationSequence > 0 &&
-        message.releaseActivationSequence != target.targetActivationSequence) {
-      return false;
-    }
-    final sourceActivationSequence = target.sourceActivationSequence > 0
-        ? target.sourceActivationSequence
-        : _activeSourceActivationSequence;
+    final release = _router.release(
+      target.request.peerId,
+      releaseActivationSequence: message.releaseActivationSequence,
+    );
+    if (!release.accepted) return false;
     final route = _workspaceRoutesByRuntimeId[message.routeId];
     if (route != null && route.sinkPeerId == target.request.peerId) {
-      return _handleWorkspaceRouteRelease(
-        message,
-        route,
-        activeTarget: target,
-        sourceActivationSequence: sourceActivationSequence,
-      );
+      return _handleWorkspaceRouteRelease(message, route, release: release);
     }
     // A delayed release can reference a route removed by a live layout update.
     // Keep the controller's last valid local route instead of applying the
     // controlled device's display coordinates to the controller.
     await _platform.pauseCapture(
       sessionId: _snapshot.workspaceSessionId,
-      releaseSequence: _latestSourceSequence,
-      releaseActivationSequence: sourceActivationSequence,
+      releaseSequence: release.latestSourceSequence,
+      releaseActivationSequence: release.sourceActivationSequence,
       releaseEdgeUnit: message.releaseEdgeUnit,
     );
     if (generation != _lifecycle.generation) return true;
-    _clearActiveCaptureRoute(target);
+    _router.deactivate();
     _setSnapshot(
       _snapshot.copyWith(
         status: RemoteInputWorkspaceStatus.armed,
@@ -689,8 +663,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
   Future<bool> _handleWorkspaceRouteRelease(
     RemoteInputControlMessage message,
     RemoteInputWorkspaceRoute incomingRoute, {
-    required _RemoteInputWorkspaceTargetRuntime activeTarget,
-    required int sourceActivationSequence,
+    required RemoteInputRouterRelease release,
   }) async {
     final generation = _lifecycle.generation;
     final nextPeerId = incomingRoute.sourcePeerId;
@@ -698,8 +671,8 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
       final mapping = incomingRoute.mapping;
       await _platform.pauseCapture(
         sessionId: _snapshot.workspaceSessionId,
-        releaseSequence: _latestSourceSequence,
-        releaseActivationSequence: sourceActivationSequence,
+        releaseSequence: release.latestSourceSequence,
+        releaseActivationSequence: release.sourceActivationSequence,
         releaseEdgeUnit: message.releaseEdgeUnit,
         displayId: mapping.sourceDisplayId,
         edge: mapping.sourceEdge,
@@ -708,7 +681,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
         routeId: message.routeId,
       );
       if (generation != _lifecycle.generation) return true;
-      _clearActiveCaptureRoute(activeTarget);
+      _router.deactivate();
       _setSnapshot(
         _snapshot.copyWith(
           status: RemoteInputWorkspaceStatus.armed,
@@ -725,11 +698,11 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
         reverseRouteId == null) {
       await _platform.pauseCapture(
         sessionId: _snapshot.workspaceSessionId,
-        releaseSequence: _latestSourceSequence,
-        releaseActivationSequence: sourceActivationSequence,
+        releaseSequence: release.latestSourceSequence,
+        releaseActivationSequence: release.sourceActivationSequence,
       );
       if (generation != _lifecycle.generation) return true;
-      _clearActiveCaptureRoute(activeTarget);
+      _router.deactivate();
       _setSnapshot(
         _snapshot.copyWith(
           status: RemoteInputWorkspaceStatus.armed,
@@ -741,37 +714,22 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
 
     final reverseRoute = _workspaceRoutesByRuntimeId[reverseRouteId]!;
     final mapping = reverseRoute.mapping;
-    final routedActivationSequence = _sendRoutedPacket(
-      nextTarget!,
-      RemoteInputPacketFrame(
-        sessionId: nextTarget.offer.sessionId,
-        sequence: 0,
-        timestampMicros: DateTime.now().microsecondsSinceEpoch,
-        eventType: RemoteInputEventType.mouseMove,
-        payload: Uint8List.fromList(
-          utf8.encode(
-            jsonEncode(<String, Object>{
-              'activeStart': true,
-              'routeId': reverseRouteId,
-              'edge': mapping.sourceEdge.name,
-              'edgeUnit': message.releaseEdgeUnit.clamp(0, 1),
-              'deltaX': 0,
-              'deltaY': 0,
-              'buttons': 0,
-            }),
-          ),
+    _router.handOff(
+      nextPeerId,
+      entry: Uint8List.fromList(
+        utf8.encode(
+          jsonEncode(<String, Object>{
+            'activeStart': true,
+            'routeId': reverseRouteId,
+            'edge': mapping.sourceEdge.name,
+            'edgeUnit': message.releaseEdgeUnit.clamp(0, 1),
+            'deltaX': 0,
+            'deltaY': 0,
+            'buttons': 0,
+          }),
         ),
       ),
     );
-    _clearTargetActivation(activeTarget);
-    _recordActiveCaptureRoute(
-      nextTarget,
-      targetActivationSequence: routedActivationSequence,
-      sourceActivationSequence: sourceActivationSequence,
-    );
-    for (final pressed in _pressedKeyFrames.values) {
-      _sendRoutedPacket(nextTarget, pressed);
-    }
     _setSnapshot(
       _snapshot.copyWith(
         status: RemoteInputWorkspaceStatus.active,
@@ -903,6 +861,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
         !reachable.contains(_snapshot.activePeerId)) {
       await _platform.pauseCapture(sessionId: _snapshot.workspaceSessionId);
       if (generation != _lifecycle.generation) return;
+      _router.deactivate();
       _snapshot = _snapshot.copyWith(activePeerId: '');
     }
     for (final target in _targets.values.toList(growable: false)) {
@@ -934,6 +893,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
         _snapshot.workspaceSessionId,
         target.request,
       );
+      _syncRouterTarget(target);
       if (!target.snapshot.isConnected || sendControlTo == null) {
         continue;
       }
@@ -1090,6 +1050,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
       status: status,
       errorMessage: errorMessage,
     );
+    _syncRouterTarget(target);
     return target.closing = Future.wait<void>([
       if (wasLive && notifyPeer != null)
         Future<void>.sync(
@@ -1139,48 +1100,34 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
   }
 
   void _handleInputEvent(RemoteInputPacketFrame event) {
-    if (event.sessionId != _snapshot.workspaceSessionId ||
-        _snapshot.role != RemoteInputWorkspaceRole.controller) {
-      return;
-    }
-    final annotated = RemoteInputScrollNormalizer.annotateSourceFrame(
-      event,
-      sourcePlatform: _platformKindProvider(),
-    );
-    unawaited(_enqueueRouting(() => _routeInputEvent(annotated)));
+    if (_snapshot.role != RemoteInputWorkspaceRole.controller) return;
+    _router.route(event);
   }
 
-  Future<void> _routeInputEvent(RemoteInputPacketFrame event) async {
-    if (event.sessionId != _snapshot.workspaceSessionId ||
-        _snapshot.role != RemoteInputWorkspaceRole.controller ||
-        // Events already on their way when capture was stopped.
-        _snapshot.captureLocked) {
-      return;
-    }
-    _latestSourceSequence = math.max(_latestSourceSequence, event.sequence);
-    _trackPressedKey(event);
-    final target = _targetForPacket(event);
-    if (target == null || target.transport == null) {
-      return;
-    }
-    final isActiveStart = _isActivationStartPacket(event);
-    final routedSequence = _sendRoutedPacket(target, event);
-    if (isActiveStart) {
-      _recordActiveCaptureRoute(
-        target,
-        targetActivationSequence: routedSequence,
-        sourceActivationSequence: event.sequence,
-      );
-    }
-    if (isActiveStart || _snapshot.status == RemoteInputWorkspaceStatus.armed) {
-      _setSnapshot(
-        _snapshot.copyWith(
-          status: RemoteInputWorkspaceStatus.active,
-          activePeerId: target.request.peerId,
-          targets: _snapshotTargets(),
-        ),
-      );
-    }
+  /// The router sent the pointer into [peerId] across an edge.
+  void _handleActivated(String peerId) {
+    _setSnapshot(
+      _snapshot.copyWith(
+        status: RemoteInputWorkspaceStatus.active,
+        activePeerId: peerId,
+        targets: _snapshotTargets(),
+      ),
+    );
+  }
+
+  /// Tells the router what it needs of [target], unless a newer runtime
+  /// has replaced it.
+  void _syncRouterTarget(_RemoteInputWorkspaceTargetRuntime target) {
+    final peerId = target.request.peerId;
+    if (!identical(_targets[peerId], target)) return;
+    _router.setTarget(
+      peerId,
+      sessionId: target.offer.sessionId,
+      routeIds: {
+        for (final mapping in target.routedMappings) mapping.effectiveRouteId,
+      },
+      transport: target.snapshot.isConnected ? target.transport : null,
+    );
   }
 
   Future<T> _enqueueRouting<T>(FutureOr<T> Function() operation) {
@@ -1195,109 +1142,6 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
     return completer.future;
   }
 
-  int _sendRoutedPacket(
-    _RemoteInputWorkspaceTargetRuntime target,
-    RemoteInputPacketFrame packet,
-  ) {
-    final transport = target.transport;
-    if (transport == null) {
-      return 0;
-    }
-    _nextRoutedSequence += 1;
-    transport.send(
-      RemoteInputPacketFrame(
-        sessionId: target.offer.sessionId,
-        sequence: _nextRoutedSequence,
-        timestampMicros: packet.timestampMicros,
-        eventType: packet.eventType,
-        payload: packet.payload,
-      ),
-    );
-    return _nextRoutedSequence;
-  }
-
-  void _clearActiveCaptureRoute(_RemoteInputWorkspaceTargetRuntime? target) {
-    _clearTargetActivation(target);
-    _activeSourceActivationSequence = 0;
-  }
-
-  void _recordActiveCaptureRoute(
-    _RemoteInputWorkspaceTargetRuntime target, {
-    required int targetActivationSequence,
-    required int sourceActivationSequence,
-  }) {
-    // Routed packets and native capture each maintain their own sequence.
-    target
-      ..targetActivationSequence = targetActivationSequence
-      ..sourceActivationSequence = sourceActivationSequence;
-    _activeSourceActivationSequence = sourceActivationSequence;
-  }
-
-  void _clearTargetActivation(_RemoteInputWorkspaceTargetRuntime? target) {
-    target
-      ?..targetActivationSequence = 0
-      ..sourceActivationSequence = 0;
-  }
-
-  void _trackPressedKey(RemoteInputPacketFrame packet) {
-    if (packet.eventType != RemoteInputEventType.key) {
-      return;
-    }
-    final payload = _jsonPayload(packet);
-    if (payload == null || payload['down'] is! bool) {
-      return;
-    }
-    final semantic = payload['modifierSemantic'] ?? payload['keySemantic'];
-    if (semantic == RemoteInputModifierSemantic.capsLock.name) {
-      return;
-    }
-    final identity = semantic?.toString().isNotEmpty == true
-        ? semantic.toString()
-        : <Object?>[
-            payload['sourcePlatform'],
-            payload['macKeyCode'],
-            payload['windowsScanCode'],
-            payload['linuxKeyCode'],
-            payload['keyCode'],
-          ].join('|');
-    if (payload['down'] == true) {
-      _pressedKeyFrames[identity] = packet;
-    } else {
-      _pressedKeyFrames.remove(identity);
-    }
-  }
-
-  _RemoteInputWorkspaceTargetRuntime? _targetForPacket(
-    RemoteInputPacketFrame event,
-  ) {
-    final payload = _jsonPayload(event);
-    if (payload != null && payload['activeStart'] == true) {
-      final routeId = payload['routeId'] as String? ?? '';
-      final byRoute = routeId.isNotEmpty ? _targetForRouteId(routeId) : null;
-      if (byRoute != null) {
-        return byRoute;
-      }
-    }
-    if (_snapshot.activePeerId.isNotEmpty) {
-      final active = _targets[_snapshot.activePeerId];
-      if (active?.snapshot.isConnected == true) {
-        return active;
-      }
-    }
-    return null;
-  }
-
-  _RemoteInputWorkspaceTargetRuntime? _targetForRouteId(String routeId) {
-    for (final target in _targets.values) {
-      for (final mapping in target.routedMappings) {
-        if (mapping.effectiveRouteId == routeId) {
-          return target;
-        }
-      }
-    }
-    return null;
-  }
-
   _RemoteInputWorkspaceTargetRuntime? _targetForSession(String sessionId) {
     for (final target in _targets.values) {
       if (target.offer.sessionId == sessionId) {
@@ -1305,29 +1149,6 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
       }
     }
     return null;
-  }
-
-  bool _isActivationStartPacket(RemoteInputPacketFrame packet) {
-    if (packet.eventType != RemoteInputEventType.mouseMove) {
-      return false;
-    }
-    final payload = _jsonPayload(packet);
-    return payload != null && payload['activeStart'] == true;
-  }
-
-  Map<String, dynamic>? _jsonPayload(RemoteInputPacketFrame packet) {
-    try {
-      final payload = jsonDecode(utf8.decode(packet.payload));
-      if (payload is Map<String, dynamic>) {
-        return payload;
-      }
-      if (payload is Map) {
-        return Map<String, dynamic>.from(payload);
-      }
-      return null;
-    } catch (_) {
-      return null;
-    }
   }
 
   List<RemoteInputEdgeMapping> _routedMappings({
@@ -1516,7 +1337,12 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
         : '';
     _setSnapshot(
       _snapshot.copyWith(
-        status: statusFallback,
+        // The pointer stays where it is while other devices come and go.
+        status:
+            activePeerId.isNotEmpty &&
+                statusFallback == RemoteInputWorkspaceStatus.armed
+            ? RemoteInputWorkspaceStatus.active
+            : statusFallback,
         activePeerId: activePeerId,
         errorMessage: errorMessage,
         targets: _snapshotTargets(),
@@ -1556,10 +1382,7 @@ class RemoteInputWorkspaceCoordinator extends ChangeNotifier {
     _workspaceRoutes = const <RemoteInputWorkspaceRoute>[];
     _workspaceRoutesByRuntimeId.clear();
     _reverseRuntimeRouteIds.clear();
-    _pressedKeyFrames.clear();
-    _latestSourceSequence = 0;
-    _nextRoutedSequence = 0;
-    _activeSourceActivationSequence = 0;
+    _router.reset();
     _workspaceRevision = 0;
     _sourcePeerId = '';
     _sendControlTo = null;
@@ -1595,6 +1418,4 @@ class _RemoteInputWorkspaceTargetRuntime {
   bool connecting = false;
   Future<void>? closing;
   StreamSubscription<void>? transportDoneSubscription;
-  int targetActivationSequence = 0;
-  int sourceActivationSequence = 0;
 }
