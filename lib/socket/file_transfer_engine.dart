@@ -32,6 +32,7 @@ import 'package:whisper/socket/folder_transfer_source.dart';
 import 'package:whisper/socket/incoming_transfer_parts.dart';
 import 'package:whisper/socket/transfer_outcomes.dart';
 import 'package:whisper/socket/transfer_checksum_prefix.dart';
+import 'package:whisper/socket/transfer_file_receive.dart';
 import 'package:whisper/socket/outgoing_progress_hub.dart';
 import 'package:whisper/socket/outgoing_window_pump.dart';
 import 'package:whisper/socket/peer_transfer_runtime.dart';
@@ -46,6 +47,7 @@ import 'package:whisper/state/peer_profile.dart';
 
 part 'file_transfer_bulk_recovery.dart';
 part 'file_transfer_outgoing_ack.dart';
+part 'file_transfer_worker_receive.dart';
 
 enum _IncomingReadyResult { retained, sendFailed, unavailable }
 
@@ -109,6 +111,7 @@ class FileTransferEngine {
     Duration folderKeepAliveInterval = const Duration(seconds: 5),
     Duration folderQuietLimit = const Duration(minutes: 5),
     int? folderWriteWorkers,
+    IncomingFileWorker? incomingFileWorker,
     LocalDatabase Function() database = LocalDatabase.new,
   }) : _currentConnectionBinding = currentConnectionBinding,
        _authenticatedIdentityHashForConnection =
@@ -159,6 +162,7 @@ class FileTransferEngine {
        _folderKeepAliveInterval = folderKeepAliveInterval,
        _folderQuietLimit = folderQuietLimit,
        _folderWriteWorkers = folderWriteWorkers ?? defaultFolderWriteWorkers(),
+       _incomingFileWorker = incomingFileWorker,
        _database = database;
 
   static const int defaultTransferChunkSize = fileTransferV3FramePayloadSize;
@@ -237,6 +241,16 @@ class FileTransferEngine {
   /// Isolates writing the small files of a received folder side by side.
   final int _folderWriteWorkers;
   final LocalDatabase Function() _database;
+
+  /// Where files whose data comes over `/transfer` are written.
+  final IncomingFileWorker? _incomingFileWorker;
+  final Map<String, _WorkerReceive> _workerReceives =
+      <String, _WorkerReceive>{};
+  int _lastWorkerReceiveId = 0;
+
+  /// What a file received in the transfer isolate reports.
+  void handleFileReceiveEvent(FileReceiveEvent event) =>
+      _onWorkerReceiveEvent(event);
 
   final _sendFileLock = Lock();
   final MultiPeerTransferRuntime _transferRuntime = MultiPeerTransferRuntime();
@@ -1465,6 +1479,7 @@ class FileTransferEngine {
         }
         break;
       case WhisperFrameType.fileData:
+        if (await _forwardToWorkerReceive(frame, authenticatedPeerId)) break;
         final transfer = await _database().fetchFileTransfer(frame.transferId);
         requireCurrent();
         if (transfer == null) {
@@ -2150,11 +2165,21 @@ class FileTransferEngine {
       await tempFile.writeAsBytes(const <int>[], flush: true);
     }
     tempFile = await _validatedIncomingTempFile(transfer);
-    final checksum = await parallelChecksumForFilePrefix(
-      tempFile,
-      algorithm: transfer.checksumAlgorithm,
-      end: durableOffset,
-    );
+    // Written in the transfer isolate when its data arrives there, which
+    // hashes what the file already holds itself.
+    final checksum =
+        await _openWorkerReceive(
+          transfer,
+          flow: flow,
+          offset: durableOffset,
+          connection: connection,
+        )
+        ? null
+        : await parallelChecksumForFilePrefix(
+            tempFile,
+            algorithm: transfer.checksumAlgorithm,
+            end: durableOffset,
+          );
     final resumeProofSha256 = durableOffset == 0
         ? ''
         : await resumeProofHash(
@@ -2177,7 +2202,7 @@ class FileTransferEngine {
     );
     requireCurrent?.call();
     if (updated == null) {
-      await checksum.dispose();
+      await checksum?.dispose();
       await _releaseFailedIncomingReadyAttempt(
         transfer,
         connection: connection,
@@ -2194,7 +2219,7 @@ class FileTransferEngine {
         await _finalizeIncomingFileTransferV3(updated);
         return _IncomingReadyResult.retained;
       }
-    } else {
+    } else if (checksum != null) {
       _receivingChecksums[updated.transferId] = checksum;
     }
     final sent = await _sendFileTransferV3ControlTo(
@@ -3099,18 +3124,22 @@ class FileTransferEngine {
     FileTransferData transfer,
     File tempFile, {
     ParallelStreamingChecksum? checksum,
+    String? streamingSha256,
   }) async {
     await _closeReceivingTransferFile(transfer.transferId, flush: true);
-    checksum ??= _receivingChecksums.remove(transfer.transferId);
-    checksum ??= await parallelChecksumForFilePrefix(
-      tempFile,
-      algorithm: transfer.checksumAlgorithm,
-      end: transfer.size,
-    );
+    if (streamingSha256 == null) {
+      checksum ??= _receivingChecksums.remove(transfer.transferId);
+      checksum ??= await parallelChecksumForFilePrefix(
+        tempFile,
+        algorithm: transfer.checksumAlgorithm,
+        end: transfer.size,
+      );
+      streamingSha256 = await checksum.close();
+    }
     final snapshot = await VerifiedTransferSnapshot.openFromStreamingDigest(
       tempFile,
       expectedSize: transfer.size,
-      streamingSha256: await checksum.close(),
+      streamingSha256: streamingSha256,
     );
     await _sealedIncomingSnapshots.remove(transfer.transferId)?.close();
     _sealedIncomingSnapshots[transfer.transferId] = snapshot;
@@ -4446,9 +4475,10 @@ class FileTransferEngine {
   Future<void> _closeReceivingTransferFile(
     String transferId, {
     bool flush = false,
-  }) {
+  }) async {
     _incomingAckClock.forget(transferId);
-    return closeReceivingTransferHandles(
+    await _closeWorkerReceive(transferId, flush: flush);
+    await closeReceivingTransferHandles(
       writer: _receivingTransferWritersV3.remove(transferId),
       writePipeline: _receivingWritePipelines.remove(transferId),
       sink: _receivingTransferSinks.remove(transferId),
@@ -4458,6 +4488,7 @@ class FileTransferEngine {
 
   Future<void> _closeAllReceivingTransferFiles({bool flush = false}) async {
     for (final transferId in <String>{
+      ..._workerReceives.keys,
       ..._receivingTransferWritersV3.keys,
       ..._receivingWritePipelines.keys,
       ..._receivingTransferSinks.keys,

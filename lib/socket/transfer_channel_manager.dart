@@ -172,6 +172,8 @@ final class TransferChannelManager {
 
   int get workerPort => _isolate?.port ?? 0;
   bool get isWorkerRunning => _isolate?.isRunning == true;
+  /// The worker isolate, for files received in it (`transfer_file_receive`).
+  TransferDataIsolate? get worker => _isolate;
 
   /// Diagnostic counters used by tests to verify traffic traveled on
   /// `/transfer` rather than falling back to `/chat`.

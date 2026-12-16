@@ -740,7 +740,9 @@ void main() {
         bulkIdB,
       );
       expect(pair.peerB.debugTransferChannelStats.staleDropped, 0);
-      expect(pair.peerB.debugTransferChannelStats.bulkReceived, greaterThanOrEqualTo(64));
+      // Both files are written in the transfer isolate: no frame of theirs
+      // reaches the main isolate (docs/internals/thread-layout.md).
+      expect(pair.peerB.debugTransferChannelStats.bulkReceived, 0);
     },
   );
 }

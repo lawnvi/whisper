@@ -39,6 +39,8 @@ final class _TransferWorkerRuntime {
   final Map<int, Completer<_ClaimData?>> _claimLookups =
       <int, Completer<_ClaimData?>>{};
   final Map<int, Completer<bool>> _claimConsumes = <int, Completer<bool>>{};
+  final Map<int, FileReceiveSession> _fileReceives =
+      <int, FileReceiveSession>{};
 
   int nextChannelId() => ++_nextChannelId;
 
@@ -77,6 +79,20 @@ final class _TransferWorkerRuntime {
         _claimLookups.remove(message.requestId)?.complete(message.claim);
       case _ConsumeAnswer():
         _claimConsumes.remove(message.requestId)?.complete(message.consumed);
+      case FileReceiveOpen():
+        unawaited(_openFileReceive(message));
+      case FileReceiveClose():
+        unawaited(_closeFileReceive(message));
+      case FileReceiveForward():
+        final session = _fileReceives[message.receiveId];
+        if (session == null) {
+          _main.send(FileReceiveAnswer(message.requestId, ok: false));
+          return;
+        }
+        session.accept(
+          message.frame.materialize().asUint8List(),
+          () => _main.send(FileReceiveAnswer(message.requestId, ok: true)),
+        );
       case _ShutdownWorker():
         unawaited(_shutdown());
       default:
@@ -264,6 +280,62 @@ final class _TransferWorkerRuntime {
     }
   }
 
+  Future<void> _openFileReceive(FileReceiveOpen command) async {
+    try {
+      final session = await FileReceiveSession.open(
+        command.receiveId,
+        command.spec,
+        (event) {
+          if (!_shuttingDown) _main.send(event);
+        },
+      );
+      if (_shuttingDown) {
+        await session.close(flush: true);
+        _main.send(FileReceiveAnswer(command.requestId, ok: false));
+        return;
+      }
+      await _fileReceives.remove(command.receiveId)?.close(flush: false);
+      _fileReceives[command.receiveId] = session;
+      _main.send(FileReceiveAnswer(command.requestId, ok: true));
+    } on Object {
+      _main.send(FileReceiveAnswer(command.requestId, ok: false));
+    }
+  }
+
+  Future<void> _closeFileReceive(FileReceiveClose command) async {
+    final session = _fileReceives.remove(command.receiveId);
+    if (session == null) {
+      _main.send(FileReceiveAnswer(command.requestId, ok: false));
+      return;
+    }
+    final written = await session.close(flush: command.flush);
+    _main.send(
+      FileReceiveAnswer(command.requestId, ok: true, written: written),
+    );
+  }
+
+  /// Takes a fileData frame for a file received here, instead of sending it
+  /// on to the main isolate. A frame on another channel than the receive's
+  /// is taken only when it is the very next one; otherwise the main isolate
+  /// decides, as it does for every frame it gets.
+  bool _receiveFileFrame(_TransferWorkerChannel channel, Uint8List frame) {
+    for (final session in _fileReceives.values) {
+      if (!session.matches(frame)) continue;
+      if (session.spec.peerId != channel.peerId ||
+          session.spec.generation != channel.connectionGeneration) {
+        return false;
+      }
+      if (session.channelId != channel.channelId) {
+        if (!session.continues(frame)) return false;
+        session.channelId = channel.channelId;
+      }
+      final length = frame.length;
+      session.accept(frame, () => channel.addInboundCredit(length));
+      return true;
+    }
+    return false;
+  }
+
   void _sendAck(int requestId, bool ok) {
     if (!_shuttingDown) {
       _main.send(_SendAck(requestId, ok));
@@ -296,6 +368,10 @@ final class _TransferWorkerRuntime {
       if (!completer.isCompleted) completer.complete(false);
     }
     _claimConsumes.clear();
+    for (final session in _fileReceives.values.toList(growable: false)) {
+      await session.close(flush: true);
+    }
+    _fileReceives.clear();
     for (final channel in _channels.values.toList(growable: false)) {
       await channel.close(expected: true, reason: 'shutdown');
     }
@@ -415,6 +491,10 @@ final class _TransferWorkerChannel {
     if (!_paused && _unackedInboundBytes >= _inboundHighWaterBytes) {
       _paused = true;
       _subscription?.pause();
+    }
+    if (kind == TransferChannelKind.bulk &&
+        runtime._receiveFileFrame(this, clearText)) {
+      return;
     }
     runtime._deliverInbound(this, clearText);
   }

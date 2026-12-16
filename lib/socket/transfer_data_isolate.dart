@@ -17,6 +17,7 @@ import 'package:whisper/socket/media_upgrade_server.dart';
 import 'package:whisper/socket/no_delay_socket.dart';
 import 'package:whisper/socket/packet_byte_transport.dart';
 import 'package:whisper/socket/session_upgrade_token_registry.dart';
+import 'package:whisper/socket/transfer_file_receive.dart';
 import 'package:whisper/socket/transfer_channel_protocol.dart';
 import 'package:whisper/socket/whisper_frame_v3.dart';
 import 'package:whisper/socket/whisper_ports.dart';
@@ -158,6 +159,10 @@ final class TransferDataIsolate {
   final void Function(TransferDataChannelClosed event) onChannelClosed;
   final FutureOr<void> Function(TransferDataInboundFrame frame) onInboundFrame;
 
+  /// What files received in the worker report: see `FileReceiveSession`.
+  /// Set by whoever opens them.
+  void Function(FileReceiveEvent event)? onFileReceiveEvent;
+
   Isolate? _isolate;
   ReceivePort? _receive;
   SendPort? _worker;
@@ -170,6 +175,8 @@ final class TransferDataIsolate {
       <int, Completer<TransferDataDialResult>>{};
   final Map<int, Completer<bool>> _pendingSends = <int, Completer<bool>>{};
   final Map<int, _PendingClaim> _pendingClaims = <int, _PendingClaim>{};
+  final Map<int, Completer<FileReceiveAnswer?>> _pendingFileReceives =
+      <int, Completer<FileReceiveAnswer?>>{};
 
   /// Port the worker isolate's `/transfer` server is listening on (0 until
   /// [start] completes).
@@ -324,6 +331,45 @@ final class TransferDataIsolate {
     );
   }
 
+  /// Opens a file receive in the worker: true once it takes frames.
+  Future<bool> openFileReceive(int receiveId, FileReceiveSpec spec) async =>
+      (await _askFileReceive(
+        (id) => FileReceiveOpen(id, receiveId, spec),
+      ))?.ok ??
+      false;
+
+  /// Closes a file receive in the worker; how much reached the file, or
+  /// null when the worker had none or is gone.
+  Future<int?> closeFileReceive(int receiveId, {required bool flush}) async {
+    final answer = await _askFileReceive(
+      (id) => FileReceiveClose(id, receiveId, flush: flush),
+    );
+    return answer != null && answer.ok ? answer.written : null;
+  }
+
+  /// Hands a file receive in the worker a frame that reached this isolate.
+  Future<bool> forwardFileFrame(int receiveId, Uint8List frame) async =>
+      (await _askFileReceive(
+        (id) => FileReceiveForward(
+          id,
+          receiveId,
+          TransferableTypedData.fromList(<Uint8List>[frame]),
+        ),
+      ))?.ok ??
+      false;
+
+  Future<FileReceiveAnswer?> _askFileReceive(Object Function(int) command) {
+    final worker = _worker;
+    if (worker == null || _closed) {
+      return Future<FileReceiveAnswer?>.value();
+    }
+    final requestId = ++_nextRequestId;
+    final completer = Completer<FileReceiveAnswer?>();
+    _pendingFileReceives[requestId] = completer;
+    worker.send(command(requestId));
+    return completer.future;
+  }
+
   Future<void> close() async {
     if (_closed) {
       return;
@@ -349,6 +395,10 @@ final class TransferDataIsolate {
       pending.release();
     }
     _pendingClaims.clear();
+    for (final completer in _pendingFileReceives.values) {
+      if (!completer.isCompleted) completer.complete(null);
+    }
+    _pendingFileReceives.clear();
     _receive?.close();
     _receive = null;
     _isolate?.kill(priority: Isolate.immediate);
@@ -357,6 +407,10 @@ final class TransferDataIsolate {
 
   void _handleWorkerMessage(Object? message) {
     switch (message) {
+      case FileReceiveAnswer():
+        _pendingFileReceives.remove(message.requestId)?.complete(message);
+      case FileReceiveEvent():
+        onFileReceiveEvent?.call(message);
       case _DialResult():
         final completer = _pendingDials.remove(message.requestId);
         if (completer != null && !completer.isCompleted) {

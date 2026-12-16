@@ -497,3 +497,51 @@ final class _TransferClaimBroker implements TransferClaimBroker {
     expected: expected,
   );
 }
+
+/// The transfer isolate as the file transfer engine sees it: files whose
+/// data arrives there are written there.
+final class _TransferFileWorker implements IncomingFileWorker {
+  _TransferFileWorker(this._m);
+
+  final WsSvrManager _m;
+
+  TransferChannelManager get _channels => _m._transferChannels;
+
+  @override
+  bool receivesFilesFrom(String peerId, int generation) =>
+      _channels.isWorkerRunning &&
+      _m._peers.currentBinding(peerId)?.generation == generation &&
+      _m.remoteProfileFor(peerId)?.capabilities.transferChannelV1 == true;
+
+  @override
+  Future<bool> openFileReceive(int receiveId, FileReceiveSpec spec) {
+    final worker = _channels.worker;
+    if (worker == null) return Future<bool>.value(false);
+    // Only receives opened here report, so this is where they are heard.
+    worker.onFileReceiveEvent = _onEvent;
+    return worker.openFileReceive(receiveId, spec);
+  }
+
+  @override
+  Future<int?> closeFileReceive(int receiveId, {required bool flush}) =>
+      _channels.worker?.closeFileReceive(receiveId, flush: flush) ??
+      Future<int?>.value();
+
+  @override
+  Future<bool> forwardFileFrame(int receiveId, Uint8List frame) =>
+      _channels.worker?.forwardFileFrame(receiveId, frame) ??
+      Future<bool>.value(false);
+
+  void _onEvent(FileReceiveEvent event) {
+    // The frames it reports on count as the peer being there, as they do
+    // when they reach this isolate.
+    _m._pingTracker.noteInboundActivity(event.peerId);
+    if (event is FileReceiveRejected) {
+      _m._transferChannels.closePeer(
+        event.peerId,
+        kind: TransferChannelKind.bulk,
+      );
+    }
+    _m._transferEngine.handleFileReceiveEvent(event);
+  }
+}

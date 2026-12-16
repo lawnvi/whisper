@@ -1,6 +1,6 @@
 # 线程分工：主线程只管界面和信令
 
-> **状态：2026-12-16 设计稿。C 已做完，A 和 B 还没有。** 按 C → A → B 的顺序做，每做完一步，这页就改成「现在怎么工作」，量到的数写进 `docs/records/`。
+> **状态：2026-12-16 设计稿。C 已做完；A 做了收文件，发文件和文件夹还没有；B 还没有。** 按 C → A → B 的顺序做，每做完一步，这页就改成「现在怎么工作」，量到的数写进 `docs/records/`。
 
 起因和实测见 [2026-12-16 的记录](../records/2026-12-16-transfer-cpu-pointer.md)。一句话：接收端收文件时，CPU 大部分不是花在解密和校验上，而是花在把数据在线程之间搬来搬去、以及每次进度都重建整个界面上；而界面线程就是系统主线程，指针的注入也在上面，窗口一在前台，指针就掉帧。
 
@@ -18,7 +18,7 @@
 
 | 路径 | 现在在哪 | 问题 |
 | --- | --- | --- |
-| 收文件 | worker（`TransferDataIsolate`）收包、解密，`TransferableTypedData.fromList` 复制一份给主 isolate；主 isolate 用 `IncomingWritePipeline` 写盘，`ParallelStreamingChecksum` 再复制一份给校验 isolate | 每帧两次多余的复制和大块分配，回收器一直在忙；写盘和确认都要等主 isolate 有空 |
+| 收文件 | 两端都用 `/transfer` 时在传输 isolate 里校验、写盘、算校验（见下面 A 的「收」）；文件夹和只走 `/chat` 的对端仍是旧路径：worker 解密后复制一份给主 isolate，主 isolate 写盘，`ParallelStreamingChecksum` 再复制一份给校验 isolate | 文件夹还有每帧两次多余的复制 |
 | 发文件 | 主 isolate 在 `FileTransferEngine._sendFileTransferV3Window` 里限速、读盘、校验、组帧，`TransferDataIsolate.sendFrame` 复制给 worker 加密写出，等写完再读下一帧 | 界面一忙链路就空着；同样有复制 |
 | 进度 | 每 100 ms 一个 `TransferSnapshot`，经 `ISocketEvent.onTransferUpdated` 发给所有监听者 | 设备列表页（整个窗口的外壳）每次 `setState`，浮岛和会话页也跟着重建 |
 | 键鼠发送 | macOS 事件钩子在主线程的 run loop 上；Windows 钩子在自己的线程，但用 `PostMessage` 交回窗口线程；Linux 捕获线程把事件交回 GTK 主线程。三者都经方法通道 `onInputEvent` 进 Dart 主 isolate，再由 UDP 车道发出 | 主线程忙时事件排队，统计还看不到这一段 |
@@ -59,7 +59,12 @@
 
 协议不变，`/chat` 上的控制消息不变，没有 `/transfer` 能力的对端照旧走现在的路径。
 
-- **收。** worker 解密之后直接写盘（worker 自己打开 `RandomAccessFile`），同一块数据在 worker 里算 SHA-256（用系统实现，和现在一样），并记录写到了哪里。主 isolate 只收「确认到第几字节」「校验结果」「出错」，按现在的确认节奏（20 ms 空闲、1 秒或 32 MiB）发 `fileAck`，低频写断点到数据库。
+- **收（已做）。** 单个文件在传输 isolate 里收：
+  - 准备接收（`_sendFileTransferV3Ready`）时，两端都用 `/transfer`，就由 `file_transfer_worker_receive.dart` 在传输 isolate 里开一个 `FileReceiveSession`（`lib/socket/transfer_file_receive.dart`）。通道是发送方开始发时才建的，所以看的是双方能力，不是通道在不在。
+  - 会话自己打开临时文件，先把已有的部分算进 SHA-256，然后逐帧按 `WireInputPolicy.validateFileData` 的规则查序号、偏移、长度和标志。查过的帧从解密出来的那块内存直接写盘、算校验，不再复制给主 isolate。什么时候落盘并请主 isolate 确认，用的是同一个 `IncomingAckClock`。
+  - 主 isolate 只收几种消息：进度（最多每 100 ms 一次）；「到这里已落盘」（写数据库、发 `fileAck`）；「收完了，校验值是这个」（照旧核对后发布）；写盘出错；帧乱了序（关掉这个对端的 bulk 通道，和自己收到坏帧时一样）。这些都在这个传输的操作锁里处理，和暂停、取消、出错互斥。凡是主 isolate 原来要关文件的地方（`_closeReceivingTransferFile`），都先关传输 isolate 里的会话、等它写完。
+  - 帧要是经 `/chat` 或别的通道到了主 isolate，主 isolate 转交给会话，由会话检查和写盘。文件夹仍走旧路径。
+  - 实测见 [2026-12-16 收文件进传输 isolate](../records/2026-12-16-receive-in-transfer-isolate.md)：每收 1 GiB，主线程从 8.3 降到 5.8 CPU 秒；整个进程没变（36–37），剩下的开销在传输 isolate 里，下一步用 profile 版找。
 - **发。** worker 自己读盘、组帧、加密、写出，读缓冲区复用。`TransferPacer` 留在主 isolate（它要看 `LinkDelay`），只把允许的速率和窗口告诉 worker，速率变化本来就最多每 40 ms 一次；worker 按这个速率自己放行。
 - **文件夹。** 文件夹的读写流（`folder_transfer_source.dart`、`folder_transfer_sink.dart`、`folder_write_pool.dart`）改成直接和传输 isolate 对接，不经过主 isolate。具体接法实现时定。
 - **安卓选的文件。** 现在通过平台通道按段读（`AndroidContentUriTransferSource`），后台 isolate 用不了平台通道。改成在主 isolate 打开一次，拿到文件描述符交给 worker 读；拿不到的退回现在的路径。
