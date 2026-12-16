@@ -18,6 +18,7 @@ import 'package:whisper/socket/no_delay_socket.dart';
 import 'package:whisper/socket/packet_byte_transport.dart';
 import 'package:whisper/socket/session_upgrade_token_registry.dart';
 import 'package:whisper/socket/transfer_file_receive.dart';
+import 'package:whisper/socket/transfer_file_send.dart';
 import 'package:whisper/socket/transfer_channel_protocol.dart';
 import 'package:whisper/socket/whisper_frame_v3.dart';
 import 'package:whisper/socket/whisper_ports.dart';
@@ -175,8 +176,10 @@ final class TransferDataIsolate {
       <int, Completer<TransferDataDialResult>>{};
   final Map<int, Completer<bool>> _pendingSends = <int, Completer<bool>>{};
   final Map<int, _PendingClaim> _pendingClaims = <int, _PendingClaim>{};
-  final Map<int, Completer<FileReceiveAnswer?>> _pendingFileReceives =
-      <int, Completer<FileReceiveAnswer?>>{};
+
+  /// Answers to file receive and file send commands, by request.
+  final Map<int, Completer<Object?>> _pendingAnswers =
+      <int, Completer<Object?>>{};
 
   /// Port the worker isolate's `/transfer` server is listening on (0 until
   /// [start] completes).
@@ -284,13 +287,22 @@ final class TransferDataIsolate {
     return completer.future;
   }
 
-  /// Sends one complete `WhisperFrameV3` payload over [channelId] zero-copy
-  /// via [TransferableTypedData]. Resolves ONLY AFTER the worker's
-  /// `WebSocket.addStream` completes (real kernel socket backpressure).
+  /// The bytes [frame] puts on a channel, for [sendFrame].
+  static int frameBytes(Object frame) => frame is WorkerFileFrame
+      ? WhisperFrameV3.headerLength + frame.length
+      : (frame as Uint8List).length;
+
+  /// Sends one complete `WhisperFrameV3` over [channelId]: its bytes, moved
+  /// zero-copy via [TransferableTypedData], or a [WorkerFileFrame] read here.
+  /// Resolves ONLY AFTER the worker's `WebSocket.addStream` completes (real
+  /// kernel socket backpressure).
   Future<bool> sendFrame({
     required int channelId,
-    required Uint8List encodedFrame,
+    required Object encodedFrame,
   }) {
+    if (encodedFrame is WorkerFileFrame) {
+      return _sendFileFrame(channelId, encodedFrame);
+    }
     final worker = _worker;
     if (worker == null || _closed) {
       return Future<bool>.value(false);
@@ -302,7 +314,9 @@ final class TransferDataIsolate {
       _SendFrame(
         requestId: requestId,
         channelId: channelId,
-        data: TransferableTypedData.fromList(<Uint8List>[encodedFrame]),
+        data: TransferableTypedData.fromList(<Uint8List>[
+          encodedFrame as Uint8List,
+        ]),
       ),
     );
     return completer.future;
@@ -358,17 +372,52 @@ final class TransferDataIsolate {
       ))?.ok ??
       false;
 
-  Future<FileReceiveAnswer?> _askFileReceive(Object Function(int) command) {
+  Future<FileReceiveAnswer?> _askFileReceive(Object Function(int) command) =>
+      _ask<FileReceiveAnswer>(command);
+
+  Future<T?> _ask<T extends Object>(Object Function(int) command) async {
     final worker = _worker;
-    if (worker == null || _closed) {
-      return Future<FileReceiveAnswer?>.value();
-    }
+    if (worker == null || _closed) return null;
     final requestId = ++_nextRequestId;
-    final completer = Completer<FileReceiveAnswer?>();
-    _pendingFileReceives[requestId] = completer;
+    final completer = Completer<Object?>();
+    _pendingAnswers[requestId] = completer;
     worker.send(command(requestId));
-    return completer.future;
+    final answer = await completer.future;
+    return answer is T ? answer : null;
   }
+
+  /// Opens a file to send in the worker: true once it can send frames.
+  Future<bool> openFileSend(int sendId, FileSendSpec spec) async =>
+      (await _ask<FileSendAnswer>(
+        (id) => FileSendOpen(id, sendId, spec),
+      ))?.ok ??
+      false;
+
+  /// Has the worker read, frame and send one frame of an open file. A file
+  /// that cannot be read throws, as reading it here would.
+  Future<bool> _sendFileFrame(int channelId, WorkerFileFrame frame) async {
+    final answer = await _ask<FileSendAnswer>(
+      (id) => FileSendFrame(
+        id,
+        channelId: channelId,
+        sendId: frame.sendId,
+        transferId: frame.transferId,
+        offset: frame.offset,
+        length: frame.length,
+        sequence: frame.sequence,
+      ),
+    );
+    if (answer != null && answer.sourceFailed) {
+      throw const FileSystemException('transfer source read failed');
+    }
+    return answer?.ok ?? false;
+  }
+
+  Future<String?> fileSendDigest(int sendId) async =>
+      (await _ask<FileSendAnswer>((id) => FileSendDigest(id, sendId)))?.digest;
+
+  Future<void> closeFileSend(int sendId) =>
+      _ask<FileSendAnswer>((id) => FileSendClose(id, sendId));
 
   Future<void> close() async {
     if (_closed) {
@@ -395,10 +444,10 @@ final class TransferDataIsolate {
       pending.release();
     }
     _pendingClaims.clear();
-    for (final completer in _pendingFileReceives.values) {
+    for (final completer in _pendingAnswers.values) {
       if (!completer.isCompleted) completer.complete(null);
     }
-    _pendingFileReceives.clear();
+    _pendingAnswers.clear();
     _receive?.close();
     _receive = null;
     _isolate?.kill(priority: Isolate.immediate);
@@ -408,7 +457,9 @@ final class TransferDataIsolate {
   void _handleWorkerMessage(Object? message) {
     switch (message) {
       case FileReceiveAnswer():
-        _pendingFileReceives.remove(message.requestId)?.complete(message);
+        _pendingAnswers.remove(message.requestId)?.complete(message);
+      case FileSendAnswer():
+        _pendingAnswers.remove(message.requestId)?.complete(message);
       case FileReceiveEvent():
         onFileReceiveEvent?.call(message);
       case _DialResult():

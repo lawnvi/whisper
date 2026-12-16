@@ -52,6 +52,7 @@ import 'package:whisper/socket/transfer_channel_manager.dart';
 import 'package:whisper/socket/transfer_channel_protocol.dart';
 import 'package:whisper/socket/transfer_data_isolate.dart';
 import 'package:whisper/socket/transfer_file_receive.dart';
+import 'package:whisper/socket/transfer_file_send.dart';
 import 'package:whisper/socket/socket_admission.dart';
 import 'package:whisper/socket/socket_events.dart';
 export 'package:whisper/socket/socket_events.dart';
@@ -329,9 +330,11 @@ class WsSvrManager {
   HttpServer? _serverClosing;
   final TransferAckWatchdog? _transferAckWatchdog;
   final List<Duration>? _transferRetryDelays;
+  late final _TransferFileWorker _fileWorker = _TransferFileWorker(this);
   late final FileTransferEngine _transferEngine = FileTransferEngine(
     currentConnectionBinding: _peers.currentBinding,
-    incomingFileWorker: _TransferFileWorker(this),
+    incomingFileWorker: _fileWorker,
+    outgoingFileWorker: _fileWorker,
     outgoingPacerFor: _transferPacing.forTransfer,
     incomingFlowLimitsFor: (transferId) =>
         _remoteClipboardTransfer.carriesTransfer(transferId)

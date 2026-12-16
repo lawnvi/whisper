@@ -33,6 +33,7 @@ import 'package:whisper/socket/incoming_transfer_parts.dart';
 import 'package:whisper/socket/transfer_outcomes.dart';
 import 'package:whisper/socket/transfer_checksum_prefix.dart';
 import 'package:whisper/socket/transfer_file_receive.dart';
+import 'package:whisper/socket/transfer_file_send.dart';
 import 'package:whisper/socket/outgoing_progress_hub.dart';
 import 'package:whisper/socket/outgoing_window_pump.dart';
 import 'package:whisper/socket/peer_transfer_runtime.dart';
@@ -48,6 +49,7 @@ import 'package:whisper/state/peer_profile.dart';
 part 'file_transfer_bulk_recovery.dart';
 part 'file_transfer_outgoing_ack.dart';
 part 'file_transfer_worker_receive.dart';
+part 'file_transfer_worker_send.dart';
 
 enum _IncomingReadyResult { retained, sendFailed, unavailable }
 
@@ -112,6 +114,7 @@ class FileTransferEngine {
     Duration folderQuietLimit = const Duration(minutes: 5),
     int? folderWriteWorkers,
     IncomingFileWorker? incomingFileWorker,
+    OutgoingFileWorker? outgoingFileWorker,
     LocalDatabase Function() database = LocalDatabase.new,
   }) : _currentConnectionBinding = currentConnectionBinding,
        _authenticatedIdentityHashForConnection =
@@ -163,6 +166,7 @@ class FileTransferEngine {
        _folderQuietLimit = folderQuietLimit,
        _folderWriteWorkers = folderWriteWorkers ?? defaultFolderWriteWorkers(),
        _incomingFileWorker = incomingFileWorker,
+       _outgoingFileWorker = outgoingFileWorker,
        _database = database;
 
   static const int defaultTransferChunkSize = fileTransferV3FramePayloadSize;
@@ -247,6 +251,12 @@ class FileTransferEngine {
   final Map<String, _WorkerReceive> _workerReceives =
       <String, _WorkerReceive>{};
   int _lastWorkerReceiveId = 0;
+
+  /// Where files sent over `/transfer` are read: transfer id to send id, 0
+  /// for one this isolate reads.
+  final OutgoingFileWorker? _outgoingFileWorker;
+  final Map<String, int> _workerSends = <String, int>{};
+  int _lastWorkerSendId = 0;
 
   /// What a file received in the transfer isolate reports.
   void handleFileReceiveEvent(FileReceiveEvent event) =>
@@ -1687,6 +1697,7 @@ class FileTransferEngine {
     _outgoingTransferSequences.remove(transferId);
     _outgoingFlows.remove(transferId);
     await _outgoingChecksums.remove(transferId)?.dispose();
+    await _closeWorkerSend(transferId);
     await _closeOutgoingTransferSource(transferId);
     _outgoingConnectionBindings.remove(transferId);
   }
@@ -1910,7 +1921,7 @@ class FileTransferEngine {
 
   Future<bool> _sendPreparedFileTransferV3FrameTo(
     String peerId,
-    AuthenticatedPayloadBuffer buffer, {
+    Object frame, {
     required TransferConnectionBinding connection,
   }) async {
     if (connection.peerId != peerId) {
@@ -1918,9 +1929,13 @@ class FileTransferEngine {
     }
     final enqueue = _enqueueBytesToConnection;
     if (enqueue != null) {
-      return enqueue(connection, buffer);
+      return enqueue(connection, frame);
     }
-    return _sendBytesToConnection(connection, buffer.payload);
+    final buffer = frame is WorkerFileFrame ? await frame.readHere() : frame;
+    return _sendBytesToConnection(
+      connection,
+      (buffer as AuthenticatedPayloadBuffer).payload,
+    );
   }
 
   bool _isSessionCurrent(void Function() requireCurrent) {
@@ -2584,7 +2599,8 @@ class FileTransferEngine {
     if (cursor < durableOffset || cursor > windowEnd) {
       cursor = durableOffset;
     }
-    final checksumState = transfer.checksumValue.isEmpty
+    final workerSend = await _workerSendFor(transfer, source, connection);
+    final checksumState = transfer.checksumValue.isEmpty && workerSend == null
         ? await _outgoingChecksumStateFor(
             transfer, source, requiredOffset: cursor)
         : null;
@@ -2614,14 +2630,20 @@ class FileTransferEngine {
           return cursor;
         }
       }
-      final buffer = AuthenticatedPayloadBuffer.allocate(
-        WhisperFrameV3.headerLength + length,
-        isValid: isAttemptValid,
-      );
-      final payload = Uint8List.sublistView(
-        buffer.payload, WhisperFrameV3.headerLength);
-      final readLength = await readTransferSourceRangeInto(
-        source, payload, destinationOffset: 0, sourceOffset: cursor, length: length);
+      // Read here only when the transfer isolate does not send this file.
+      final buffer = workerSend == null
+          ? AuthenticatedPayloadBuffer.allocate(
+              WhisperFrameV3.headerLength + length,
+              isValid: isAttemptValid,
+            )
+          : null;
+      final payload = buffer == null
+          ? null
+          : Uint8List.sublistView(buffer.payload, WhisperFrameV3.headerLength);
+      final readLength = payload == null
+          ? length
+          : await readTransferSourceRangeInto(
+              source, payload, destinationOffset: 0, sourceOffset: cursor, length: length);
       if (_transferRuntime.activeOutgoingFor(transfer.peerUid) !=
               transfer.transferId ||
           !isAttemptValid() ||
@@ -2643,28 +2665,34 @@ class FileTransferEngine {
           'Unexpected EOF while reading transfer frame',
         );
       }
-      final frame = WhisperFrameV3(
-        type: WhisperFrameType.fileData,
-        transferId: transfer.transferId,
-        offset: cursor,
-        sequence: sequence,
-        payload: payload,
-      );
-      frame.writeHeaderInto(buffer.payload);
-      if (checksumState != null) {
-        final payloadEnd = cursor + payload.length;
-        if (checksumState.offset == cursor) {
-          await checksumState.checksum.add(payload);
-          checksumState.offset = payloadEnd;
-        } else if (checksumState.offset < payloadEnd) {
-          throw StateError('Outgoing checksum stream is not contiguous');
+      final Object outgoing;
+      if (buffer == null || payload == null) {
+        outgoing = _workerFrame(workerSend!, transfer, source,
+            offset: cursor, length: length, sequence: sequence, isValid: isAttemptValid);
+      } else {
+        WhisperFrameV3(
+          type: WhisperFrameType.fileData,
+          transferId: transfer.transferId,
+          offset: cursor,
+          sequence: sequence,
+          payload: payload,
+        ).writeHeaderInto(buffer.payload);
+        if (checksumState != null) {
+          final payloadEnd = cursor + payload.length;
+          if (checksumState.offset == cursor) {
+            await checksumState.checksum.add(payload);
+            checksumState.offset = payloadEnd;
+          } else if (checksumState.offset < payloadEnd) {
+            throw StateError('Outgoing checksum stream is not contiguous');
+          }
         }
+        outgoing = buffer;
       }
       // Sent once handed over: the receiver may answer it first.
-      _outgoingWindowEndOffsets[transfer.transferId] = cursor + payload.length;
+      _outgoingWindowEndOffsets[transfer.transferId] = cursor + length;
       final sent = await _sendPreparedFileTransferV3FrameTo(
         transfer.peerUid,
-        buffer,
+        outgoing,
         connection: connection,
       );
       if (!sent) {
@@ -2676,7 +2704,7 @@ class FileTransferEngine {
         }
         throw StateError('generation-bound transfer send failed');
       }
-      cursor += payload.length;
+      cursor += length;
       pacer?.sent(transfer.transferId, cursor);
       sequence++;
       _outgoingWindowEndOffsets[transfer.transferId] = cursor;
@@ -3171,6 +3199,8 @@ class FileTransferEngine {
       if (await source.length() != transfer.size) {
         return '';
       }
+      final fromWorker = await _workerSendDigest(transfer.transferId);
+      if (fromWorker != null) return fromWorker;
       final state = await _outgoingChecksumStateFor(
         transfer,
         source,
@@ -4577,6 +4607,9 @@ class FileTransferEngine {
     _outgoingProgress.clear();
     _outgoingFlows.clear();
     _incomingFlows.clear();
+    for (final transferId in _workerSends.keys.toList(growable: false)) {
+      await _closeWorkerSend(transferId);
+    }
     for (final checksum in _outgoingChecksums.values) {
       await checksum.dispose();
     }

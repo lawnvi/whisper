@@ -453,7 +453,11 @@ final class _TransferChannelHost implements TransferChannelHost {
   Future<bool> sendFallbackOnChat(
     TransferConnectionBinding binding,
     Object payload,
-  ) => _m._peers.sendToAwaitedIfCurrent(binding, payload);
+  ) async => _m._peers.sendToAwaitedIfCurrent(
+    binding,
+    // Over `/chat` a file frame is read here, as any frame was before.
+    payload is WorkerFileFrame ? await payload.readHere() : payload,
+  );
 
   @override
   Future<void> handleInboundFrame(TransferDataInboundFrame frame) =>
@@ -500,7 +504,8 @@ final class _TransferClaimBroker implements TransferClaimBroker {
 
 /// The transfer isolate as the file transfer engine sees it: files whose
 /// data arrives there are written there.
-final class _TransferFileWorker implements IncomingFileWorker {
+final class _TransferFileWorker
+    implements IncomingFileWorker, OutgoingFileWorker {
   _TransferFileWorker(this._m);
 
   final WsSvrManager _m;
@@ -531,6 +536,22 @@ final class _TransferFileWorker implements IncomingFileWorker {
   Future<bool> forwardFileFrame(int receiveId, Uint8List frame) =>
       _channels.worker?.forwardFileFrame(receiveId, frame) ??
       Future<bool>.value(false);
+
+  @override
+  bool sendsFilesTo(String peerId, int generation) =>
+      receivesFilesFrom(peerId, generation);
+
+  @override
+  Future<bool> openFileSend(int sendId, FileSendSpec spec) =>
+      _channels.worker?.openFileSend(sendId, spec) ?? Future<bool>.value(false);
+
+  @override
+  Future<String?> fileSendDigest(int sendId) =>
+      _channels.worker?.fileSendDigest(sendId) ?? Future<String?>.value();
+
+  @override
+  Future<void> closeFileSend(int sendId) =>
+      _channels.worker?.closeFileSend(sendId) ?? Future<void>.value();
 
   void _onEvent(FileReceiveEvent event) {
     // The frames it reports on count as the peer being there, as they do

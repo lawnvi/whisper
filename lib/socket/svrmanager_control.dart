@@ -356,8 +356,13 @@ extension WsSvrManagerControl on WsSvrManager {
     TransferConnectionBinding binding,
     Object payload,
   ) {
-    final Uint8List bytes;
-    if (payload is AuthenticatedPayloadBuffer) {
+    final Object bytes;
+    if (payload is WorkerFileFrame) {
+      if (payload.isValid?.call() == false) {
+        return Future<bool>.value(false);
+      }
+      bytes = payload;
+    } else if (payload is AuthenticatedPayloadBuffer) {
       if (payload.isValid?.call() == false) {
         return Future<bool>.value(false);
       }

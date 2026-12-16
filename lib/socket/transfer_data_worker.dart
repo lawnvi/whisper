@@ -41,6 +41,7 @@ final class _TransferWorkerRuntime {
   final Map<int, Completer<bool>> _claimConsumes = <int, Completer<bool>>{};
   final Map<int, FileReceiveSession> _fileReceives =
       <int, FileReceiveSession>{};
+  final Map<int, FileSendSession> _fileSends = <int, FileSendSession>{};
 
   int nextChannelId() => ++_nextChannelId;
 
@@ -79,6 +80,14 @@ final class _TransferWorkerRuntime {
         _claimLookups.remove(message.requestId)?.complete(message.claim);
       case _ConsumeAnswer():
         _claimConsumes.remove(message.requestId)?.complete(message.consumed);
+      case FileSendOpen():
+        unawaited(_openFileSend(message));
+      case FileSendFrame():
+        _sendFileFrame(message);
+      case FileSendDigest():
+        unawaited(_fileSendDigest(message));
+      case FileSendClose():
+        unawaited(_closeFileSend(message));
       case FileReceiveOpen():
         unawaited(_openFileReceive(message));
       case FileReceiveClose():
@@ -280,6 +289,71 @@ final class _TransferWorkerRuntime {
     }
   }
 
+  Future<void> _openFileSend(FileSendOpen command) async {
+    try {
+      final session = await FileSendSession.open(command.spec);
+      if (_shuttingDown) {
+        await session.close();
+        _main.send(FileSendAnswer(command.requestId, ok: false));
+        return;
+      }
+      await _fileSends.remove(command.sendId)?.close();
+      _fileSends[command.sendId] = session;
+      _main.send(FileSendAnswer(command.requestId, ok: true));
+    } on Object {
+      _main.send(FileSendAnswer(command.requestId, ok: false));
+    }
+  }
+
+  /// Queues a frame of an open file on its channel; it is read when its
+  /// turn to go comes, so it never waits in memory.
+  void _sendFileFrame(FileSendFrame command) {
+    final session = _fileSends[command.sendId];
+    final channel = _channels[command.channelId];
+    if (session == null || channel == null || channel.isClosed) {
+      _main.send(FileSendAnswer(command.requestId, ok: false));
+      return;
+    }
+    channel.enqueue(
+      _PendingWorkerSend.produced(
+        command.requestId,
+        () => session.frame(
+          transferId: command.transferId,
+          offset: command.offset,
+          length: command.length,
+          sequence: command.sequence,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _fileSendDigest(FileSendDigest command) async {
+    String? digest;
+    try {
+      digest = await _fileSends[command.sendId]?.digest();
+    } on Object {
+      digest = null;
+    }
+    _main.send(
+      FileSendAnswer(command.requestId, ok: digest != null, digest: digest),
+    );
+  }
+
+  Future<void> _closeFileSend(FileSendClose command) async {
+    await _fileSends.remove(command.sendId)?.close();
+    _main.send(FileSendAnswer(command.requestId, ok: true));
+  }
+
+  /// Answers the main isolate for a frame that went, or did not.
+  void _answerSend(_PendingWorkerSend item, {required bool ok}) {
+    if (_shuttingDown) return;
+    if (item.produce == null) {
+      _main.send(_SendAck(item.requestId, ok));
+    } else {
+      _main.send(FileSendAnswer(item.requestId, ok: ok));
+    }
+  }
+
   Future<void> _openFileReceive(FileReceiveOpen command) async {
     try {
       final session = await FileReceiveSession.open(
@@ -336,12 +410,6 @@ final class _TransferWorkerRuntime {
     return false;
   }
 
-  void _sendAck(int requestId, bool ok) {
-    if (!_shuttingDown) {
-      _main.send(_SendAck(requestId, ok));
-    }
-  }
-
   void _deliverInbound(_TransferWorkerChannel channel, Uint8List clearText) {
     if (_shuttingDown) {
       return;
@@ -372,6 +440,10 @@ final class _TransferWorkerRuntime {
       await session.close(flush: true);
     }
     _fileReceives.clear();
+    for (final session in _fileSends.values.toList(growable: false)) {
+      await session.close();
+    }
+    _fileSends.clear();
     for (final channel in _channels.values.toList(growable: false)) {
       await channel.close(expected: true, reason: 'shutdown');
     }
@@ -380,11 +452,17 @@ final class _TransferWorkerRuntime {
   }
 }
 
+/// A frame waiting on a channel: bytes from the main isolate, or a frame
+/// of a file sent from here, read when its turn comes.
 final class _PendingWorkerSend {
-  const _PendingWorkerSend(this.requestId, this.data);
+  const _PendingWorkerSend(this.requestId, TransferableTypedData this.data)
+    : produce = null;
+
+  const _PendingWorkerSend.produced(this.requestId, this.produce) : data = null;
 
   final int requestId;
-  final TransferableTypedData data;
+  final TransferableTypedData? data;
+  final Future<Uint8List> Function()? produce;
 }
 
 final class _TransferWorkerChannel {
@@ -433,12 +511,15 @@ final class _TransferWorkerChannel {
     );
   }
 
-  void enqueueSend(int requestId, TransferableTypedData data) {
+  void enqueueSend(int requestId, TransferableTypedData data) =>
+      enqueue(_PendingWorkerSend(requestId, data));
+
+  void enqueue(_PendingWorkerSend item) {
     if (_closed) {
-      runtime._sendAck(requestId, false);
+      runtime._answerSend(item, ok: false);
       return;
     }
-    _outbound.add(_PendingWorkerSend(requestId, data));
+    _outbound.add(item);
     if (!_pumping) {
       unawaited(_pumpOutbound());
     }
@@ -450,18 +531,32 @@ final class _TransferWorkerChannel {
     try {
       while (_outbound.isNotEmpty && !_closed) {
         final item = _outbound.removeFirst();
+        final Uint8List plaintext;
+        final produce = item.produce;
+        if (produce == null) {
+          plaintext = item.data!.materialize().asUint8List();
+        } else {
+          try {
+            plaintext = await produce();
+          } on Object {
+            // The file, not the channel: the channel carries on.
+            runtime._main.send(
+              FileSendAnswer(item.requestId, ok: false, sourceFailed: true),
+            );
+            continue;
+          }
+        }
         try {
-          final plaintext = item.data.materialize().asUint8List();
           final sealed = encoder.encode(plaintext);
           await ws.sink
               .addStream(Stream<Object>.value(sealed))
               .timeout(_writerTimeout(sealed.length));
           // Ack strictly AFTER addStream completes so the main-isolate
           // TransferPacer observes real kernel-socket backpressure.
-          runtime._sendAck(item.requestId, !_closed);
+          runtime._answerSend(item, ok: !_closed);
         } on Object {
           await close(expected: false, reason: 'writer_failure');
-          runtime._sendAck(item.requestId, false);
+          runtime._answerSend(item, ok: false);
           break;
         }
       }
@@ -522,7 +617,7 @@ final class _TransferWorkerChannel {
     runtime._onChannelClosed(this, expected: _expectedClose, reason: reason);
     while (_outbound.isNotEmpty) {
       final dropped = _outbound.removeFirst();
-      runtime._sendAck(dropped.requestId, false);
+      runtime._answerSend(dropped, ok: false);
     }
     try {
       await sub?.cancel();

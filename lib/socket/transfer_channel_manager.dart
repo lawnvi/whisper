@@ -288,18 +288,19 @@ final class TransferChannelManager {
   }
 
   /// Sends one encoded `WhisperFrameV3` (`fileData`, `browseData`, or
-  /// `browseWrite`) over `(binding.peerId, binding.generation, kind)`.
-  ///
+  /// `browseWrite`), or a `WorkerFileFrame` the transfer isolate reads itself,
+  /// over `(binding.peerId, binding.generation, kind)`.
   /// Lazily establishes the `/transfer` channel on first use when both peers
   /// support `transferChannelV1`; seamlessly falls back to `/chat` if the peer
   /// does not support it or if both forward dial and reverse dial-back fail.
   Future<bool> sendFrame({
     required TransferConnectionBinding binding,
     required TransferChannelKind kind,
-    required Uint8List encodedFrame,
+    required Object encodedFrame,
     Object? fallbackPayload,
     bool paced = false,
   }) async {
+    final bytes = TransferDataIsolate.frameBytes(encodedFrame);
     if (!_shouldUseTransferChannel(binding)) {
       return _host.sendFallbackOnChat(binding, fallbackPayload ?? encodedFrame);
     }
@@ -318,7 +319,7 @@ final class TransferChannelManager {
     final admitted = await _acquireSendSlot(
       slot,
       channelId: channelId,
-      byteLength: encodedFrame.length,
+      byteLength: bytes,
       paced: paced,
     );
     if (!admitted) {
@@ -339,8 +340,8 @@ final class TransferChannelManager {
       return sent;
     } finally {
       slot.inflightSends = slot.inflightSends > 0 ? slot.inflightSends - 1 : 0;
-      slot.inflightBytes = slot.inflightBytes >= encodedFrame.length
-          ? slot.inflightBytes - encodedFrame.length
+      slot.inflightBytes = slot.inflightBytes >= bytes
+          ? slot.inflightBytes - bytes
           : 0;
       slot.wakeSendWaiters();
     }
