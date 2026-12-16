@@ -70,6 +70,7 @@ enum RemoteInputFfi {
 
   private static let lock = NSLock()
   private static var captureCallback: CaptureCallback?
+  static weak var plugin: RemoteInputPlugin?
 
   /// Null stops the calls; once this returns none is running.
   static let setCaptureCallback: @convention(c) (UnsafeRawPointer?) -> Void = {
@@ -84,6 +85,33 @@ enum RemoteInputFfi {
   static let freeBuffer: @convention(c) (UnsafeMutableRawPointer?) -> Void = {
     pointer in
     free(pointer)
+  }
+
+  /// Injects one event on the calling thread (the realtime isolate's): one
+  /// buffer holding the session id, the event type and the payload, of the
+  /// three lengths given. 0 when done; 1 when it could not be.
+  static let injectEvent: @convention(c) (
+    UnsafePointer<UInt8>?, Int32, Int32, Int32, Int64
+  ) -> Int32 = { buffer, sessionLength, typeLength, payloadLength, timestamp in
+    guard let buffer, let plugin = RemoteInputFfi.plugin,
+          sessionLength >= 0, typeLength >= 0, payloadLength >= 0 else {
+      return 1
+    }
+    let session = Int(sessionLength), type = Int(typeLength)
+    let sessionId = String(
+      decoding: UnsafeBufferPointer(start: buffer, count: session),
+      as: UTF8.self)
+    let eventType = String(
+      decoding: UnsafeBufferPointer(start: buffer + session, count: type),
+      as: UTF8.self)
+    let payload = Data(
+      bytes: buffer + session + type,
+      count: Int(payloadLength))
+    return plugin.injectNow(
+      sessionId: sessionId,
+      eventType: eventType,
+      payload: payload,
+      timestampMicros: timestamp) == nil ? 0 : 1
   }
 
   /// False when nothing took it: the caller sends it the old way.
@@ -137,6 +165,7 @@ enum RemoteInputFfi {
       "version": 1,
       "setCaptureCallback": address(setCaptureCallback),
       "freeBuffer": address(freeBuffer),
+      "injectEvent": address(injectEvent),
     ]
   }
 }

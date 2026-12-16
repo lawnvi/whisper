@@ -210,6 +210,8 @@ class _Module implements RealtimeModule {
   final Map<String, bool> _told = {};
   Timer? _relay;
   _CaptureFeed? _feed;
+  RemoteInputInject? _inject;
+  final Map<String, _SinkSession> _sinks = {};
   late final RemoteInputSourceRouter _router = RemoteInputSourceRouter(
     sourcePlatform: () => Platform.isMacOS
         ? RemoteInputPlatformKind.macos
@@ -255,6 +257,41 @@ class _Module implements RealtimeModule {
       case _NativeCapture():
         _feed ??= _CaptureFeed(message, _captured);
         _main.send(_Reply(message.id, null));
+      case _NativeInject(:final id, :final injectEvent, :final inject):
+        _inject = inject ?? _inject ?? _NativeInjector(injectEvent).inject;
+        _main.send(_Reply(id, null));
+      case _OpenSink():
+        final sessionId = message.routing.sessionId;
+        _sinks.remove(sessionId)?.close();
+        _sinks[sessionId] = _SinkSession(this, message);
+        _watch();
+      case _SinkPacket(:final sessionId, :final packet):
+        _sinks[sessionId]?.take(packet);
+      case _SinkRouting(:final routing):
+        _sinks[routing.sessionId]?.pipeline.routing = routing;
+      case _SinkScroll(:final sessionId, :final multiplier):
+        _sinks[sessionId]?.pipeline.scrollMultiplier = multiplier;
+      case _SinkClose(:final sessionId):
+        _sinks.remove(sessionId)?.close();
+        _watch();
+      case _SinkView(:final id, :final sessionId):
+        final pipeline = _sinks[sessionId]?.pipeline;
+        _main.send(
+          _Reply(id, (
+            pipeline?.isEarlyEdgeRelease(
+                  releaseSequence: message.release,
+                  activationSequence: message.activation,
+                ) ??
+                false,
+            pipeline?.latestPacketSequence ?? 0,
+            pipeline?.latestActivationSequence ?? 0,
+            pipeline?.activeEdgeMapping,
+          )),
+        );
+      case _PasteAnswer(:final sessionId):
+        _sinks[sessionId]?.answerPaste(message);
+      case _PasteReplay(:final sessionId):
+        _sinks[sessionId]?.replayPaste(message);
       default:
         return false;
     }
@@ -291,11 +328,27 @@ class _Module implements RealtimeModule {
       channelBinding: answer.channelBinding,
       sessionId: sessionId,
       peerId: answer.peerId,
-      onData: (bytes) => _main.send(_LaneData(sessionId, bytes)),
+      onData: (bytes) {
+        // Into the pipeline here when the session has one; else to the
+        // main isolate's.
+        final sink = _sinks[sessionId];
+        if (sink == null) {
+          _main.send(_LaneData(sessionId, bytes));
+          return;
+        }
+        final RemoteInputPacketFrame packet;
+        try {
+          packet = RemoteInputPacketFrame.decode(bytes);
+        } on FormatException {
+          return;
+        }
+        sink.take(packet, viaLane: true);
+      },
     );
     if (lane == null) return;
     _answers.remove(sessionId)?.close();
     _answers[sessionId] = lane;
+    _sinks[sessionId]?.hadLane = true;
     _watch();
   }
 
@@ -341,7 +394,8 @@ class _Module implements RealtimeModule {
   /// While anything goes or comes, tells the main isolate that it does
   /// (a transfer holds back for it) and how the answering lanes are.
   void _watch() {
-    final busy = _transports.isNotEmpty || _answers.isNotEmpty;
+    final busy =
+        _transports.isNotEmpty || _answers.isNotEmpty || _sinks.isNotEmpty;
     if (!busy) {
       _relay?.cancel();
       _relay = null;

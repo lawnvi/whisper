@@ -114,7 +114,15 @@ class RemoteInputPlatform {
     _localPasteHandler = handler;
   }
 
+  Future<Map<String, Object?>?>? _entryPoints;
   Future<void>? _captureFeed;
+
+  /// The native functions the realtime isolate calls directly (capture's
+  /// callback, injection), asked once; null where there are none yet.
+  Future<Map<String, Object?>?> ffiEntryPoints() => _entryPoints ??= _channel
+      .invokeMapMethod<String, Object?>('ffiEntryPoints')
+      .then<Map<String, Object?>?>((entry) => entry)
+      .catchError((Object _) => null);
 
   /// Where the realtime isolate runs and native capture can hand it events
   /// directly, has it do so, once; what it does not route comes back to
@@ -122,18 +130,12 @@ class RemoteInputPlatform {
   Future<void> _connectCaptureFeed() {
     if (!RemoteInputRealtime.shared.running) return Future<void>.value();
     return _captureFeed ??= () async {
-      try {
-        final entry = await _channel.invokeMapMethod<String, Object?>(
-          'ffiEntryPoints',
-        );
-        if (entry == null) return;
-        await RemoteInputRealtime.shared.attachCapture(
-          entry,
-          deliver: _inputEvents.add,
-        );
-      } on Object {
-        // This platform's capture has no direct way yet.
-      }
+      final entry = await ffiEntryPoints();
+      if (entry == null) return;
+      await RemoteInputRealtime.shared.attachCapture(
+        entry,
+        deliver: _inputEvents.add,
+      );
     }();
   }
 

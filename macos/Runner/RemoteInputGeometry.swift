@@ -8,17 +8,25 @@ import IOKit.hid
 /// Displays and their edges: bounds, segments of an edge, and where a
 /// point lands on them.
 extension RemoteInputPlugin {
-  /// All the desk's displays, from CoreGraphics so that the capture thread
-  /// can ask too; Whisper's own virtual displays are left out, as in
-  /// [deskScreens].
-  func virtualDisplayBounds() -> CGRect {
+  /// The desk's displays, from CoreGraphics so that capture and injection
+  /// can ask off the main thread; Whisper's own virtual displays are left
+  /// out, as in [deskScreens].
+  func deskDisplayBounds() -> [CGRect] {
     var count: UInt32 = 0
     var ids = [CGDirectDisplayID](repeating: 0, count: 32)
+    guard CGGetActiveDisplayList(UInt32(ids.count), &ids, &count) == .success
+    else {
+      return []
+    }
+    return ids.prefix(Int(count))
+      .filter { CGDisplayVendorNumber($0) != 0x5748 }
+      .map { CGDisplayBounds($0) }
+  }
+
+  func virtualDisplayBounds() -> CGRect {
     var bounds = CGRect.null
-    if CGGetActiveDisplayList(UInt32(ids.count), &ids, &count) == .success {
-      for id in ids.prefix(Int(count)) where CGDisplayVendorNumber(id) != 0x5748 {
-        bounds = bounds.union(CGDisplayBounds(id))
-      }
+    for display in deskDisplayBounds() {
+      bounds = bounds.union(display)
     }
     if bounds.isNull || bounds.isEmpty {
       return CGDisplayBounds(CGMainDisplayID())

@@ -58,6 +58,9 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
   let channel: FlutterMethodChannel
   /// Where capture runs and everything it keeps lives.
   let captureThread = RemoteInputCaptureThread()
+  /// Held by whatever touches injection: the method channel on the main
+  /// thread, or the realtime isolate's thread through [RemoteInputFfi].
+  let injectionLock = NSRecursiveLock()
   var captureSessionId = ""
   var injectionSessionId = ""
   var manualInjection = false
@@ -120,6 +123,34 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
   init(channel: FlutterMethodChannel) {
     self.channel = channel
     super.init()
+    RemoteInputFfi.plugin = self
+  }
+
+  /// Injects one event, on whichever thread holds [injectionLock]; the
+  /// code of an error, nil when done.
+  func injectNow(
+    sessionId: String,
+    eventType: String,
+    payload: Data,
+    timestampMicros: Int64
+  ) -> String? {
+    injectionLock.lock()
+    defer { injectionLock.unlock() }
+    if eventType == "textCommit" {
+      guard manualInjection, sessionId == injectionSessionId,
+            let object = try? JSONSerialization.jsonObject(with: payload),
+            let data = object as? [String: Any], let text = data["text"] as? String,
+            !text.isEmpty, text.utf8.count <= 4096, AXIsProcessTrusted() else {
+        return "invalid-text-commit"
+      }
+      return injectUnicodeText(text) ? nil : "text-injection-failed"
+    }
+    injectEvent(
+      sessionId: sessionId,
+      eventType: eventType,
+      payload: payload,
+      timestampMicros: timestampMicros)
+    return nil
   }
 
   deinit {
@@ -178,8 +209,41 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
       }
       result(nil)
 
+    case "injectEvent":
+      guard let args = call.arguments as? [String: Any],
+            let sessionId = args["sessionId"] as? String,
+            let eventType = args["eventType"] as? String,
+            let payload = payloadData(from: args["payload"]) else {
+        result(FlutterError(
+          code: "bad-arguments",
+          message: "injectEvent requires sessionId, eventType, and payload",
+          details: nil))
+        return
+      }
+      if let code = injectNow(
+        sessionId: sessionId,
+        eventType: eventType,
+        payload: payload,
+        timestampMicros: int64Value(args["timestampMicros"])) {
+        result(FlutterError(
+          code: code,
+          message: code == "text-injection-failed"
+            ? "Text injection failed" : "Text injection unavailable",
+          details: nil))
+        return
+      }
+      result(nil)
+
     case "ffiEntryPoints":
       result(RemoteInputFfi.entryPoints())
+
+    case "getDisplayTopology":
+      result(displayTopology())
+
+    case "startInjection", "updateInjectionRoutes", "stopInjection":
+      injectionLock.lock()
+      defer { injectionLock.unlock() }
+      handleInjection(call, result: result)
 
     case "pauseCapture":
       guard let args = call.arguments as? [String: Any],
@@ -213,6 +277,17 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
       }
       result(nil)
 
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  /// The injection calls, under [injectionLock].
+  private func handleInjection(
+    _ call: FlutterMethodCall,
+    result: @escaping FlutterResult
+  ) {
+    switch call.method {
     case "startInjection":
       guard let args = call.arguments as? [String: Any],
             let sessionId = args["sessionId"] as? String else {
@@ -268,48 +343,12 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
       injectionRoutes = injectionRoutes(from: args["mappings"])
       result(nil)
 
-    case "injectEvent":
-      guard let args = call.arguments as? [String: Any],
-            let sessionId = args["sessionId"] as? String,
-            let eventType = args["eventType"] as? String,
-            let payload = payloadData(from: args["payload"]) else {
-        result(FlutterError(
-          code: "bad-arguments",
-          message: "injectEvent requires sessionId, eventType, and payload",
-          details: nil))
-        return
-      }
-      if eventType == "textCommit" {
-        guard manualInjection, sessionId == injectionSessionId,
-              let object = try? JSONSerialization.jsonObject(with: payload),
-              let data = object as? [String: Any], let text = data["text"] as? String,
-              !text.isEmpty, text.utf8.count <= 4096, AXIsProcessTrusted() else {
-          result(FlutterError(code: "invalid-text-commit", message: "Text injection unavailable", details: nil))
-          return
-        }
-        guard injectUnicodeText(text) else {
-          result(FlutterError(code: "text-injection-failed", message: "Text injection failed", details: nil))
-          return
-        }
-        result(nil)
-        return
-      }
-      injectEvent(
-        sessionId: sessionId,
-        eventType: eventType,
-        payload: payload,
-        timestampMicros: int64Value(args["timestampMicros"]))
-      result(nil)
-
     case "stopInjection":
       if let args = call.arguments as? [String: Any],
          args["sessionId"] as? String == injectionSessionId {
         stopInjection()
       }
       result(nil)
-
-    case "getDisplayTopology":
-      result(displayTopology())
 
     default:
       result(FlutterMethodNotImplemented)

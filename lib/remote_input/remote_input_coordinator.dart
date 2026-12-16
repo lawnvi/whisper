@@ -18,6 +18,7 @@ import 'package:whisper/remote_input/remote_input_protocol.dart';
 import 'package:whisper/remote_input/remote_input_runtime_state.dart';
 import 'package:whisper/remote_input/remote_clipboard_paste_watch.dart';
 import 'package:whisper/remote_input/remote_clipboard_transfer.dart';
+import 'package:whisper/remote_input/realtime/remote_input_realtime.dart';
 import 'package:whisper/remote_input/remote_input_scroll.dart';
 import 'package:whisper/remote_input/remote_input_sink_pipeline.dart';
 import 'package:whisper/socket/media_channel_dial.dart';
@@ -109,7 +110,7 @@ class RemoteInputCoordinator extends ChangeNotifier {
   RemoteInputPacketTransport? _transport;
 
   /// The controlled side's session: what it does with each packet.
-  RemoteInputSinkPipeline? _sink;
+  RemoteInputSink? _sink;
   StreamSubscription<RemoteInputPacketFrame>? _inputSubscription;
   StreamSubscription<PlatformRemoteInputRelease>? _releaseSubscription;
   StreamSubscription<PlatformRemoteInputError>? _errorSubscription;
@@ -280,10 +281,16 @@ class RemoteInputCoordinator extends ChangeNotifier {
   }
 
   @visibleForTesting
-  int get debugPendingInjectionItems => _sink?.retainedItems ?? 0;
+  int get debugPendingInjectionItems => switch (_sink) {
+    RemoteInputSinkPipeline(:final retainedItems) => retainedItems,
+    _ => 0,
+  };
 
   @visibleForTesting
-  int get debugPendingInjectionBytes => _sink?.retainedBytes ?? 0;
+  int get debugPendingInjectionBytes => switch (_sink) {
+    RemoteInputSinkPipeline(:final retainedBytes) => retainedBytes,
+    _ => 0,
+  };
 
   void updateScrollMultiplier(double multiplier) {
     _scrollMultiplier = RemoteInputScrollNormalizer.clampMultiplier(multiplier);
@@ -898,7 +905,7 @@ class RemoteInputCoordinator extends ChangeNotifier {
     if (generation != _lifecycle.generation) return false;
     _latestManualSequence = 0;
     _sinkControlMessage = message;
-    final sink = _sink = RemoteInputSinkPipeline(
+    final sink = await openRemoteInputSink(
       routing: message,
       manual: isManual,
       targetPlatform: targetPlatform,
@@ -908,26 +915,34 @@ class RemoteInputCoordinator extends ChangeNotifier {
       host: _SinkHost(this, message, sendControl),
       injectionTimeout: _nativeInjectionTimeout,
       tracePackets: _shouldTracePackets,
+      entryPoints: _platform.ffiEntryPoints,
     );
-    _releaseSubscription = _platform.releases.listen((release) {
+    if (generation != _lifecycle.generation) {
+      sink.close();
+      return false;
+    }
+    _sink = sink;
+    _releaseSubscription = _platform.releases.listen((release) async {
       if (release.sessionId == message.sessionId) {
-        final routing = _sinkControlMessage ?? message;
         // The sink cannot inject at all (locked screen, secure desktop), so it
         // hands the pointer back even if it never travelled into the screen.
         final blocked = release.reason == 'blocked';
         if (release.reason == 'edge' || blocked) {
           if (isManual) return;
-          if (blocked) {
-            _trace(RemoteInputDiagnosticKind.injectionBlocked);
-          } else if (sink.isEarlyEdgeRelease(
+          final view = await sink.view(
             releaseSequence: release.sequence,
             activationSequence: release.activationSequence,
-          )) {
+          );
+          if (!identical(_sink, sink)) return;
+          final routing = _sinkControlMessage ?? message;
+          if (blocked) {
+            _trace(RemoteInputDiagnosticKind.injectionBlocked);
+          } else if (view.early) {
             _trace(RemoteInputDiagnosticKind.earlyReleaseIgnored);
             return;
           }
           if (release.activationSequence == 0 ||
-              release.activationSequence == sink.latestActivationSequence) {
+              release.activationSequence == view.latestActivationSequence) {
             _setSinkActivity(message.sessionId, active: false);
           }
           sendControl(
@@ -940,16 +955,16 @@ class RemoteInputCoordinator extends ChangeNotifier {
               releaseReason: 'edge',
               releaseSequence: release.sequence > 0
                   ? release.sequence
-                  : sink.latestPacketSequence,
+                  : view.latestPacketSequence,
               releaseActivationSequence: release.activationSequence > 0
                   ? release.activationSequence
-                  : sink.latestActivationSequence,
+                  : view.latestActivationSequence,
               releaseEdgeUnit: _sourceReleaseEdgeUnit(
                 sinkEdgeUnit: release.edgeUnit,
                 sourceEdgeUnit: release.sourceEdgeUnit,
                 message: routing,
                 routeId: release.routeId,
-                activeMapping: sink.activeEdgeMapping,
+                activeMapping: view.activeEdgeMapping,
               ),
               sourceDisplayId: release.sourceDisplayId,
               sourceEdge: release.sourceEdge,

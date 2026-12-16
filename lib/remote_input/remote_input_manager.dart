@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:uuid/uuid.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
-import 'package:whisper/helper/privacy_log.dart';
+import 'package:whisper/remote_input/realtime/remote_input_realtime.dart';
 import 'package:whisper/remote_input/remote_input_datagrams.dart';
 import 'package:whisper/remote_input/remote_input_lane.dart';
 import 'package:whisper/remote_input/remote_input_lane_report.dart';
@@ -368,6 +368,48 @@ class RemoteInputManager {
     return callback(packet);
   }
 
+  /// [attachChannel] for a session whose packets are merged and injected
+  /// in the realtime isolate: its lane is answered there and sends there.
+  bool _attachToRealtime(
+    WebSocketChannel channel, {
+    required SessionUpgradeClaim claim,
+    required RemoteInputPacketFrame Function(Uint8List bytes) framed,
+  }) {
+    final lane = _datagramSessions.contains(claim.sessionId)
+        ? claim.withMediaPacketContext(
+            (mediaMacKey, channelBinding) => RemoteInputDatagrams.answer(
+              mediaKey: mediaMacKey,
+              channelBinding: channelBinding,
+              sessionId: claim.sessionId,
+              peerId: claim.peerId,
+              // Lane packets of a session with a pipeline stay over there.
+              onData: (_) {},
+            ),
+          )
+        : null;
+    if (lane != null) _answerLanes[claim.sessionId] = lane;
+    try {
+      final attached = _channels.attach(
+        channel,
+        claim: claim,
+        onPacket: (payload) => _deliver(framed(payload)),
+        onClosing: () {
+          if (_sessions[claim.sessionId]?.state ==
+              RemoteInputSessionState.connected) {
+            stopSession(claim.sessionId);
+            onSessionClosed?.call(claim.sessionId);
+          }
+        },
+        onClosed: (_) => _forgetLane(claim.sessionId, lane),
+      );
+      if (!attached) _forgetLane(claim.sessionId, lane);
+      return attached;
+    } catch (_) {
+      _forgetLane(claim.sessionId, lane);
+      rethrow;
+    }
+  }
+
   bool canAttachClaim(
     SessionUpgradeClaim claim, {
     bool Function(SessionUpgradeClaim claim)? claimValidator,
@@ -391,6 +433,19 @@ class RemoteInputManager {
       unawaited(channel.sink.close().catchError((Object _) {}));
       return false;
     }
+    RemoteInputPacketFrame framed(Uint8List bytes) {
+      final packet = RemoteInputPacketFrame.decode(bytes);
+      if (packet.sessionId != claim.sessionId) {
+        throw const FormatException('remote input packet session mismatch');
+      }
+      return packet;
+    }
+
+    // A session injected from the realtime isolate merges its packets there:
+    // the lane's go straight to it, the WebSocket's by [onPacket].
+    if (RemoteInputRealtime.shared.sinkFor(claim.sessionId) != null) {
+      return _attachToRealtime(channel, claim: claim, framed: framed);
+    }
     // Packets from both ways go through one merger and then one at a time
     // into the session, as the WebSocket alone always did.
     Future<void> tail = Future<void>.value();
@@ -403,14 +458,6 @@ class RemoteInputManager {
       final injection = injected.take();
       return window == null ? null : {...window, ...?injection};
     });
-    RemoteInputPacketFrame framed(Uint8List bytes) {
-      final packet = RemoteInputPacketFrame.decode(bytes);
-      if (packet.sessionId != claim.sessionId) {
-        throw const FormatException('remote input packet session mismatch');
-      }
-      return packet;
-    }
-
     final lane = _datagramSessions.contains(claim.sessionId)
         ? claim.withMediaPacketContext(
             (mediaMacKey, channelBinding) => RemoteInputDatagrams.answer(
@@ -458,7 +505,7 @@ class RemoteInputManager {
           }
         },
         onClosed: (_) {
-          _logLane(merger, withLane: lane != null);
+          logReceiverLane(merger, withLane: lane != null);
           cleanUp();
         },
       );
@@ -468,24 +515,6 @@ class RemoteInputManager {
       cleanUp();
       rethrow;
     }
-  }
-
-  static void _logLane(RemoteInputLaneMerger merger, {required bool withLane}) {
-    privacyLog.event(PrivacyEvent.remoteInputLane, {
-      PrivacyField.role: RemoteInputLaneSide.receiver,
-      PrivacyField.enabled: withLane,
-      PrivacyField.waitP50Ms: merger.moveWaitMs(0.5),
-      PrivacyField.waitP95Ms: merger.moveWaitMs(0.95),
-      PrivacyField.waitP99Ms: merger.moveWaitMs(0.99),
-      PrivacyField.waitMaxMs: merger.moveWaitMs(1),
-      PrivacyField.viaLane: merger.viaLane,
-      PrivacyField.viaSocket: merger.viaSocket,
-      PrivacyField.laneFirst: merger.laneFirst,
-      PrivacyField.socketFirst: merger.socketFirst,
-      PrivacyField.lateP50Ms: merger.socketLateMs(0.5),
-      PrivacyField.lateP95Ms: merger.socketLateMs(0.95),
-      PrivacyField.lateMaxMs: merger.socketLateMs(1),
-    });
   }
 
   Future<void> closeChannels() => _channels.closeAll();

@@ -37,13 +37,46 @@ abstract interface class RemoteInputSinkHost {
   void traced(int count);
 }
 
+/// What an edge release, reported by injection, needs of the session:
+/// whether it came before the pointer was really in, which packets and
+/// crossing it follows, and the display edge the pointer came in by.
+typedef RemoteInputSinkView = ({
+  bool early,
+  int latestPacketSequence,
+  int latestActivationSequence,
+  RemoteInputEdgeMapping? activeEdgeMapping,
+});
+
+/// A controlled session's pipeline as the coordinator holds it: here
+/// ([RemoteInputSinkPipeline]), or in the realtime isolate, where packets
+/// reach it without passing through here.
+abstract interface class RemoteInputSink {
+  /// Takes the next packet, when packets come through this isolate.
+  FutureOr<void> accept(RemoteInputPacketFrame packet);
+
+  /// See [RemoteInputSinkView]; [releaseSequence] and [activationSequence]
+  /// are the release's own, 0 when it has none.
+  Future<RemoteInputSinkView> view({
+    int releaseSequence = 0,
+    int activationSequence = 0,
+  });
+
+  /// The routes changed (the layout did).
+  set routing(RemoteInputControlMessage message);
+
+  set scrollMultiplier(double value);
+
+  /// Nothing more is injected; what is queued is dropped.
+  void close();
+}
+
 /// What a controlled device does with one session's packets once they are
 /// in order (`RemoteInputLaneMerger`): routes the crossing to the display it
 /// enters, normalizes scrolling, translates keys, holds a paste back while
 /// its files come, and injects one event at a time from a bounded queue in
 /// which moves and scrolls merge. It runs where injection runs: the main
 /// isolate, or the realtime isolate, beside the lane.
-final class RemoteInputSinkPipeline {
+final class RemoteInputSinkPipeline implements RemoteInputSink {
   RemoteInputSinkPipeline({
     required RemoteInputControlMessage routing,
     required bool manual,
@@ -83,6 +116,7 @@ final class RemoteInputSinkPipeline {
   final Duration _injectionTimeout;
   final bool _tracePackets;
   RemoteInputControlMessage _routing;
+  @override
   double scrollMultiplier;
 
   final ListQueue<_PendingInjectionEntry> _pendingInjectionFrames =
@@ -134,13 +168,27 @@ final class RemoteInputSinkPipeline {
     return activation > 0 && release > 0 && _entryTravel < entryReleaseDistance;
   }
 
-  /// The routes changed (the layout did).
+  @override
+  Future<RemoteInputSinkView> view({
+    int releaseSequence = 0,
+    int activationSequence = 0,
+  }) async => (
+    early: isEarlyEdgeRelease(
+      releaseSequence: releaseSequence,
+      activationSequence: activationSequence,
+    ),
+    latestPacketSequence: _latestPacketSequence,
+    latestActivationSequence: _latestActivationSequence,
+    activeEdgeMapping: _sinkActiveEdgeMapping,
+  );
+
+  @override
   set routing(RemoteInputControlMessage message) {
     _routing = message;
     _sinkActiveEdgeMapping = message.edgeMappings.firstOrNull;
   }
 
-  /// Nothing more is injected; what is queued is dropped.
+  @override
   void close() {
     _stopped = true;
     _activeInjectionEntry = null;
@@ -151,6 +199,7 @@ final class RemoteInputSinkPipeline {
 
   /// Takes the next packet of the session, in order. A paste shortcut may
   /// hold everything behind it until its files are here, briefly.
+  @override
   FutureOr<void> accept(RemoteInputPacketFrame packet) {
     if (_stopped) return null;
     final routing = _routing;

@@ -329,7 +329,7 @@ extension RemoteInputPlugin {
     let bounds = virtualDisplayBounds()
     let inset: CGFloat = 2
     if manualInjection {
-      let displays = deskScreens.compactMap { cgDisplayBounds(displayId: screenDisplayId($0)) }
+      let displays = deskDisplayBounds()
       if displays.contains(where: { $0.contains(point) }) { return point }
       let candidates = displays.map { rect in
         CGPoint(x: min(rect.maxX - inset, max(rect.minX + inset, point.x)),
@@ -397,7 +397,8 @@ extension RemoteInputPlugin {
       && injectedModifierFlags.contains(.maskControl)
       && !injectedModifierFlags.contains(.maskCommand)
     guard down,
-          NSApp.isActive,
+          // Thread-safe, unlike NSApp: injection may run off the main thread.
+          NSRunningApplication.current.isActive,
           usesCommand || usesControlForUndo,
           !injectedModifierFlags.contains(.maskAlternate),
           let shortcut = appCommandTextShortcut(

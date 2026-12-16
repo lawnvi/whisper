@@ -14,6 +14,9 @@ extension RemoteInputPlugin {
   /// callback. Left off, the edge was never seen again: the pointer stopped
   /// crossing until something restarted capture, opening the window for one.
   func reenableTap(type: CGEventType, shortcut: Bool) {
+    // The shortcut tap is injection's, on the main thread.
+    if shortcut { injectionLock.lock() }
+    defer { if shortcut { injectionLock.unlock() } }
     guard let tap = shortcut ? shortcutSuppressionEventTap : eventTap else {
       return
     }

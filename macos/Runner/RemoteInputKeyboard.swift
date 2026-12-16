@@ -78,8 +78,12 @@ extension RemoteInputPlugin {
       report: [0, 0, 0x39, 0, 0, 0, 0, 0],
       event: .virtualCapsDown)
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
-      guard let self,
-            let device = self.virtualKeyboardDevice else {
+      guard let self else {
+        return
+      }
+      self.injectionLock.lock()
+      defer { self.injectionLock.unlock() }
+      guard let device = self.virtualKeyboardDevice else {
         return
       }
       self.postVirtualKeyboardReport(

@@ -1,15 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:whisper/remote_input/realtime/remote_input_realtime.dart';
 import 'package:whisper/remote_input/remote_input_datagrams.dart';
+import 'package:whisper/remote_input/remote_input_failure_reason.dart';
+import 'package:whisper/remote_input/remote_input_key_translation.dart';
 import 'package:whisper/remote_input/remote_input_lane.dart';
 import 'package:whisper/remote_input/remote_input_manager.dart';
 import 'package:whisper/remote_input/remote_input_packet_transport.dart';
 import 'package:whisper/remote_input/remote_input_protocol.dart';
+import 'package:whisper/remote_input/remote_input_sink_pipeline.dart';
 import 'package:whisper/socket/datagram_endpoint.dart';
 import 'package:whisper/socket/packet_byte_transport.dart';
 import 'package:whisper/socket/session_upgrade_token_registry.dart';
@@ -253,18 +257,54 @@ void main() {
     expect(applied, plain);
   });
 
-  // The realtime one second: once started it stays for the process.
-  for (final realtime in [false, true]) {
+  // The realtime ones after: once started it stays for the process.
+  for (final (realtime, injected) in [
+    (false, false),
+    (true, false),
+    (true, true),
+  ]) {
     test(
-      'over real sockets${realtime ? ', through the realtime isolate' : ''}: '
+      'over real sockets${realtime ? ', through the realtime isolate' : ''}'
+      '${injected ? ', injected there' : ''}: '
       'an accepted offer names a UDP port, the session gets the lane, '
       'moves go by it and everything arrives in order',
-      () => _overRealSockets(realtime: realtime),
+      () => _overRealSockets(realtime: realtime, injected: injected),
     );
   }
 }
 
-Future<void> _overRealSockets({required bool realtime}) async {
+/// Injection in the realtime isolate, sending what it injects back here.
+RemoteInputInject _injectTo(SendPort port) => (frame) {
+  port.send(frame);
+  return true;
+};
+
+/// What the coordinator is to a pipeline; here only a failure matters.
+class _TestSinkHost implements RemoteInputSinkHost {
+  @override
+  Future<void> inject(RemoteInputPacketFrame frame) => Future<void>.value();
+  @override
+  void injected(int stampMicros) {}
+  @override
+  void activity({required bool active}) {}
+  @override
+  Future<RemoteInputPasteDecision> preparePaste() async =>
+      (through: true, replay: null);
+  @override
+  void textResult(int sequence, {required bool succeeded}) {}
+  @override
+  void failed(RemoteInputFailureReason reason, Object? error) =>
+      fail('the pipeline failed: ${reason.name}');
+  @override
+  void traced(int count) {}
+}
+
+/// [injected]: the session has its pipeline in the realtime isolate, as a
+/// controlled Mac's does, and what it injects there is what arrived.
+Future<void> _overRealSockets({
+  required bool realtime,
+  bool injected = false,
+}) async {
   const sessionId = '22222222-2222-4222-8222-222222222222';
   final key = Uint8List.fromList(List<int>.generate(32, (i) => i + 1));
   if (realtime) {
@@ -304,7 +344,25 @@ Future<void> _overRealSockets({required bool realtime}) async {
   );
 
   final applied = <RemoteInputPacketFrame>[];
-  manager.onPacket = applied.add;
+  if (injected) {
+    final port = ReceivePort();
+    addTearDown(port.close);
+    port.listen((frame) => applied.add(frame as RemoteInputPacketFrame));
+    await RemoteInputRealtime.shared.debugInjectWith(_injectTo(port.sendPort));
+    final sink = RemoteInputRealtime.shared.sink(
+      routing: accept,
+      targetPlatform: RemoteInputPlatformKind.macos,
+      sourcePlatform: RemoteInputPlatformKind.macos,
+      keyTranslator: null,
+      scrollMultiplier: 1,
+      host: _TestSinkHost(),
+      tracePackets: false,
+    );
+    addTearDown(sink.close);
+    manager.onPacket = sink.accept;
+  } else {
+    manager.onPacket = applied.add;
+  }
   final server = WsSvrManager.forTesting(
     remoteInputManager: manager,
     sessionUpgradeTokens: tokens,

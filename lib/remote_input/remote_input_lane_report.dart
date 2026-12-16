@@ -119,3 +119,22 @@ final class InjectedMoves {
 
   Map<PrivacyField, Object>? take() => _waits.take(quickest: _quickestMs ?? 0);
 }
+
+/// What the receiving end of a session's lane saw, once, as it closes.
+void logReceiverLane(RemoteInputLaneMerger merger, {required bool withLane}) {
+  privacyLog.event(PrivacyEvent.remoteInputLane, {
+    PrivacyField.role: RemoteInputLaneSide.receiver,
+    PrivacyField.enabled: withLane,
+    PrivacyField.waitP50Ms: merger.moveWaitMs(0.5),
+    PrivacyField.waitP95Ms: merger.moveWaitMs(0.95),
+    PrivacyField.waitP99Ms: merger.moveWaitMs(0.99),
+    PrivacyField.waitMaxMs: merger.moveWaitMs(1),
+    PrivacyField.viaLane: merger.viaLane,
+    PrivacyField.viaSocket: merger.viaSocket,
+    PrivacyField.laneFirst: merger.laneFirst,
+    PrivacyField.socketFirst: merger.socketFirst,
+    PrivacyField.lateP50Ms: merger.socketLateMs(0.5),
+    PrivacyField.lateP95Ms: merger.socketLateMs(0.95),
+    PrivacyField.lateMaxMs: merger.socketLateMs(1),
+  });
+}

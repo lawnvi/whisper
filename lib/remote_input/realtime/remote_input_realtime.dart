@@ -5,18 +5,24 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:whisper/realtime/realtime_isolate.dart';
 import 'package:whisper/remote_input/remote_input_activity.dart';
 import 'package:whisper/remote_input/remote_input_datagrams.dart';
+import 'package:whisper/remote_input/remote_input_failure_reason.dart';
 import 'package:whisper/remote_input/remote_input_key_translation.dart';
 import 'package:whisper/remote_input/remote_input_lane.dart';
+import 'package:whisper/remote_input/remote_input_lane_report.dart';
 import 'package:whisper/remote_input/remote_input_packet_transport.dart';
 import 'package:whisper/remote_input/remote_input_protocol.dart';
+import 'package:whisper/remote_input/remote_input_sink_pipeline.dart';
 import 'package:whisper/remote_input/remote_input_source_router.dart';
 import 'package:whisper/socket/datagram_endpoint.dart';
 import 'package:whisper/socket/packet_byte_transport.dart';
 
 part 'remote_input_realtime_module.dart';
+part 'remote_input_realtime_sink.dart';
 
 /// Where a controlling workspace's events are routed: in the realtime
 /// isolate where that runs, beside the transports; here otherwise.
@@ -29,6 +35,49 @@ RemoteInputRouting remoteInputRouting({
         sourcePlatform: sourcePlatform,
         onActivated: onActivated,
       );
+
+/// A controlled session's pipeline: a desktop's in the realtime isolate
+/// where native injection can be called from there; a phone's, which is not
+/// a pointer crossing, and every other, on this isolate.
+Future<RemoteInputSink> openRemoteInputSink({
+  required RemoteInputControlMessage routing,
+  required bool manual,
+  required RemoteInputPlatformKind targetPlatform,
+  required RemoteInputPlatformKind sourcePlatform,
+  required RemoteInputKeyTranslator? keyTranslator,
+  required double scrollMultiplier,
+  required RemoteInputSinkHost host,
+  required Duration injectionTimeout,
+  required bool tracePackets,
+  required Future<Map<String, Object?>?> Function() entryPoints,
+}) async {
+  final realtime = RemoteInputRealtime.shared;
+  if (!manual && await realtime.attachInjection(entryPoints)) {
+    return realtime.sink(
+      routing: routing,
+      targetPlatform: targetPlatform,
+      sourcePlatform: sourcePlatform,
+      keyTranslator: keyTranslator,
+      scrollMultiplier: scrollMultiplier,
+      host: host,
+      tracePackets: tracePackets,
+    );
+  }
+  return RemoteInputSinkPipeline(
+    routing: routing,
+    manual: manual,
+    targetPlatform: targetPlatform,
+    sourcePlatform: sourcePlatform,
+    keyTranslator: keyTranslator,
+    scrollMultiplier: scrollMultiplier,
+    host: host,
+    injectionTimeout: injectionTimeout,
+    tracePackets: tracePackets,
+  );
+}
+
+/// Injects one event natively, there; false when it could not.
+typedef RemoteInputInject = bool Function(RemoteInputPacketFrame frame);
 
 /// Keyboard and mouse in the realtime isolate (`lib/realtime/`): the UDP
 /// socket and its lanes, and where the controlling side's events go
@@ -52,6 +101,8 @@ final class RemoteInputRealtime {
   _Routing? _routing;
   void Function(RemoteInputPacketFrame packet)? _deliverCaptured;
   Future<void>? _capturing;
+  Future<bool>? _injecting;
+  final Map<String, _RemoteSink> _sinks = {};
 
   bool get running => _commands != null;
 
@@ -173,6 +224,62 @@ final class RemoteInputRealtime {
     );
   }
 
+  /// Has the realtime isolate inject natively, by the function [entries]
+  /// name (`ffiEntryPoints`); false where it can not, and sessions are then
+  /// injected from this isolate.
+  Future<bool> attachInjection(
+    Future<Map<String, Object?>?> Function() entries,
+  ) {
+    if (!running) return Future<bool>.value(false);
+    return _injecting ??= () async {
+      final address = (await entries())?['injectEvent'];
+      if (address is! int || address == 0) return false;
+      await _ask<void>((id) => _NativeInject(id, address));
+      return true;
+    }();
+  }
+
+  /// Has the realtime isolate inject with [inject] instead, which runs
+  /// there; it must capture only what can be sent to another isolate.
+  @visibleForTesting
+  Future<void> debugInjectWith(RemoteInputInject inject) {
+    _injecting = Future<bool>.value(true);
+    return _ask<void>((id) => _NativeInject(id, 0, inject));
+  }
+
+  /// A controlled session's pipeline over there ([attachInjection] first).
+  /// Its packets go there: the lane's directly, the WebSocket's by
+  /// [sinkFor]; what it asks of this isolate goes to [host].
+  RemoteInputSink sink({
+    required RemoteInputControlMessage routing,
+    required RemoteInputPlatformKind targetPlatform,
+    required RemoteInputPlatformKind sourcePlatform,
+    required RemoteInputKeyTranslator? keyTranslator,
+    required double scrollMultiplier,
+    required RemoteInputSinkHost host,
+    required bool tracePackets,
+  }) {
+    final sink = _sinks[routing.sessionId] = _RemoteSink(
+      this,
+      routing.sessionId,
+      host,
+    );
+    _send(
+      _OpenSink(
+        routing: routing,
+        targetPlatform: targetPlatform,
+        sourcePlatform: sourcePlatform,
+        keyTranslator: keyTranslator,
+        scrollMultiplier: scrollMultiplier,
+        tracePackets: tracePackets,
+      ),
+    );
+    return sink;
+  }
+
+  /// The pipeline over there of [sessionId], if it has one.
+  RemoteInputSink? sinkFor(String sessionId) => _sinks[sessionId];
+
   /// The routing of a controlling workspace, over there.
   RemoteInputRouting routing({
     required void Function(String peerId) onActivated,
@@ -194,6 +301,12 @@ final class RemoteInputRealtime {
         RemoteInputActivity.note();
       case _CapturedElsewhere(:final packet):
         _deliverCaptured?.call(packet);
+      case _SinkActivity(:final sessionId) ||
+          _PasteAsk(:final sessionId) ||
+          _SinkTextResult(:final sessionId) ||
+          _SinkFailed(:final sessionId) ||
+          _SinkTraced(:final sessionId):
+        _sinks[sessionId]?.take(message!);
       default:
         return false;
     }
