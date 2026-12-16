@@ -3921,6 +3921,8 @@ class FileTransferEngine {
       // the folder as finished and it is published from there.
       return _IncomingReadyResult.retained;
     }
+    await _openWorkerFolderReceive(updated, flow: flow, offset: durableOffset,
+        connection: connection, session: session);
     final sent = await _sendFileTransferV3ControlTo(
       transfer.peerUid,
       FileTransferV3Control(
@@ -4197,6 +4199,7 @@ class FileTransferEngine {
     }
     incoming.keepAlive?.cancel();
     incoming.session.onProgress = null;
+    await _closeWorkerReceive(transferId, flush: false);
     try {
       await incoming.session.close();
     } catch (error) {

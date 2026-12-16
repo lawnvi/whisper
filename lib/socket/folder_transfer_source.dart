@@ -322,6 +322,11 @@ final class FolderTransferSource
   /// How many files have gone out marked unavailable so far.
   int get unavailableFileCount => _unavailableFiles.length;
 
+  /// Where the worker takes reads from another isolate: the transfer
+  /// isolate reads the stream from it directly (`transfer_file_send.dart`).
+  /// Files it finds unavailable are still counted here.
+  Future<SendPort> readerPort() async => (await _ensureWorker()).commands;
+
   @override
   Future<bool> exists() async =>
       await Directory(rootPath).exists() &&
@@ -412,6 +417,7 @@ final class FolderTransferSource
         manifestSha256: manifestSha256,
         expectedSize: expectedSize,
       );
+      worker.onUnavailable = _unavailableFiles.addAll;
       _fileStarts = worker.fileStarts;
       return worker;
     });
@@ -493,6 +499,11 @@ final class _FolderSourceWorker {
   Completer<List<Object?>>? _pending;
   Object? _failure;
 
+  /// Files found unavailable by reads another isolate made.
+  void Function(List<int> files)? onUnavailable;
+
+  SendPort get commands => _commands;
+
   Future<List<Object?>> request(List<Object?> command) {
     final failure = _failure;
     if (failure != null) return Future<List<Object?>>.error(failure);
@@ -515,6 +526,12 @@ final class _FolderSourceWorker {
       final pending = _pending;
       _pending = null;
       pending?.complete(message.sublist(1));
+      return;
+    }
+    if (message is List<Object?> &&
+        message.length == 2 &&
+        message.first == 'unavailable') {
+      onUnavailable?.call((message[1]! as List<Object?>).cast<int>());
       return;
     }
     _fail(FileSystemException(_describeWorkerFailure(message)));
@@ -548,9 +565,14 @@ void _folderSourceWorker(List<Object?> bootstrap) {
   final pathSeparator = bootstrap[5]! as String;
   final commands = ReceivePort();
   FolderStreamReader? reader;
+  // Isolates reading the stream directly; each hears if it stops.
+  final feeders = <SendPort>{};
   void fail(Object error) {
     reader?.close();
     events.send(<Object?>['error', error.runtimeType.toString()]);
+    for (final feeder in feeders) {
+      feeder.send(const <Object?>['failed']);
+    }
     commands.close();
   }
 
@@ -590,6 +612,24 @@ void _folderSourceWorker(List<Object?> bootstrap) {
             TransferableTypedData.fromList(<TypedData>[buffer]),
             activeReader.takeUnavailableFiles(),
           ]);
+        case 'readFor':
+          // From another isolate, answered there, with [headroom] bytes
+          // left free before the data for it to put a header in.
+          final replyTo = command[1]! as SendPort;
+          feeders.add(replyTo);
+          final headroom = command[4]! as int;
+          final length = command[3]! as int;
+          final buffer = Uint8List(headroom + length);
+          activeReader.fill(buffer, headroom, command[2]! as int, length);
+          final unavailable = activeReader.takeUnavailableFiles();
+          // Before the bytes go, so the count is in before they are sent.
+          if (unavailable.isNotEmpty) {
+            events.send(<Object?>['unavailable', unavailable]);
+          }
+          replyTo.send(<Object?>[
+            'bytes',
+            TransferableTypedData.fromList(<TypedData>[buffer]),
+          ]);
         case 'paths':
           events.send(<Object?>[
             'reply',
@@ -602,6 +642,10 @@ void _folderSourceWorker(List<Object?> bootstrap) {
           ]);
         case 'close':
           activeReader.close();
+          // A read asked for later would never be answered.
+          for (final feeder in feeders) {
+            feeder.send(const <Object?>['failed']);
+          }
           commands.close();
         default:
           throw const FormatException('unknown folder source command');

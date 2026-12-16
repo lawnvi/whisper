@@ -1,8 +1,9 @@
 part of 'file_transfer_engine.dart';
 
-/// Files sent over `/transfer` are read, framed and hashed in the transfer
-/// isolate (`transfer_file_send.dart`). This isolate still decides every
-/// frame, as for any other file; it only stops touching the bytes.
+/// Files and folders sent over `/transfer` are read, framed and hashed in
+/// the transfer isolate (`transfer_file_send.dart`); a folder's stream comes
+/// to it from the isolate that reads the folder. This isolate still decides
+/// every frame, as for any other file; it only stops touching the bytes.
 extension _WorkerSends on FileTransferEngine {
   /// The transfer isolate's id for [transfer]'s file, opened there the first
   /// time it is asked for. Null leaves the file to this isolate, as before;
@@ -15,10 +16,16 @@ extension _WorkerSends on FileTransferEngine {
     final known = _workerSends[transfer.transferId];
     if (known != null) return known == 0 ? null : known;
     final worker = _outgoingFileWorker;
+    final readable = switch (source) {
+      PathFileTransferSource() =>
+        !_isFolderTransfer(transfer) &&
+            transfer.checksumAlgorithm == fileTransferV3ChecksumAlgorithm,
+      // A folder's checksum is its manifest's, known before it is sent.
+      FolderTransferSource() => transfer.checksumValue.isNotEmpty,
+      _ => false,
+    };
     if (worker == null ||
-        source is! PathFileTransferSource ||
-        _isFolderTransfer(transfer) ||
-        transfer.checksumAlgorithm != fileTransferV3ChecksumAlgorithm ||
+        !readable ||
         !worker.sendsFilesTo(connection.peerId, connection.generation)) {
       _workerSends[transfer.transferId] = 0;
       return null;
@@ -26,11 +33,16 @@ extension _WorkerSends on FileTransferEngine {
     final id = ++_lastWorkerSendId;
     final opened = await worker.openFileSend(
       id,
-      FileSendSpec(
-        path: source.file.path,
-        size: transfer.size,
-        hash: transfer.checksumValue.isEmpty,
-      ),
+      source is FolderTransferSource
+          ? FileSendSpec.folder(
+              reader: await source.readerPort(),
+              size: transfer.size,
+            )
+          : FileSendSpec(
+              path: (source as PathFileTransferSource).file.path,
+              size: transfer.size,
+              hash: transfer.checksumValue.isEmpty,
+            ),
     );
     _workerSends[transfer.transferId] = opened ? id : 0;
     return opened ? id : null;

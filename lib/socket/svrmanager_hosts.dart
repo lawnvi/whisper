@@ -528,6 +528,14 @@ final class _TransferFileWorker
   }
 
   @override
+  Future<bool> openFolderReceive(int receiveId, FolderReceiveSpec spec) {
+    final worker = _channels.worker;
+    if (worker == null) return Future<bool>.value(false);
+    worker.onFileReceiveEvent = _onEvent;
+    return worker.openFolderReceive(receiveId, spec);
+  }
+
+  @override
   Future<int?> closeFileReceive(int receiveId, {required bool flush}) =>
       _channels.worker?.closeFileReceive(receiveId, flush: flush) ??
       Future<int?>.value();

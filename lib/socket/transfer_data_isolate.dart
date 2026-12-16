@@ -19,6 +19,7 @@ import 'package:whisper/socket/packet_byte_transport.dart';
 import 'package:whisper/socket/session_upgrade_token_registry.dart';
 import 'package:whisper/socket/transfer_file_receive.dart';
 import 'package:whisper/socket/transfer_file_send.dart';
+import 'package:whisper/socket/transfer_folder_receive.dart';
 import 'package:whisper/socket/transfer_channel_protocol.dart';
 import 'package:whisper/socket/whisper_frame_v3.dart';
 import 'package:whisper/socket/whisper_ports.dart';
@@ -347,6 +348,14 @@ final class TransferDataIsolate {
 
   /// Opens a file receive in the worker: true once it takes frames.
   Future<bool> openFileReceive(int receiveId, FileReceiveSpec spec) async =>
+      (await _askFileReceive(
+        (id) => FileReceiveOpen(id, receiveId, spec),
+      ))?.ok ??
+      false;
+
+  /// Routes a folder's stream from the worker to its writer; closed like a
+  /// file receive.
+  Future<bool> openFolderReceive(int receiveId, FolderReceiveSpec spec) async =>
       (await _askFileReceive(
         (id) => FileReceiveOpen(id, receiveId, spec),
       ))?.ok ??

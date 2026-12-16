@@ -10,6 +10,8 @@ import 'package:whisper/socket/folder_transfer_manifest.dart';
 import 'package:whisper/socket/folder_transfer_scan.dart';
 import 'package:whisper/socket/folder_transfer_sink.dart';
 import 'package:whisper/socket/folder_transfer_source.dart';
+import 'package:whisper/socket/transfer_file_send.dart';
+import 'package:whisper/socket/whisper_frame_v3.dart';
 
 Uint8List _pattern(int length, int seed) {
   final random = math.Random(seed);
@@ -924,6 +926,9 @@ void main() {
       expect(_snapshot(_tree(staging)), _snapshot(source));
     });
 
+    // Over `/transfer` the stream is read for the transfer isolate, which
+    // asks the source's worker directly: the sender must still learn which
+    // files went out missing, and get the same bytes as reading it here.
     test('the source reports files it could not send', () async {
       _writeTree(source, sampleFiles);
       final scan = scanFolderForTransfer(source.path);
@@ -937,9 +942,31 @@ void main() {
         expectedSize: scan.streamSize,
       );
       addTearDown(folderSource.close);
+      final send = await FileSendSession.open(
+        FileSendSpec.folder(
+          reader: await folderSource.readerPort(),
+          size: scan.streamSize,
+        ),
+      );
+      addTearDown(send.close);
 
-      await folderSource.readRange(0, scan.streamSize);
+      final framed = BytesBuilder(copy: false);
+      for (var offset = 0; offset < scan.streamSize; offset += 1000) {
+        final length = math.min(1000, scan.streamSize - offset);
+        final frame = await send.frame(
+          transferId: '71234567-89ab-4cde-8fab-0123456789ab',
+          offset: offset,
+          length: length,
+          sequence: 0,
+        );
+        framed.add(WhisperFrameV3.decode(Uint8List.fromList(frame)).payload);
+      }
 
+      expect(folderSource.unavailableFileCount, 1);
+      expect(
+        framed.takeBytes(),
+        await folderSource.readRange(0, scan.streamSize),
+      );
       expect(folderSource.unavailableFileCount, 1);
       final entries = await folderSource.unavailableEntries(limit: 10);
       expect(entries.single.path, 'readme.txt');

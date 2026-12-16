@@ -48,6 +48,48 @@ extension _WorkerReceives on FileTransferEngine {
     return true;
   }
 
+  /// Routes [transfer]'s folder stream from [offset] straight from the
+  /// transfer isolate to [session]'s writer, when its data comes there.
+  /// False leaves it to come through this isolate, as before.
+  Future<bool> _openWorkerFolderReceive(
+    FileTransferData transfer, {
+    required FileTransferV3FlowParameters flow,
+    required int offset,
+    required TransferConnectionBinding? connection,
+    required FolderReceiveSession session,
+  }) async {
+    final worker = _incomingFileWorker;
+    final binding = connection ?? _currentConnectionBinding(transfer.peerUid);
+    if (worker == null ||
+        binding == null ||
+        binding.peerId != transfer.peerUid ||
+        offset >= transfer.size ||
+        !worker.receivesFilesFrom(transfer.peerUid, binding.generation)) {
+      return false;
+    }
+    final id = ++_lastWorkerReceiveId;
+    final opened = await worker.openFolderReceive(
+      id,
+      FolderReceiveSpec(
+        transferId: transfer.transferId,
+        peerId: transfer.peerUid,
+        generation: binding.generation,
+        size: transfer.size,
+        offset: offset,
+        maxPayload: flow.chunkSize,
+        writer: session.writer,
+      ),
+    );
+    if (!opened) return false;
+    _workerReceives[transfer.transferId] = (id: id, peerId: transfer.peerUid);
+    // Closed while it was being opened: its route goes with it.
+    if (!identical(_incomingFolders[transfer.transferId]?.session, session)) {
+      await _closeWorkerReceive(transfer.transferId, flush: false);
+      return false;
+    }
+    return true;
+  }
+
   Future<void> _closeWorkerReceive(
     String transferId, {
     required bool flush,
@@ -83,6 +125,8 @@ extension _WorkerReceives on FileTransferEngine {
     switch (event) {
       case FileReceiveProgress(:final received):
         _receivingTransferOffsets[transferId] = received;
+        // A folder's writer reports what the screen shows.
+        if (_incomingFolders.containsKey(transferId)) return;
         _dispatchTransferProgress(
           transfer,
           committedBytes: received,
@@ -112,6 +156,16 @@ extension _WorkerReceives on FileTransferEngine {
             transferId,
             const FileSystemException('transfer write failed'),
           );
+        });
+      case FileReceiveRepeat():
+        // As for a duplicate frame handled here.
+        _onWorkerReceive(event, () async {
+          if (_workerReceives[transferId]?.id != event.receiveId) return;
+          final current = _receivingTransfers[transferId];
+          if (current == null || isTerminalFileTransferState(current.state)) {
+            return;
+          }
+          await _sendFileTransferV3Ack(current, current.committedBytes);
         });
       case FileReceiveRejected():
         // The host closes the peer's bulk channel, as for a frame rejected

@@ -39,8 +39,7 @@ final class _TransferWorkerRuntime {
   final Map<int, Completer<_ClaimData?>> _claimLookups =
       <int, Completer<_ClaimData?>>{};
   final Map<int, Completer<bool>> _claimConsumes = <int, Completer<bool>>{};
-  final Map<int, FileReceiveSession> _fileReceives =
-      <int, FileReceiveSession>{};
+  final Map<int, TransferReceive> _fileReceives = <int, TransferReceive>{};
   final Map<int, FileSendSession> _fileSends = <int, FileSendSession>{};
 
   int nextChannelId() => ++_nextChannelId;
@@ -356,13 +355,18 @@ final class _TransferWorkerRuntime {
 
   Future<void> _openFileReceive(FileReceiveOpen command) async {
     try {
-      final session = await FileReceiveSession.open(
-        command.receiveId,
-        command.spec,
-        (event) {
-          if (!_shuttingDown) _main.send(event);
-        },
-      );
+      void post(FileReceiveEvent event) {
+        if (!_shuttingDown) _main.send(event);
+      }
+
+      final spec = command.spec;
+      final TransferReceive session = spec is FolderReceiveSpec
+          ? FolderReceiveRoute.open(command.receiveId, spec, post)
+          : await FileReceiveSession.open(
+              command.receiveId,
+              spec as FileReceiveSpec,
+              post,
+            );
       if (_shuttingDown) {
         await session.close(flush: true);
         _main.send(FileReceiveAnswer(command.requestId, ok: false));
@@ -395,8 +399,8 @@ final class _TransferWorkerRuntime {
   bool _receiveFileFrame(_TransferWorkerChannel channel, Uint8List frame) {
     for (final session in _fileReceives.values) {
       if (!session.matches(frame)) continue;
-      if (session.spec.peerId != channel.peerId ||
-          session.spec.generation != channel.connectionGeneration) {
+      if (session.peerId != channel.peerId ||
+          session.generation != channel.connectionGeneration) {
         return false;
       }
       if (session.channelId != channel.channelId) {

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -8,17 +9,25 @@ import 'package:whisper/socket/whisper_frame_v3.dart';
 
 // A file sent over `/transfer` is read, framed and hashed in the transfer
 // isolate, where its frames are encrypted: its bytes never cross from the
-// main isolate. The main isolate still decides each frame (pacing, the
+// main isolate. A folder's stream comes to it straight from the isolate that
+// reads the folder. The main isolate still decides each frame (pacing, the
 // window, the watchdog) and sends only where and how much. See
 // docs/internals/thread-layout.md.
 
-/// What the transfer isolate needs to send one file.
+/// What the transfer isolate needs to send one file or folder.
 final class FileSendSpec {
   const FileSendSpec({
     required this.path,
     required this.size,
     required this.hash,
-  });
+  }) : folder = null;
+
+  /// A folder's stream, read by the isolate that takes requests at
+  /// [reader] (`folder_transfer_source.dart`).
+  const FileSendSpec.folder({required SendPort reader, required this.size})
+    : path = '',
+      hash = false,
+      folder = reader;
 
   final String path;
   final int size;
@@ -26,6 +35,7 @@ final class FileSendSpec {
   /// Whether to work out the file's SHA-256 from what it sends: the sender
   /// did not know it when it offered the file.
   final bool hash;
+  final SendPort? folder;
 }
 
 /// One frame of a file the transfer isolate reads itself, as the file
@@ -137,12 +147,15 @@ abstract interface class OutgoingFileWorker {
 /// they go and reads any part it skipped, so a resent or resumed range does
 /// not upset the digest.
 final class FileSendSession {
-  FileSendSession._(this.spec, this._file, this._hash);
+  FileSendSession._(this.spec, this._file, this._folder, this._hash);
 
   static const int _hashChunk = 1024 * 1024;
 
   final FileSendSpec spec;
-  final RandomAccessFile _file;
+
+  /// One of the two: the file it reads, or where a folder's stream is read.
+  final RandomAccessFile? _file;
+  final _FolderStreamRead? _folder;
   final NativeStreamingSha256? _hash;
   int _hashedTo = 0;
   Uint8List _buffer = Uint8List(0);
@@ -159,6 +172,10 @@ final class FileSendSession {
 
   static Future<FileSendSession> open(FileSendSpec spec) async {
     if (spec.size < 0) throw ArgumentError('invalid file send');
+    final folder = spec.folder;
+    if (folder != null) {
+      return FileSendSession._(spec, null, _FolderStreamRead(folder), null);
+    }
     final file = await File(spec.path).open();
     try {
       if (await file.length() < spec.size) {
@@ -171,6 +188,7 @@ final class FileSendSession {
     return FileSendSession._(
       spec,
       file,
+      null,
       spec.hash ? NativeStreamingSha256() : null,
     );
   }
@@ -188,10 +206,21 @@ final class FileSendSession {
       throw RangeError('frame outside the file');
     }
     final total = WhisperFrameV3.headerLength + length;
-    if (_buffer.length < total) _buffer = Uint8List(total);
-    await _read(_buffer, WhisperFrameV3.headerLength, offset, length);
+    final folder = _folder;
+    final Uint8List buffer;
+    if (folder != null) {
+      // Comes with room for the header already.
+      buffer = await folder.read(offset, length);
+      if (buffer.length != total) {
+        throw const FileSystemException('folder stream read came short');
+      }
+    } else {
+      if (_buffer.length < total) _buffer = Uint8List(total);
+      buffer = _buffer;
+      await _read(buffer, WhisperFrameV3.headerLength, offset, length);
+    }
     final payload = Uint8List.sublistView(
-      _buffer,
+      buffer,
       WhisperFrameV3.headerLength,
       total,
     );
@@ -202,15 +231,16 @@ final class FileSendSession {
       offset: offset,
       sequence: sequence,
       payload: payload,
-    ).writeHeaderInto(_buffer);
-    return Uint8List.sublistView(_buffer, 0, total);
+    ).writeHeaderInto(buffer);
+    return Uint8List.sublistView(buffer, 0, total);
   });
 
   Future<void> _read(Uint8List into, int at, int offset, int length) async {
-    await _file.setPosition(offset);
+    final file = _file!;
+    await file.setPosition(offset);
     var done = 0;
     while (done < length) {
-      final read = await _file.readInto(into, at + done, at + length);
+      final read = await file.readInto(into, at + done, at + length);
       if (read <= 0) {
         throw const FileSystemException(
           'Unexpected EOF while reading transfer frame',
@@ -251,10 +281,65 @@ final class FileSendSession {
     return hash.close();
   });
 
-  Future<void> close() => _serial(() async {
-    if (_closed) return;
-    _closed = true;
-    _hash?.dispose();
-    await _file.close();
-  });
+  Future<void> close() {
+    // A folder read waiting on its reader would hold the close up behind it.
+    _folder?.abort();
+    return _serial(() async {
+      if (_closed) return;
+      _closed = true;
+      _hash?.dispose();
+      await _file?.close();
+    });
+  }
+}
+
+/// Reads a folder's stream from the isolate that reads the folder, one
+/// stretch at a time.
+final class _FolderStreamRead {
+  _FolderStreamRead(this._reader) {
+    _replies.handler = _onReply;
+  }
+
+  final SendPort _reader;
+  final RawReceivePort _replies = RawReceivePort();
+  Completer<Uint8List>? _pending;
+  bool _failed = false;
+
+  static const _failure = FileSystemException('folder transfer source failed');
+
+  Future<Uint8List> read(int offset, int length) {
+    if (_failed) return Future<Uint8List>.error(_failure);
+    final pending = _pending = Completer<Uint8List>();
+    _reader.send(<Object?>[
+      'readFor',
+      _replies.sendPort,
+      offset,
+      length,
+      WhisperFrameV3.headerLength,
+    ]);
+    return pending.future;
+  }
+
+  void _onReply(Object? message) {
+    final pending = _pending;
+    _pending = null;
+    if (message is List<Object?> && message.first == 'bytes') {
+      pending?.complete(
+        (message[1]! as TransferableTypedData).materialize().asUint8List(),
+      );
+      return;
+    }
+    // The reader stopped: nothing more will come from it.
+    _failed = true;
+    pending?.completeError(_failure);
+  }
+
+  void abort() {
+    if (_failed) return;
+    _failed = true;
+    _replies.close();
+    final pending = _pending;
+    _pending = null;
+    pending?.completeError(_failure);
+  }
 }

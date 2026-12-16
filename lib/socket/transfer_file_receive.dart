@@ -8,7 +8,11 @@ import 'package:whisper/helper/native_streaming_sha256.dart';
 import 'package:whisper/socket/file_path_policy.dart';
 import 'package:whisper/socket/file_transfer_v3.dart'
     show fileTransferV3FramePayloadSize;
+import 'package:whisper/socket/transfer_folder_receive.dart';
 import 'package:whisper/socket/whisper_frame_v3.dart';
+
+export 'package:whisper/socket/transfer_folder_receive.dart'
+    show FolderReceiveSpec;
 
 // A file arriving over `/transfer` is checked, written and hashed in the
 // transfer isolate, where its frames are decrypted: its bytes never cross to
@@ -93,6 +97,12 @@ final class FileReceiveSealed extends FileReceiveEvent {
   final String sha256;
 }
 
+/// A frame already acknowledged came again: say again how far it got. Only
+/// a folder's route posts this; a file says [FileReceiveDurable] instead.
+final class FileReceiveRepeat extends FileReceiveEvent {
+  const FileReceiveRepeat(super.receiveId, super.transferId, super.peerId);
+}
+
 /// Writing or hashing failed; nothing more is taken.
 final class FileReceiveFailed extends FileReceiveEvent {
   const FileReceiveFailed(
@@ -125,7 +135,9 @@ final class FileReceiveOpen {
 
   final int requestId;
   final int receiveId;
-  final FileReceiveSpec spec;
+
+  /// A [FileReceiveSpec], or a `FolderReceiveSpec` for a folder's route.
+  final Object spec;
 }
 
 final class FileReceiveClose {
@@ -167,6 +179,10 @@ abstract interface class IncomingFileWorker {
   /// Opens the receive in the transfer isolate: true once it takes frames.
   Future<bool> openFileReceive(int receiveId, FileReceiveSpec spec);
 
+  /// Routes a folder's stream from the transfer isolate to its writer;
+  /// closed with [closeFileReceive].
+  Future<bool> openFolderReceive(int receiveId, FolderReceiveSpec spec);
+
   /// Closes it and returns how much reached the file, or null without one.
   Future<int?> closeFileReceive(int receiveId, {required bool flush});
 
@@ -185,11 +201,95 @@ enum FileReceiveVerdict {
   sequence,
 }
 
+/// The order a received stream's frames must keep, as
+/// `WireInputPolicy.validateFileData` checks it on the main isolate.
+final class ReceiveFrameOrder {
+  ReceiveFrameOrder({
+    required String transferId,
+    required this.size,
+    required this.maxPayload,
+    required int offset,
+  }) : received = offset,
+       answered = offset,
+       _idBytes = Uint8List.fromList(transferId.codeUnits);
+
+  final int size;
+  final int maxPayload;
+  final Uint8List _idBytes;
+
+  /// Where the next frame starts.
+  int received;
+
+  /// What has been acknowledged: a frame wholly before it is a duplicate.
+  int answered;
+  int sequence = 0;
+
+  /// Whether [frame], a checked fileData frame, is for this stream.
+  bool matches(Uint8List frame) {
+    const at = 32;
+    final id = _idBytes;
+    for (var i = 0; i < id.length; i++) {
+      if (frame[at + i] != id[i]) return false;
+    }
+    return id.length == WhisperFrameV3.transferIdFieldLength ||
+        frame[at + id.length] == 0;
+  }
+
+  /// Whether [frame] is the very next one: what lets another channel take
+  /// over from the one the frames came on.
+  bool continues(Uint8List frame) {
+    final view = ByteData.sublistView(frame);
+    return view.getUint32(24) == sequence && view.getUint64(16) == received;
+  }
+
+  FileReceiveVerdict check(Uint8List frame) {
+    final view = ByteData.sublistView(frame);
+    final offset = view.getUint64(16);
+    final length = frame.length - WhisperFrameV3.headerLength;
+    if (view.getUint16(6) != 0) return FileReceiveVerdict.flags;
+    if (offset < 0) return FileReceiveVerdict.offset;
+    if (length <= 0 || length > fileTransferV3FramePayloadSize) {
+      return FileReceiveVerdict.payload;
+    }
+    if (offset > size || length > size - offset) {
+      return FileReceiveVerdict.size;
+    }
+    if (length > maxPayload) return FileReceiveVerdict.payload;
+    if (view.getUint32(24) != sequence) return FileReceiveVerdict.sequence;
+    if (offset < answered && offset + length <= answered) {
+      return FileReceiveVerdict.duplicate;
+    }
+    if (offset != received) return FileReceiveVerdict.offset;
+    return FileReceiveVerdict.accepted;
+  }
+}
+
+/// A stream received in the transfer isolate: a file it writes itself, or a
+/// folder it hands on to the isolate that writes it.
+abstract interface class TransferReceive {
+  String get peerId;
+  int get generation;
+
+  /// The channel its frames come on: the first that brings the next one.
+  abstract int? channelId;
+
+  bool matches(Uint8List frame);
+  bool continues(Uint8List frame);
+
+  /// Takes one fileData frame, whose header and length the channel has
+  /// checked. [done] runs once its bytes are taken care of, so the channel
+  /// reads on only as fast as the disk takes them.
+  FileReceiveVerdict accept(Uint8List frame, void Function() done);
+
+  /// Stops taking frames; returns how much was written.
+  Future<int> close({required bool flush});
+}
+
 /// One file being received in the transfer isolate. Checks each frame as
 /// `WireInputPolicy.validateFileData` does on the main isolate, writes it in
 /// order without holding up the next, hashes it, and decides when to make
 /// what is written durable and have it acknowledged, by [IncomingAckClock].
-final class FileReceiveSession {
+final class FileReceiveSession implements TransferReceive {
   FileReceiveSession._(
     this.receiveId,
     this.spec,
@@ -197,10 +297,13 @@ final class FileReceiveSession {
     this._hash,
     this._post,
     this._clock,
-  ) : _received = spec.offset,
-      _answered = spec.offset,
-      _written = spec.offset,
-      _idBytes = Uint8List.fromList(spec.transferId.codeUnits);
+  ) : _order = ReceiveFrameOrder(
+        transferId: spec.transferId,
+        size: spec.size,
+        maxPayload: spec.maxPayload,
+        offset: spec.offset,
+      ),
+      _written = spec.offset;
 
   static const Duration progressEvery = Duration(milliseconds: 100);
   static const int _prefixChunk = 4 * 1024 * 1024;
@@ -211,15 +314,18 @@ final class FileReceiveSession {
   final NativeStreamingSha256 _hash;
   final void Function(FileReceiveEvent event) _post;
   final IncomingAckClock _clock;
-  final Uint8List _idBytes;
+  final ReceiveFrameOrder _order;
   final Stopwatch _sinceProgress = Stopwatch();
 
-  /// The channel its frames come on: the first that brings the next one.
+  @override
+  String get peerId => spec.peerId;
+
+  @override
+  int get generation => spec.generation;
+
+  @override
   int? channelId;
 
-  int _received;
-  int _sequence = 0;
-  int _answered;
   int _written;
   Future<void> _tail = Future<void>.value();
   bool _closed = false;
@@ -304,49 +410,29 @@ final class FileReceiveSession {
     }
   }
 
-  /// Whether [frame], a checked fileData frame, is for this file.
-  bool matches(Uint8List frame) {
-    const at = 32;
-    final id = _idBytes;
-    for (var i = 0; i < id.length; i++) {
-      if (frame[at + i] != id[i]) return false;
-    }
-    return id.length == WhisperFrameV3.transferIdFieldLength ||
-        frame[at + id.length] == 0;
-  }
+  @override
+  bool matches(Uint8List frame) => _order.matches(frame);
 
-  /// Whether [frame] is the very next one: what lets another channel take
-  /// over from [channelId].
-  bool continues(Uint8List frame) {
-    final view = ByteData.sublistView(frame);
-    return view.getUint32(24) == _sequence && view.getUint64(16) == _received;
-  }
+  @override
+  bool continues(Uint8List frame) => _order.continues(frame);
 
-  /// Takes one fileData frame, whose header and length the channel has
-  /// checked. [done] runs once its bytes are written or it is dropped, so
-  /// the channel reads on only as fast as the disk takes them.
+  @override
   FileReceiveVerdict accept(Uint8List frame, void Function() done) {
     if (_closed || _stopped) {
       done();
       return FileReceiveVerdict.accepted;
     }
-    final view = ByteData.sublistView(frame);
-    final offset = view.getUint64(16);
+    final offset = ByteData.sublistView(frame).getUint64(16);
     final length = frame.length - WhisperFrameV3.headerLength;
-    final verdict = _check(
-      flags: view.getUint16(6),
-      offset: offset,
-      sequence: view.getUint32(24),
-      length: length,
-    );
+    final verdict = _order.check(frame);
     if (verdict == FileReceiveVerdict.duplicate) {
-      _sequence += 1;
+      _order.sequence += 1;
       _post(
         FileReceiveDurable(
           receiveId,
           spec.transferId,
           spec.peerId,
-          durable: _answered,
+          durable: _order.answered,
         ),
       );
       done();
@@ -365,9 +451,9 @@ final class FileReceiveSession {
       done();
       return verdict;
     }
-    _sequence += 1;
+    _order.sequence += 1;
     final end = offset + length;
-    _received = end;
+    _order.received = end;
     try {
       _hash.add(Uint8List.sublistView(frame, WhisperFrameV3.headerLength));
     } on Object {
@@ -407,7 +493,7 @@ final class FileReceiveSession {
     if (_clock.due(
       spec.transferId,
       received: end,
-      answered: _answered,
+      answered: _order.answered,
       interval: spec.ackInterval,
     )) {
       _offer(end);
@@ -417,32 +503,9 @@ final class FileReceiveSession {
     return verdict;
   }
 
-  FileReceiveVerdict _check({
-    required int flags,
-    required int offset,
-    required int sequence,
-    required int length,
-  }) {
-    if (flags != 0) return FileReceiveVerdict.flags;
-    if (offset < 0) return FileReceiveVerdict.offset;
-    if (length <= 0 || length > fileTransferV3FramePayloadSize) {
-      return FileReceiveVerdict.payload;
-    }
-    if (offset > spec.size || length > spec.size - offset) {
-      return FileReceiveVerdict.size;
-    }
-    if (length > spec.maxPayload) return FileReceiveVerdict.payload;
-    if (sequence != _sequence) return FileReceiveVerdict.sequence;
-    if (offset < _answered && offset + length <= _answered) {
-      return FileReceiveVerdict.duplicate;
-    }
-    if (offset != _received) return FileReceiveVerdict.offset;
-    return FileReceiveVerdict.accepted;
-  }
-
   /// Makes everything up to [offset] durable, then has it acknowledged.
   void _offer(int offset) {
-    _answered = offset;
+    _order.answered = offset;
     _clock.answered(spec.transferId);
     _tail = _tail.then((_) async {
       if (_failed || _fileClosed) return;
@@ -467,8 +530,9 @@ final class FileReceiveSession {
   /// be waiting for this answer before it sends more.
   void _offerLate() {
     if (_closed || _stopped) return;
-    if (_received <= _answered || _received >= spec.size) return;
-    _offer(_received);
+    final received = _order.received;
+    if (received <= _order.answered || received >= spec.size) return;
+    _offer(received);
   }
 
   void _seal() {
@@ -521,6 +585,7 @@ final class FileReceiveSession {
 
   /// Waits for the writes already taken, optionally makes them durable,
   /// closes the file and returns how much reached it.
+  @override
   Future<int> close({required bool flush}) async {
     _closed = true;
     _clock.forget(spec.transferId);

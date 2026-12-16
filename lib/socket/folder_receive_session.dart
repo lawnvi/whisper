@@ -103,6 +103,11 @@ final class FolderReceiveSession {
 
   void Function(FolderReceiveProgress progress)? onProgress;
 
+  /// Where the worker takes the stream, for the transfer isolate to hand it
+  /// over directly (`transfer_folder_receive.dart`). While it does, nothing
+  /// is [add]ed here.
+  SendPort get writer => _commands;
+
   FolderReceiveProgress get latest => _latest;
 
   /// Completes once the whole stream has been written, or fails with a
@@ -261,6 +266,9 @@ void _folderReceiveWorker((SendPort, FolderReceiveConfig) bootstrap) {
   var finished = false;
   // Stretches of the stream that are read but not answered for yet.
   var unanswered = 0;
+  // The transfer isolate, when the stream comes from it rather than from
+  // the main isolate: it hears what is taken and how far is durable.
+  SendPort? feeder;
 
   void reportFinished() {
     if (finished || !writer.isComplete) return;
@@ -280,7 +288,7 @@ void _folderReceiveWorker((SendPort, FolderReceiveConfig) bootstrap) {
         writer.deferredFiles > _maxDeferredFiles) {
       return;
     }
-    events.send(<Object?>['consumed', unanswered]);
+    (feeder ?? events).send(<Object?>['consumed', unanswered]);
     unanswered = 0;
   }
 
@@ -289,6 +297,7 @@ void _folderReceiveWorker((SendPort, FolderReceiveConfig) bootstrap) {
     ticker?.cancel();
     writer.close();
     commands.close();
+    feeder?.send(const <Object?>['stopped']);
   }
 
   void fail(Object error) {
@@ -328,8 +337,10 @@ void _folderReceiveWorker((SendPort, FolderReceiveConfig) bootstrap) {
       : null;
   writer = FolderStreamWriter(
     config,
-    onProgress: (progress) =>
-        events.send(<Object?>['progress', _progressToWire(progress)]),
+    onProgress: (progress) {
+      events.send(<Object?>['progress', _progressToWire(progress)]);
+      feeder?.send(<Object?>['durable', progress.durableOffset]);
+    },
     deferred: pool,
   );
 
@@ -365,6 +376,10 @@ void _folderReceiveWorker((SendPort, FolderReceiveConfig) bootstrap) {
           unanswered += bytes.length;
           answerConsumed();
           reportFinished();
+        case 'feeder':
+          // What the last one sent is its own business once it lets go.
+          feeder = command[1] as SendPort?;
+          unanswered = 0;
         case 'close':
           stop();
         default:

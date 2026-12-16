@@ -129,6 +129,14 @@ void main() {
       );
       await File('${sourceFolder.path}/a.txt').writeAsString('hello transfer');
       await File('${subDir.path}/b.bin').writeAsBytes(nestedBytes, flush: true);
+      // Enough small files to keep the receiver's write pool busy across
+      // many frames, so the writer holds the channel back now and then.
+      final manyDir = await Directory('${sourceFolder.path}/many').create();
+      for (var i = 0; i < 600; i++) {
+        await File('${manyDir.path}/f$i.bin').writeAsBytes(
+          List<int>.generate(1500 + i, (j) => (i + j) & 255),
+        );
+      }
 
       // Launch the file transfer AND concurrently issue a mount read + a
       // browseWrite frame over the real `browse` /transfer channel to verify
@@ -184,6 +192,12 @@ void main() {
         await File('${receivedFolder.finalPath}/sub/b.bin').readAsBytes(),
         equals(nestedBytes),
       );
+      for (var i = 0; i < 600; i++) {
+        expect(
+          await File('${receivedFolder.finalPath}/many/f$i.bin').readAsBytes(),
+          List<int>.generate(1500 + i, (j) => (i + j) & 255),
+        );
+      }
 
       // Verify both independent `/transfer` channels were opened and used.
       final bulkId = pair.peerA.debugActiveTransferChannelId(
@@ -201,7 +215,9 @@ void main() {
       final statsA = pair.peerA.debugTransferChannelStats;
       final statsB = pair.peerB.debugTransferChannelStats;
       expect(statsA.bulkSent, greaterThan(0));
-      expect(statsB.bulkReceived, greaterThan(0));
+      // The file and the folder are both handled in the transfer isolate:
+      // none of their frames reaches the main isolate.
+      expect(statsB.bulkReceived, 0);
       expect(statsB.browseSent, greaterThan(0));
       expect(statsA.browseReceived, greaterThan(0));
       expect(statsA.browseSent, greaterThan(0));
