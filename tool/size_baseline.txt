@@ -2,7 +2,7 @@
 # Entries go down: run `dart run tool/check_sizes.dart --update` after a split.
 # Raising one is a deliberate edit by hand, explained in the commit message.
 1856 lib/audio/audio_group_coordinator.dart
-1091 lib/audio/audio_media_isolate.dart
+1065 lib/audio/audio_media_isolate.dart
 1527 lib/debug/automation_hooks.dart
 2148 lib/model/LocalDatabase.dart
 1769 lib/new_ui/files/phone_files.dart
@@ -18,7 +18,7 @@
 1270 lib/remote_files/mount/mount_tree.dart
 1475 lib/remote_input/mobile_control_screen.dart
 1491 lib/remote_input/remote_clipboard_transfer.dart
-2116 lib/remote_input/remote_input_coordinator.dart
+1511 lib/remote_input/remote_input_coordinator.dart
 1422 lib/remote_input/remote_input_workspace_coordinator.dart
 1111 lib/share_links/share_server.dart
 4663 lib/socket/file_transfer_engine.dart

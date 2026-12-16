@@ -144,11 +144,17 @@ void main() {
         r"Platform\.environment\['WHISPER_REMOTE_INPUT_TRACE'\]\s*==\s*'1'",
       )),
     );
+    // The controlled side's packets are traced by its pipeline, only when
+    // the coordinator says tracing is on.
+    expect(source, contains('tracePackets: _shouldTracePackets'));
+    final sink = File('lib/remote_input/remote_input_sink_pipeline.dart')
+        .readAsStringSync();
+    expect(sink, contains('static const int _packetTraceLimit = 8;'));
     expect(
-      source,
+      sink,
       matches(RegExp(
-        r'if\s*\(\s*_shouldTracePackets\s*&&\s*'
-        r'_sinkPacketTraceCount\s*<\s*_packetTraceLimit',
+        r'if\s*\(\s*_tracePackets\s*&&\s*'
+        r'_packetTraceCount\s*<\s*_packetTraceLimit',
       )),
     );
     expect(

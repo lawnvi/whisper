@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -20,6 +19,7 @@ import 'package:whisper/remote_input/remote_input_runtime_state.dart';
 import 'package:whisper/remote_input/remote_clipboard_paste_watch.dart';
 import 'package:whisper/remote_input/remote_clipboard_transfer.dart';
 import 'package:whisper/remote_input/remote_input_scroll.dart';
+import 'package:whisper/remote_input/remote_input_sink_pipeline.dart';
 import 'package:whisper/socket/media_channel_dial.dart';
 
 export 'package:whisper/remote_input/remote_input_runtime_state.dart';
@@ -47,18 +47,6 @@ typedef RemoteClipboardPasteDeferrer =
       required Future<Object?> front,
       Future<PasteFolder?>? folder,
     });
-
-final class _PendingInjectionEntry {
-  _PendingInjectionEntry({required this.frame, required this.byteLength})
-    : stampMicros = frame.timestampMicros;
-
-  RemoteInputPacketFrame frame;
-  int byteLength;
-
-  /// The sender's stamp of the oldest move merged into [frame], which waited
-  /// the longest.
-  final int stampMicros;
-}
 
 class RemoteInputCoordinator extends ChangeNotifier {
   RemoteInputCoordinator({
@@ -92,11 +80,11 @@ class RemoteInputCoordinator extends ChangeNotifier {
   }
 
   static final RemoteInputCoordinator shared = RemoteInputCoordinator();
-  static const double _sinkEntryReleaseDistance = 16;
   static const int _packetTraceLimit = 8;
-  static const int maxPendingInjectionItems = 256;
-  static const int maxPendingInjectionBytes = 1024 * 1024;
-  static const int _injectionFrameOverheadBytes = 128;
+  static const int maxPendingInjectionItems =
+      RemoteInputSinkPipeline.maxPendingItems;
+  static const int maxPendingInjectionBytes =
+      RemoteInputSinkPipeline.maxPendingBytes;
 
   final RemoteInputManager _manager;
   final RemoteInputPlatform _platform;
@@ -112,11 +100,6 @@ class RemoteInputCoordinator extends ChangeNotifier {
   RemoteClipboardPastePreparer? _remoteClipboardPastePreparer;
   RemoteClipboardPasteDeferrer? _remoteClipboardPasteDeferrer;
 
-  /// The last key frame that pressed each modifier, to press it again for a
-  /// paste that went ahead later.
-  final Map<RemoteInputModifierSemantic, RemoteInputPacketFrame>
-  _sinkModifierFrames = <RemoteInputModifierSemantic, RemoteInputPacketFrame>{};
-
   RemoteInputRuntimeState _state = const RemoteInputRuntimeState.idle();
   late final RemoteInputLifecycleOwner _lifecycle = _manager.lifecycle
       .createOwner(cleanup: _disposeLocal);
@@ -124,16 +107,9 @@ class RemoteInputCoordinator extends ChangeNotifier {
   RemoteInputPacketCallback? _packetHandler;
   void Function(String sessionId)? _sessionClosedHandler;
   RemoteInputPacketTransport? _transport;
-  final ListQueue<_PendingInjectionEntry> _pendingInjectionFrames =
-      ListQueue<_PendingInjectionEntry>();
-  _PendingInjectionEntry? _activeInjectionEntry;
-  int _retainedInjectionItems = 0;
-  int _retainedInjectionBytes = 0;
-  int _injectionQueueGeneration = 0;
-  int? _injectionPumpGeneration;
-  String _injectionQueueSessionId = '';
-  String _failedInjectionSessionId = '';
-  RemoteInputKeyTranslator? _keyTranslator;
+
+  /// The controlled side's session: what it does with each packet.
+  RemoteInputSinkPipeline? _sink;
   StreamSubscription<RemoteInputPacketFrame>? _inputSubscription;
   StreamSubscription<PlatformRemoteInputRelease>? _releaseSubscription;
   StreamSubscription<PlatformRemoteInputError>? _errorSubscription;
@@ -141,18 +117,10 @@ class RemoteInputCoordinator extends ChangeNotifier {
   StreamSubscription<void>? _transportDoneSubscription;
   int _latestSourceInputSequence = 0;
   int _latestSourceActivationSequence = 0;
-  int _latestSinkPacketSequence = 0;
-  int _latestSinkActivationSequence = 0;
+  int _latestManualSequence = 0;
   int _sourcePacketTraceCount = 0;
-  int _sinkPacketTraceCount = 0;
-  double _sinkEntryTravel = 0;
   double _scrollMultiplier = 1.0;
-  RemoteInputPlatformKind _sinkSourcePlatform = RemoteInputPlatformKind.unknown;
-  RemoteInputEdgeMapping? _sinkActiveEdgeMapping;
   RemoteInputControlMessage? _sinkControlMessage;
-  final Set<RemoteInputModifierSemantic> _sinkPressedModifiers =
-      <RemoteInputModifierSemantic>{};
-  bool _suppressPasteKeyUp = false;
 
   RemoteInputMode _mode = RemoteInputMode.edgeTraversal;
   Timer? _manualHeartbeat;
@@ -312,13 +280,14 @@ class RemoteInputCoordinator extends ChangeNotifier {
   }
 
   @visibleForTesting
-  int get debugPendingInjectionItems => _retainedInjectionItems;
+  int get debugPendingInjectionItems => _sink?.retainedItems ?? 0;
 
   @visibleForTesting
-  int get debugPendingInjectionBytes => _retainedInjectionBytes;
+  int get debugPendingInjectionBytes => _sink?.retainedBytes ?? 0;
 
   void updateScrollMultiplier(double multiplier) {
     _scrollMultiplier = RemoteInputScrollNormalizer.clampMultiplier(multiplier);
+    _sink?.scrollMultiplier = _scrollMultiplier;
   }
 
   Future<RemoteInputTopology> displayTopology() {
@@ -578,7 +547,7 @@ class RemoteInputCoordinator extends ChangeNotifier {
     );
     if (generation != _lifecycle.generation) return;
     _sinkControlMessage = message;
-    _sinkActiveEdgeMapping = message.edgeMappings.firstOrNull;
+    _sink?.routing = message;
     _manager.handleControlMessage(message);
   }
 
@@ -612,18 +581,12 @@ class RemoteInputCoordinator extends ChangeNotifier {
     );
     final transport = _transport;
     _transport = null;
-    _keyTranslator = null;
-    _resetInjectionQueue();
+    _sink?.close();
+    _sink = null;
     _latestSourceInputSequence = 0;
     _latestSourceActivationSequence = 0;
-    _latestSinkPacketSequence = 0;
-    _latestSinkActivationSequence = 0;
-    _sinkEntryTravel = 0;
-    _sinkSourcePlatform = RemoteInputPlatformKind.unknown;
-    _sinkActiveEdgeMapping = null;
+    _latestManualSequence = 0;
     _sinkControlMessage = null;
-    _sinkPressedModifiers.clear();
-    _suppressPasteKeyUp = false;
     if (identical(_manager.onPacket, _packetHandler)) {
       _manager.onPacket = null;
     }
@@ -926,21 +889,26 @@ class RemoteInputCoordinator extends ChangeNotifier {
     if (!started || generation != _lifecycle.generation) return false;
     _trace(RemoteInputDiagnosticKind.injectionStarted);
     final targetPlatform = _platformKindProvider();
-    _keyTranslator = _keyTranslatorFactory(targetPlatform);
-    _sinkSourcePlatform = _effectiveRemotePlatform(
+    final keyTranslator = _keyTranslatorFactory(targetPlatform);
+    final sourcePlatform = _effectiveRemotePlatform(
       message.sourcePlatform,
       remotePlatform,
     );
     updateScrollMultiplier(await _loadScrollMultiplier());
     if (generation != _lifecycle.generation) return false;
-    _latestSinkPacketSequence = 0;
-    _latestSinkActivationSequence = 0;
-    _sinkPacketTraceCount = 0;
-    _sinkEntryTravel = 0;
-    _sinkActiveEdgeMapping = message.edgeMappings.isNotEmpty
-        ? message.edgeMappings.first
-        : null;
+    _latestManualSequence = 0;
     _sinkControlMessage = message;
+    final sink = _sink = RemoteInputSinkPipeline(
+      routing: message,
+      manual: isManual,
+      targetPlatform: targetPlatform,
+      sourcePlatform: sourcePlatform,
+      keyTranslator: keyTranslator,
+      scrollMultiplier: _scrollMultiplier,
+      host: _SinkHost(this, message, sendControl),
+      injectionTimeout: _nativeInjectionTimeout,
+      tracePackets: _shouldTracePackets,
+    );
     _releaseSubscription = _platform.releases.listen((release) {
       if (release.sessionId == message.sessionId) {
         final routing = _sinkControlMessage ?? message;
@@ -951,12 +919,15 @@ class RemoteInputCoordinator extends ChangeNotifier {
           if (isManual) return;
           if (blocked) {
             _trace(RemoteInputDiagnosticKind.injectionBlocked);
-          } else if (_isEarlySinkEdgeRelease(release)) {
+          } else if (sink.isEarlyEdgeRelease(
+            releaseSequence: release.sequence,
+            activationSequence: release.activationSequence,
+          )) {
             _trace(RemoteInputDiagnosticKind.earlyReleaseIgnored);
             return;
           }
           if (release.activationSequence == 0 ||
-              release.activationSequence == _latestSinkActivationSequence) {
+              release.activationSequence == sink.latestActivationSequence) {
             _setSinkActivity(message.sessionId, active: false);
           }
           sendControl(
@@ -969,15 +940,16 @@ class RemoteInputCoordinator extends ChangeNotifier {
               releaseReason: 'edge',
               releaseSequence: release.sequence > 0
                   ? release.sequence
-                  : _latestSinkPacketSequence,
+                  : sink.latestPacketSequence,
               releaseActivationSequence: release.activationSequence > 0
                   ? release.activationSequence
-                  : _latestSinkActivationSequence,
+                  : sink.latestActivationSequence,
               releaseEdgeUnit: _sourceReleaseEdgeUnit(
                 sinkEdgeUnit: release.edgeUnit,
                 sourceEdgeUnit: release.sourceEdgeUnit,
                 message: routing,
                 routeId: release.routeId,
+                activeMapping: sink.activeEdgeMapping,
               ),
               sourceDisplayId: release.sourceDisplayId,
               sourceEdge: release.sourceEdge,
@@ -1005,7 +977,6 @@ class RemoteInputCoordinator extends ChangeNotifier {
         _trace(RemoteInputDiagnosticKind.platformDiagnostic);
       }
     });
-    _beginInjectionQueue(message.sessionId);
     if (isManual) {
       _armManualDeadline(const Duration(seconds: 5));
     } else {
@@ -1021,12 +992,12 @@ class RemoteInputCoordinator extends ChangeNotifier {
     _manager.onPacket = _packetHandler = (packet) {
       if (isManual) {
         if (packet.sessionId != message.sessionId ||
-            packet.sequence <= _latestSinkPacketSequence) {
+            packet.sequence <= _latestManualSequence) {
           return Future<void>.value();
         }
         _validateManualPacket(packet);
         _armManualDeadline(const Duration(seconds: 2));
-        _latestSinkPacketSequence = packet.sequence;
+        _latestManualSequence = packet.sequence;
         if (packet.eventType == RemoteInputEventType.heartbeat) {
           return Future<void>.value();
         }
@@ -1034,68 +1005,8 @@ class RemoteInputCoordinator extends ChangeNotifier {
           packet.eventType == RemoteInputEventType.textCommit) {
         throw const FormatException('manual packet in desktop session');
       }
-      final routing = _sinkControlMessage ?? message;
-      final routedPacket = _routeSinkActiveStartPacket(packet, routing);
-      final isNewSinkPacket =
-          packet.sessionId == message.sessionId &&
-          packet.sequence > _latestSinkPacketSequence;
-      if (isNewSinkPacket) {
-        _latestSinkPacketSequence = packet.sequence;
-      }
-      if (packet.sessionId == message.sessionId &&
-          _isActivationStartPacket(packet)) {
-        _latestSinkActivationSequence = packet.sequence;
-        _sinkEntryTravel = 0;
-        if (isNewSinkPacket && !isManual) {
-          _setSinkActivity(message.sessionId, active: true);
-        }
-      } else if (packet.sessionId == message.sessionId &&
-          _latestSinkActivationSequence > 0) {
-        _sinkEntryTravel += _sinkEntryDelta(packet, routing.layoutEdge);
-      }
-      if (isNewSinkPacket &&
-          !isManual &&
-          packet.eventType == RemoteInputEventType.release) {
-        _setSinkActivity(message.sessionId, active: false);
-      }
-      final scrollNormalized = RemoteInputScrollNormalizer.normalizeForTarget(
-        routedPacket,
-        targetPlatform: targetPlatform,
-        scrollMultiplier: _scrollMultiplier,
-        fallbackSourcePlatform: _sinkSourcePlatform,
-      );
-      // Manual packets carry an explicit target key code from the shared table.
-      // Android is not a desktop capture platform and needs no key inference.
-      final translated = isManual
-          ? <RemoteInputPacketFrame>[scrollNormalized]
-          : _keyTranslator?.translateFrame(scrollNormalized) ??
-                <RemoteInputPacketFrame>[scrollNormalized];
-      final intercepted = isManual
-          ? translated
-          : _interceptRemoteClipboardPaste(
-              translated,
-              peerId: message.sourcePeerId,
-              sessionId: message.sessionId,
-              targetPlatform: targetPlatform,
-              inject: (frames) =>
-                  _enqueueInjection(message, frames, sendControl: sendControl),
-            );
-      if (_shouldTracePackets && _sinkPacketTraceCount < _packetTraceLimit) {
-        _sinkPacketTraceCount++;
-        _trace(
-          RemoteInputDiagnosticKind.packetObserved,
-          direction: RemoteInputTraceDirection.sink,
-          count: _sinkPacketTraceCount,
-        );
-      }
-      if (intercepted is Future<List<RemoteInputPacketFrame>>) {
-        return intercepted.then(
-          (frames) =>
-              _enqueueInjection(message, frames, sendControl: sendControl),
-        );
-      }
-      _enqueueInjection(message, intercepted, sendControl: sendControl);
-      return Future<void>.value();
+      final taken = sink.accept(packet);
+      return taken is Future<void> ? taken : Future<void>.value();
     };
     _setState(
       RemoteInputRuntimeState(
@@ -1131,361 +1042,72 @@ class RemoteInputCoordinator extends ChangeNotifier {
     );
   }
 
-  FutureOr<List<RemoteInputPacketFrame>> _interceptRemoteClipboardPaste(
-    List<RemoteInputPacketFrame> frames, {
+  /// A paste shortcut from the controlling device ([RemoteInputSinkHost]):
+  /// held while the files it pastes come, briefly. Past that this Ctrl+V is
+  /// put aside and input goes on; once the files are here it is pressed
+  /// again, if the same window is still in front.
+  Future<RemoteInputPasteDecision> _preparePaste({
     required String peerId,
     required String sessionId,
-    required RemoteInputPlatformKind targetPlatform,
-    required void Function(List<RemoteInputPacketFrame> frames) inject,
-  }) {
-    if (frames.length != 1 ||
-        frames.single.eventType != RemoteInputEventType.key) {
-      return frames;
-    }
-    final payload = _keyPayload(frames.single);
-    if (payload == null) {
-      return frames;
-    }
-    final down = payload['down'] == true;
-    final modifierName = payload['modifierSemantic'];
-    if (modifierName is String) {
-      final modifier = RemoteInputModifierSemantic.values
-          .where((value) => value.name == modifierName)
-          .firstOrNull;
-      if (modifier != null) {
-        if (down) {
-          _sinkPressedModifiers.add(modifier);
-          _sinkModifierFrames[modifier] = frames.single;
-        } else {
-          _sinkPressedModifiers.remove(modifier);
-        }
-      }
-      return frames;
-    }
-    if (payload['keySemantic'] != 'keyV') {
-      return frames;
-    }
-    if (!down && _suppressPasteKeyUp) {
-      _suppressPasteKeyUp = false;
-      return const <RemoteInputPacketFrame>[];
-    }
-    final primaryModifier = targetPlatform == RemoteInputPlatformKind.macos
-        ? RemoteInputModifierSemantic.meta
-        : RemoteInputModifierSemantic.control;
-    if (!down || !_sinkPressedModifiers.contains(primaryModifier)) {
-      return frames;
-    }
+  }) async {
     final prepare = _remoteClipboardPastePreparer;
     if (prepare == null) {
       traceRemoteClipboard('paste_passthrough', reason: 'not_configured');
-      return frames;
+      return (through: true, replay: null);
     }
     traceRemoteClipboard('paste_shortcut_detected');
     final generation = _lifecycle.generation;
     final front = foregroundWindowToken();
     final folder = foregroundFolder();
     final pending = prepare(peerId: peerId, sessionId: sessionId);
-    // Every packet behind this one waits for the files, so only briefly. Past
-    // that this Ctrl+V is put aside and input goes on; once the files are
-    // here it is pressed again, if the same window is still in front.
-    return pending
+    final result = await pending
         .then<RemoteClipboardPasteResult?>((result) => result)
-        .timeout(remoteClipboardPasteHoldLimit, onTimeout: () => null)
-        .then((result) {
-          if (generation != _lifecycle.generation) {
-            return const <RemoteInputPacketFrame>[];
-          }
-          traceRemoteClipboard(
-            'paste_shortcut_result',
-            reason: result?.name ?? 'deferred',
-          );
-          if (result == RemoteClipboardPasteResult.notAvailable) {
-            return frames;
-          }
-          if (result == RemoteClipboardPasteResult.prepared) {
-            return frames;
-          }
-          _suppressPasteKeyUp = true;
-          final defer = _remoteClipboardPasteDeferrer;
-          if (result == null && defer != null) {
-            final chord = _pasteChord(frames.single, primaryModifier);
-            unawaited(
-              defer(
-                sessionId: sessionId,
-                pending: pending,
-                front: front,
-                folder: folder,
-              ).then((paste) {
-                if (paste && generation == _lifecycle.generation) {
-                  traceRemoteClipboard('paste_replayed');
-                  inject(chord());
-                }
-              }),
-            );
-          }
-          return const <RemoteInputPacketFrame>[];
+        .timeout(remoteClipboardPasteHoldLimit, onTimeout: () => null);
+    if (generation != _lifecycle.generation) {
+      return (through: false, replay: null);
+    }
+    traceRemoteClipboard(
+      'paste_shortcut_result',
+      reason: result?.name ?? 'deferred',
+    );
+    if (result == RemoteClipboardPasteResult.notAvailable ||
+        result == RemoteClipboardPasteResult.prepared) {
+      return (through: true, replay: null);
+    }
+    final defer = _remoteClipboardPasteDeferrer;
+    if (result != null || defer == null) {
+      return (through: false, replay: null);
+    }
+    final replay =
+        defer(
+          sessionId: sessionId,
+          pending: pending,
+          front: front,
+          folder: folder,
+        ).then((paste) {
+          final again = paste && generation == _lifecycle.generation;
+          if (again) traceRemoteClipboard('paste_replayed');
+          return again;
         });
+    return (through: false, replay: replay);
   }
 
-  /// The paste shortcut once more: [pasteDown] and its release, inside the
-  /// [modifier]'s press and release unless that is still held down by then.
-  List<RemoteInputPacketFrame> Function() _pasteChord(
-    RemoteInputPacketFrame pasteDown,
-    RemoteInputModifierSemantic modifier,
-  ) {
-    final modifierDown = _sinkModifierFrames[modifier];
-    return () {
-      final held = _sinkPressedModifiers.contains(modifier);
-      final wrap = !held && modifierDown != null;
-      return <RemoteInputPacketFrame>[
-        if (wrap) _restamped(modifierDown),
-        _restamped(pasteDown),
-        _restamped(pasteDown, down: false),
-        if (wrap) _restamped(modifierDown, down: false),
-      ];
-    };
-  }
-
-  RemoteInputPacketFrame _restamped(
-    RemoteInputPacketFrame frame, {
-    bool down = true,
-  }) {
-    final payload = _keyPayload(frame) ?? <String, dynamic>{};
-    payload['down'] = down;
-    return RemoteInputPacketFrame(
-      sessionId: frame.sessionId,
-      sequence: frame.sequence,
-      timestampMicros: DateTime.now().microsecondsSinceEpoch,
-      eventType: frame.eventType,
-      payload: Uint8List.fromList(utf8.encode(jsonEncode(payload))),
-    );
-  }
-
-  Map<String, dynamic>? _keyPayload(RemoteInputPacketFrame frame) {
-    try {
-      final decoded = jsonDecode(utf8.decode(frame.payload));
-      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  bool _isEarlySinkEdgeRelease(PlatformRemoteInputRelease release) {
-    final releaseSequence = release.sequence > 0
-        ? release.sequence
-        : _latestSinkPacketSequence;
-    final activationSequence = release.activationSequence > 0
-        ? release.activationSequence
-        : _latestSinkActivationSequence;
-    return activationSequence > 0 &&
-        releaseSequence > 0 &&
-        _sinkEntryTravel < _sinkEntryReleaseDistance;
-  }
-
-  void _beginInjectionQueue(String sessionId) {
-    _resetInjectionQueue();
-    _injectionQueueSessionId = sessionId;
-    _failedInjectionSessionId = '';
-  }
-
-  void _resetInjectionQueue() {
-    _injectionQueueGeneration++;
-    _injectionPumpGeneration = null;
-    _activeInjectionEntry = null;
-    _pendingInjectionFrames.clear();
-    _retainedInjectionItems = 0;
-    _retainedInjectionBytes = 0;
-    _injectionQueueSessionId = '';
-  }
-
-  // Admit packets to this bounded queue without waiting for native execution.
-  // Otherwise the serialized WebSocket receiver prevents moves from coalescing.
-  void _enqueueInjection(
-    RemoteInputControlMessage message,
-    List<RemoteInputPacketFrame> frames, {
-    required RemoteInputControlSender sendControl,
-  }) {
-    if (_state.role != RemoteInputRuntimeRole.sink ||
-        _state.sessionId != message.sessionId ||
-        _injectionQueueSessionId != message.sessionId ||
-        _failedInjectionSessionId == message.sessionId) {
-      return;
-    }
-    final acceptedFrames = frames
-        .where((frame) => frame.sessionId == message.sessionId)
-        .toList(growable: false);
-    if (acceptedFrames.isEmpty) return;
-    for (final frame in acceptedFrames) {
-      if (_appendPendingInjectionFrame(frame)) {
-        continue;
-      }
-      _failInjectionQueue(
-        message,
-        sendControl: sendControl,
-        reason: RemoteInputFailureReason.injection,
-      );
-      break;
-    }
-    if (_failedInjectionSessionId != message.sessionId) {
-      _startInjectionPump(message, sendControl: sendControl);
-    }
-  }
-
-  bool _appendPendingInjectionFrame(RemoteInputPacketFrame frame) {
-    if (_pendingInjectionFrames.isNotEmpty) {
-      final previous = _pendingInjectionFrames.last;
-      final coalesced = _coalesceQueuedInjectionFrame(previous.frame, frame);
-      if (coalesced != null) {
-        final coalescedBytes = _retainedFrameBytes(coalesced);
-        final nextRetainedBytes =
-            _retainedInjectionBytes - previous.byteLength + coalescedBytes;
-        if (nextRetainedBytes > maxPendingInjectionBytes) {
-          return false;
-        }
-        previous
-          ..frame = coalesced
-          ..byteLength = coalescedBytes;
-        _retainedInjectionBytes = nextRetainedBytes;
-        return true;
-      }
-    }
-    final byteLength = _retainedFrameBytes(frame);
-    if (_retainedInjectionItems >= maxPendingInjectionItems ||
-        byteLength > maxPendingInjectionBytes - _retainedInjectionBytes) {
-      return false;
-    }
-    _pendingInjectionFrames.add(
-      _PendingInjectionEntry(frame: frame, byteLength: byteLength),
-    );
-    _retainedInjectionItems++;
-    _retainedInjectionBytes += byteLength;
-    return true;
-  }
-
-  int _retainedFrameBytes(RemoteInputPacketFrame frame) {
-    return frame.payload.length +
-        frame.sessionId.length * 2 +
-        _injectionFrameOverheadBytes;
-  }
-
-  void _startInjectionPump(
-    RemoteInputControlMessage message, {
-    required RemoteInputControlSender sendControl,
-  }) {
-    final generation = _injectionQueueGeneration;
-    if (_injectionPumpGeneration == generation) {
-      return;
-    }
-    _injectionPumpGeneration = generation;
-    unawaited(
-      _drainInjectionQueue(
-        message,
-        generation: generation,
-        sendControl: sendControl,
-      ),
-    );
-  }
-
-  Future<void> _drainInjectionQueue(
-    RemoteInputControlMessage message, {
-    required int generation,
-    required RemoteInputControlSender sendControl,
-  }) async {
-    try {
-      while (_isCurrentInjectionQueue(message.sessionId, generation) &&
-          _pendingInjectionFrames.isNotEmpty) {
-        final entry = _pendingInjectionFrames.removeFirst();
-        _activeInjectionEntry = entry;
-        try {
-          await _platform
-              .injectEvent(entry.frame)
-              .timeout(_nativeInjectionTimeout);
-          if (entry.frame.eventType == RemoteInputEventType.mouseMove) {
-            _manager.noteInjected(entry.frame.sessionId, entry.stampMicros);
-          }
-          if (entry.frame.eventType == RemoteInputEventType.textCommit &&
-              _isCurrentInjectionQueue(message.sessionId, generation)) {
-            sendControl(
-              RemoteInputControlMessage(
-                action: RemoteInputControlAction.textResult,
-                mode: RemoteInputMode.manual,
-                sessionId: message.sessionId,
-                sourcePeerId: message.sourcePeerId,
-                sinkPeerId: message.sinkPeerId,
-                textSequence: entry.frame.sequence,
-                textSucceeded: true,
-              ),
-            );
-          }
-        } catch (error) {
-          if (_isCurrentInjectionQueue(message.sessionId, generation)) {
-            if (entry.frame.eventType == RemoteInputEventType.textCommit) {
-              try {
-                sendControl(
-                  RemoteInputControlMessage(
-                    action: RemoteInputControlAction.textResult,
-                    mode: RemoteInputMode.manual,
-                    sessionId: message.sessionId,
-                    sourcePeerId: message.sourcePeerId,
-                    sinkPeerId: message.sinkPeerId,
-                    textSequence: entry.frame.sequence,
-                    textSucceeded: false,
-                  ),
-                );
-              } catch (_) {}
-            }
-            _failInjectionQueue(
-              message,
-              sendControl: sendControl,
-              reason: RemoteInputFailureReason.injection,
-              localError: error,
-            );
-          }
-          return;
-        } finally {
-          if (_isCurrentInjectionQueue(message.sessionId, generation) &&
-              identical(_activeInjectionEntry, entry)) {
-            _activeInjectionEntry = null;
-            _retainedInjectionItems--;
-            _retainedInjectionBytes -= entry.byteLength;
-          }
-        }
-      }
-    } finally {
-      if (_isCurrentInjectionQueue(message.sessionId, generation) &&
-          _injectionPumpGeneration == generation) {
-        _injectionPumpGeneration = null;
-        if (_pendingInjectionFrames.isNotEmpty) {
-          _startInjectionPump(message, sendControl: sendControl);
-        }
-      }
-    }
-  }
-
-  bool _isCurrentInjectionQueue(String sessionId, int generation) {
-    return _injectionQueueGeneration == generation &&
-        _injectionQueueSessionId == sessionId &&
-        _failedInjectionSessionId != sessionId;
-  }
-
-  void _failInjectionQueue(
+  /// The pipeline gave up on the session ([RemoteInputSinkHost.failed]).
+  void _failSink(
     RemoteInputControlMessage message, {
     required RemoteInputControlSender sendControl,
     required RemoteInputFailureReason reason,
     Object? localError,
   }) {
-    if (_failedInjectionSessionId == message.sessionId ||
-        _state.role != RemoteInputRuntimeRole.sink ||
+    if (_state.role != RemoteInputRuntimeRole.sink ||
         _state.sessionId != message.sessionId) {
       return;
     }
-    _failedInjectionSessionId = message.sessionId;
     _trace(
       RemoteInputDiagnosticKind.platformError,
       reason: reason,
       localError: localError,
     );
-    _resetInjectionQueue();
     _manager.onPacket = null;
     _manager.stopSession(message.sessionId);
     try {
@@ -1513,124 +1135,6 @@ class RemoteInputCoordinator extends ChangeNotifier {
         _setState(const RemoteInputRuntimeState.idle());
       }
     }
-  }
-
-  RemoteInputPacketFrame? _coalesceQueuedInjectionFrame(
-    RemoteInputPacketFrame previous,
-    RemoteInputPacketFrame next,
-  ) {
-    if (previous.sessionId != next.sessionId ||
-        previous.eventType != next.eventType) {
-      return null;
-    }
-    return switch (next.eventType) {
-      RemoteInputEventType.mouseMove => _coalesceQueuedMouseMove(
-        previous,
-        next,
-      ),
-      RemoteInputEventType.mouseWheel => _coalesceQueuedMouseWheel(
-        previous,
-        next,
-      ),
-      _ => null,
-    };
-  }
-
-  RemoteInputPacketFrame? _coalesceQueuedMouseMove(
-    RemoteInputPacketFrame previous,
-    RemoteInputPacketFrame next,
-  ) {
-    final previousPayload = _mousePayload(previous);
-    final nextPayload = _mousePayload(next);
-    if (previousPayload == null || nextPayload == null) {
-      return null;
-    }
-    if (previousPayload['activeStart'] == true ||
-        nextPayload['activeStart'] == true ||
-        !_payloadsMatchExcept(previousPayload, nextPayload, const <String>{
-          'deltaX',
-          'deltaY',
-          'x',
-          'y',
-        })) {
-      return null;
-    }
-    final mergedPayload = Map<String, dynamic>.from(nextPayload);
-    mergedPayload['activeStart'] = false;
-    mergedPayload['deltaX'] =
-        _numberPayload(previousPayload['deltaX']) +
-        _numberPayload(nextPayload['deltaX']);
-    mergedPayload['deltaY'] =
-        _numberPayload(previousPayload['deltaY']) +
-        _numberPayload(nextPayload['deltaY']);
-    return _copyPacketWithPayload(next, mergedPayload);
-  }
-
-  RemoteInputPacketFrame? _coalesceQueuedMouseWheel(
-    RemoteInputPacketFrame previous,
-    RemoteInputPacketFrame next,
-  ) {
-    final previousPayload = _mousePayload(previous);
-    final nextPayload = _mousePayload(next);
-    const additiveKeys = <String>{
-      'deltaX',
-      'deltaY',
-      'scrollDeltaX',
-      'scrollDeltaY',
-      'pointDeltaX',
-      'pointDeltaY',
-      'fixedDeltaX',
-      'fixedDeltaY',
-      'preciseDeltaX',
-      'preciseDeltaY',
-    };
-    if (previousPayload == null ||
-        nextPayload == null ||
-        !_payloadsMatchExcept(previousPayload, nextPayload, additiveKeys)) {
-      return null;
-    }
-    final mergedPayload = Map<String, dynamic>.from(nextPayload);
-    var mergedAny = false;
-    for (final key in additiveKeys) {
-      if (!previousPayload.containsKey(key) && !nextPayload.containsKey(key)) {
-        continue;
-      }
-      mergedPayload[key] =
-          _numberPayload(previousPayload[key]) +
-          _numberPayload(nextPayload[key]);
-      mergedAny = true;
-    }
-    return mergedAny ? _copyPacketWithPayload(next, mergedPayload) : null;
-  }
-
-  bool _payloadsMatchExcept(
-    Map<String, dynamic> first,
-    Map<String, dynamic> second,
-    Set<String> ignoredKeys,
-  ) {
-    final keys = <String>{...first.keys, ...second.keys}
-      ..removeAll(ignoredKeys);
-    for (final key in keys) {
-      if (!first.containsKey(key) ||
-          !second.containsKey(key) ||
-          jsonEncode(first[key]) != jsonEncode(second[key])) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  RemoteInputPacketFrame _copyPacketWithPayload(
-    RemoteInputPacketFrame packet,
-    Map<String, dynamic> payload,
-  ) {
-    return RemoteInputPacketFrame(
-      sessionId: packet.sessionId,
-      sequence: packet.sequence,
-      timestampMicros: packet.timestampMicros,
-      eventType: packet.eventType,
-      payload: Uint8List.fromList(utf8.encode(jsonEncode(payload))),
-    );
   }
 
   Future<void> _startCapture(
@@ -1844,109 +1348,6 @@ class RemoteInputCoordinator extends ChangeNotifier {
     );
   }
 
-  RemoteInputPacketFrame _routeSinkActiveStartPacket(
-    RemoteInputPacketFrame packet,
-    RemoteInputControlMessage message,
-  ) {
-    if (packet.sessionId != message.sessionId ||
-        packet.eventType != RemoteInputEventType.mouseMove ||
-        message.edgeMappings.isEmpty) {
-      return packet;
-    }
-    final payload = _mousePayload(packet);
-    if (payload == null || payload['activeStart'] != true) {
-      return packet;
-    }
-    final sourceEdge =
-        _sourceEdgeForPayload(payload) ??
-        message.sourceEdge ??
-        message.layoutEdge;
-    if (sourceEdge == null) {
-      return packet;
-    }
-    final sourceCoordinate = _sourceCoordinateForPayload(
-      payload,
-      message,
-      sourceEdge: sourceEdge,
-    );
-    final routeId = payload['routeId'] as String? ?? '';
-    final routeMapping = routeId.isNotEmpty
-        ? _edgeMappingForRouteId(routeId, message.edgeMappings)
-        : null;
-    final coordinateMapping = sourceCoordinate == null
-        ? null
-        : _edgeMappingForSourceCoordinate(
-            sourceCoordinate,
-            message.edgeMappings,
-            sourceEdge: sourceEdge,
-          );
-    final mapping = routeMapping ?? coordinateMapping;
-    if (mapping == null) {
-      return packet;
-    }
-    final routeEdgeUnit = routeMapping != null && payload['edgeUnit'] is num
-        ? _numberPayload(payload['edgeUnit']).clamp(0, 1).toDouble()
-        : null;
-    final mappedSourceCoordinate = routeEdgeUnit == null
-        ? sourceCoordinate ??
-              _sourceCoordinateForPayload(
-                payload,
-                message,
-                sourceEdge: mapping.sourceEdge,
-              )
-        : null;
-    if (routeEdgeUnit == null && mappedSourceCoordinate == null) {
-      return packet;
-    }
-    _sinkActiveEdgeMapping = mapping;
-    final routedPayload = Map<String, dynamic>.from(payload);
-    routedPayload['edgeUnit'] =
-        routeEdgeUnit ??
-        mapping.edgeUnitForSourceCoordinate(mappedSourceCoordinate!);
-    routedPayload['routeId'] = mapping.effectiveRouteId;
-    routedPayload['sinkDisplayId'] = mapping.sinkDisplayId;
-    routedPayload['sinkEdge'] = mapping.sinkEdge.name;
-    routedPayload['sinkSegmentStart'] = mapping.sinkSegmentStart;
-    routedPayload['sinkSegmentEnd'] = mapping.sinkSegmentEnd;
-    return RemoteInputPacketFrame(
-      sessionId: packet.sessionId,
-      sequence: packet.sequence,
-      timestampMicros: packet.timestampMicros,
-      eventType: packet.eventType,
-      payload: Uint8List.fromList(utf8.encode(jsonEncode(routedPayload))),
-    );
-  }
-
-  double? _sourceCoordinateForPayload(
-    Map<String, dynamic> payload,
-    RemoteInputControlMessage message, {
-    required RemoteInputEdge sourceEdge,
-  }) {
-    final value =
-        sourceEdge == RemoteInputEdge.left ||
-            sourceEdge == RemoteInputEdge.right
-        ? payload['y']
-        : payload['x'];
-    if (value is num) {
-      return value.toDouble();
-    }
-    if (message.sourceSegmentEnd > message.sourceSegmentStart &&
-        payload['edgeUnit'] is num) {
-      final edgeUnit = _numberPayload(
-        payload['edgeUnit'],
-      ).clamp(0, 1).toDouble();
-      final matchingMappings = message.edgeMappings
-          .where((mapping) => mapping.sourceEdge == sourceEdge)
-          .toList(growable: false);
-      if (matchingMappings.length == 1) {
-        return matchingMappings.single.sourceCoordinateForEdgeUnit(edgeUnit);
-      }
-      return message.sourceSegmentStart +
-          (message.sourceSegmentEnd - message.sourceSegmentStart) * edgeUnit;
-    }
-    return null;
-  }
-
   RemoteInputEdgeMapping? _edgeMappingForRouteId(
     String routeId,
     List<RemoteInputEdgeMapping> mappings,
@@ -1959,40 +1360,12 @@ class RemoteInputCoordinator extends ChangeNotifier {
     return null;
   }
 
-  RemoteInputEdgeMapping? _edgeMappingForSourceCoordinate(
-    double coordinate,
-    List<RemoteInputEdgeMapping> mappings, {
-    required RemoteInputEdge sourceEdge,
-  }) {
-    for (final mapping in mappings) {
-      if (mapping.sourceEdge != sourceEdge) {
-        continue;
-      }
-      if (mapping.containsSourceCoordinate(coordinate, tolerance: 1)) {
-        return mapping;
-      }
-    }
-    return null;
-  }
-
-  RemoteInputEdge? _sourceEdgeForPayload(Map<String, dynamic> payload) {
-    final edgeName = payload['edge'];
-    if (edgeName is! String) {
-      return null;
-    }
-    for (final edge in RemoteInputEdge.values) {
-      if (edge.name == edgeName) {
-        return edge;
-      }
-    }
-    return null;
-  }
-
   double _sourceReleaseEdgeUnit({
     required double sinkEdgeUnit,
     required bool sourceEdgeUnit,
     required RemoteInputControlMessage message,
     required String routeId,
+    required RemoteInputEdgeMapping? activeMapping,
   }) {
     if (sourceEdgeUnit) {
       return sinkEdgeUnit;
@@ -2000,7 +1373,7 @@ class RemoteInputCoordinator extends ChangeNotifier {
     final routeMapping = routeId.isNotEmpty
         ? _edgeMappingForRouteId(routeId, message.edgeMappings)
         : null;
-    final mapping = routeMapping ?? _sinkActiveEdgeMapping;
+    final mapping = routeMapping ?? activeMapping;
     if (mapping == null ||
         message.sourceSegmentEnd <= message.sourceSegmentStart) {
       return sinkEdgeUnit;
@@ -2020,33 +1393,6 @@ class RemoteInputCoordinator extends ChangeNotifier {
     return payload != null && payload['activeStart'] == true;
   }
 
-  double _sinkEntryDelta(
-    RemoteInputPacketFrame packet,
-    RemoteInputEdge? layoutEdge,
-  ) {
-    if (packet.eventType != RemoteInputEventType.mouseMove) {
-      return 0;
-    }
-    final payload = _mousePayload(packet);
-    if (payload == null) {
-      return 0;
-    }
-    final deltaX = _numberPayload(payload['deltaX']);
-    final deltaY = _numberPayload(payload['deltaY']);
-    final edge = (payload['edge'] as String?) ?? layoutEdge?.name ?? 'right';
-    switch (edge) {
-      case 'left':
-        return deltaX < 0 ? -deltaX : 0;
-      case 'top':
-        return deltaY < 0 ? -deltaY : 0;
-      case 'bottom':
-        return deltaY > 0 ? deltaY : 0;
-      case 'right':
-      default:
-        return deltaX > 0 ? deltaX : 0;
-    }
-  }
-
   Map<String, dynamic>? _mousePayload(RemoteInputPacketFrame packet) {
     try {
       final payload = jsonDecode(utf8.decode(packet.payload));
@@ -2060,13 +1406,6 @@ class RemoteInputCoordinator extends ChangeNotifier {
     } catch (_) {
       return null;
     }
-  }
-
-  double _numberPayload(Object? value) {
-    if (value is num) {
-      return value.toDouble();
-    }
-    return 0;
   }
 
   RemoteInputEdge? _oppositeEdge(RemoteInputEdge? edge) {
@@ -2113,4 +1452,60 @@ class RemoteInputCoordinator extends ChangeNotifier {
     _state = state;
     notifyListeners();
   }
+}
+
+/// The coordinator as the place a sink pipeline runs from, on this isolate.
+class _SinkHost implements RemoteInputSinkHost {
+  _SinkHost(this._owner, this._message, this._sendControl);
+
+  final RemoteInputCoordinator _owner;
+  final RemoteInputControlMessage _message;
+  final RemoteInputControlSender _sendControl;
+
+  @override
+  Future<void> inject(RemoteInputPacketFrame frame) =>
+      _owner._platform.injectEvent(frame);
+
+  @override
+  void injected(int stampMicros) =>
+      _owner._manager.noteInjected(_message.sessionId, stampMicros);
+
+  @override
+  void activity({required bool active}) =>
+      _owner._setSinkActivity(_message.sessionId, active: active);
+
+  @override
+  Future<RemoteInputPasteDecision> preparePaste() => _owner._preparePaste(
+    peerId: _message.sourcePeerId,
+    sessionId: _message.sessionId,
+  );
+
+  @override
+  void textResult(int sequence, {required bool succeeded}) => _sendControl(
+    RemoteInputControlMessage(
+      action: RemoteInputControlAction.textResult,
+      mode: RemoteInputMode.manual,
+      sessionId: _message.sessionId,
+      sourcePeerId: _message.sourcePeerId,
+      sinkPeerId: _message.sinkPeerId,
+      textSequence: sequence,
+      textSucceeded: succeeded,
+    ),
+  );
+
+  @override
+  void failed(RemoteInputFailureReason reason, Object? error) =>
+      _owner._failSink(
+        _message,
+        sendControl: _sendControl,
+        reason: reason,
+        localError: error,
+      );
+
+  @override
+  void traced(int count) => _owner._trace(
+    RemoteInputDiagnosticKind.packetObserved,
+    direction: RemoteInputTraceDirection.sink,
+    count: count,
+  );
 }
