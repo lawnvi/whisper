@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:whisper/remote_input/realtime/remote_input_realtime.dart';
 import 'package:whisper/remote_input/remote_input_layout.dart';
 import 'package:whisper/remote_input/remote_input_protocol.dart';
 
@@ -113,6 +114,29 @@ class RemoteInputPlatform {
     _localPasteHandler = handler;
   }
 
+  Future<void>? _captureFeed;
+
+  /// Where the realtime isolate runs and native capture can hand it events
+  /// directly, has it do so, once; what it does not route comes back to
+  /// [inputEvents]. Elsewhere they come by this channel, as before.
+  Future<void> _connectCaptureFeed() {
+    if (!RemoteInputRealtime.shared.running) return Future<void>.value();
+    return _captureFeed ??= () async {
+      try {
+        final entry = await _channel.invokeMapMethod<String, Object?>(
+          'ffiEntryPoints',
+        );
+        if (entry == null) return;
+        await RemoteInputRealtime.shared.attachCapture(
+          entry,
+          deliver: _inputEvents.add,
+        );
+      } on Object {
+        // This platform's capture has no direct way yet.
+      }
+    }();
+  }
+
   Future<void> startCapture({
     required String sessionId,
     required RemoteInputEdge edge,
@@ -125,7 +149,8 @@ class RemoteInputPlatform {
     int segmentEnd = 0,
     List<RemoteInputEdgeMapping> edgeMappings =
         const <RemoteInputEdgeMapping>[],
-  }) {
+  }) async {
+    await _connectCaptureFeed();
     return _channel.invokeMethod<void>('startCapture', <String, dynamic>{
       'sessionId': sessionId,
       'edge': edge.name,

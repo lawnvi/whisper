@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -48,6 +50,8 @@ final class RemoteInputRealtime {
   final Map<int, RemoteInputPacketTransport> _sockets = {};
   final Map<String, _AnswerLane> _answers = {};
   _Routing? _routing;
+  void Function(RemoteInputPacketFrame packet)? _deliverCaptured;
+  Future<void>? _capturing;
 
   bool get running => _commands != null;
 
@@ -146,6 +150,29 @@ final class RemoteInputRealtime {
     return lane;
   }
 
+  /// Has the native side hand captured events straight to the realtime
+  /// isolate, by the callback [entry] (`ffiEntryPoints`) takes. Those it
+  /// does not route itself (no workspace there for their session) come to
+  /// [deliver], as they would have by the method channel.
+  Future<void> attachCapture(
+    Map<String, Object?> entry, {
+    required void Function(RemoteInputPacketFrame packet) deliver,
+  }) {
+    final setCallback = entry['setCaptureCallback'];
+    final freeBuffer = entry['freeBuffer'];
+    if (!running ||
+        setCallback is! int ||
+        freeBuffer is! int ||
+        setCallback == 0 ||
+        freeBuffer == 0) {
+      return Future<void>.value();
+    }
+    _deliverCaptured = deliver;
+    return _capturing ??= _ask<void>(
+      (id) => _NativeCapture(id, setCallback, freeBuffer),
+    );
+  }
+
   /// The routing of a controlling workspace, over there.
   RemoteInputRouting routing({
     required void Function(String peerId) onActivated,
@@ -165,6 +192,8 @@ final class RemoteInputRealtime {
         _routing?.onActivated(peerId);
       case _Active():
         RemoteInputActivity.note();
+      case _CapturedElsewhere(:final packet):
+        _deliverCaptured?.call(packet);
       default:
         return false;
     }

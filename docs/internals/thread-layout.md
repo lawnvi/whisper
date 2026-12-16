@@ -1,6 +1,6 @@
 # 线程分工：主线程只管界面和信令
 
-> **状态：2026-12-16 设计稿。C 已做完；A 做完了（文件、文件夹、安卓选的文件都在传输 isolate 里收发；限速放行挪进 worker 是可选的后续）；B 做了实时 isolate 宿主、键鼠的 UDP 和发送端路由，原生直达和接收端还没有。** 按 C → A → B 的顺序做，每做完一步，这页就改成「现在怎么工作」，量到的数写进 `docs/records/`。
+> **状态：2026-12-16 设计稿。C 已做完；A 做完了（文件、文件夹、安卓选的文件都在传输 isolate 里收发；限速放行挪进 worker 是可选的后续）；B 做了实时 isolate 宿主、键鼠的 UDP 和发送端路由、macOS 捕获直达，接收端和 Windows、Linux 还没有。** 按 C → A → B 的顺序做，每做完一步，这页就改成「现在怎么工作」，量到的数写进 `docs/records/`。
 
 起因和实测见 [2026-12-16 的记录](../records/2026-12-16-transfer-cpu-pointer.md)。一句话：接收端收文件时，CPU 大部分不是花在解密和校验上，而是花在把数据在线程之间搬来搬去、以及每次进度都重建整个界面上；而界面线程就是系统主线程，指针的注入也在上面，窗口一在前台，指针就掉帧。
 
@@ -91,7 +91,8 @@
   - `RealtimeIsolate`（`lib/realtime/realtime_isolate.dart`）是宿主：第一次用到时起来，打开本 isolate 的加密加速，把各条车道的排队报给主 isolate 的 `LinkDelay`，把日志行交给主 isolate 写。各功能是它的模块：主 isolate 一侧传一个顶层工厂函数过去（`attach`），消息按类型分给各模块。声音（`audio_media_isolate.dart`）是一个模块，原来的音频 isolate 就是它。
   - 键鼠模块（`lib/remote_input/realtime/`）：桌面上启动时就把键鼠的 UDP 端口开在那边（`RemoteInputDatagrams.open`）。控制端每个目标的车道（`RemoteInputLaneTransport`）和路由（`RemoteInputSourceRouter`，从工作区协调器里拆出来的）都在那边；WebSocket 留在主 isolate，该走它的包由那边交回来发。被控端的应答车道也在那边，收到的 UDP 数据暂时交回主 isolate 合并、注入，健康状况每 250 ms 报一次。工作区协调器经 `RemoteInputRouting` 接口只在指针换手时发命令。
   - 不在桌面上、或者实时 isolate 起不来时，全部照旧留在主 isolate。`test/remote_input_lane_test.dart` 的真实套接字用例两种都跑。
-  - 还没做的：原生捕获把事件直接交给这边（现在仍经方法通道到主 isolate 再转过去），被控端的合并和注入。
+  - macOS 的捕获直达（已做，还没在真实使用里验证）：事件钩子在自己的线程和 run loop 上（`RemoteInputCaptureThread.swift`），捕获的状态都在这个线程上读写，方法通道的开始、停止、暂停在主线程上同步交给它做；它不会反过来等主线程。光标的隐藏和显示是主线程的状态，捕获只是按顺序请主线程做。捕获到的事件经 FFI 回调（`RemoteInputFfi`，入口由 `ffiEntryPoints` 给出）直接交给实时 isolate 的 `NativeCallable.listener`；属于那边正在路由的会话就地路由，别的（比如会话页的单设备共享）交回主 isolate 的 `RemoteInputPlatform.inputEvents`。没有回调时（Windows、Linux 还没做）照旧走方法通道。几何改用 CoreGraphics，AppKit 的 `NSScreen` 只在主线程上用。
+  - 还没做的：Windows、Linux 的捕获直达，被控端的合并和注入。
 
 原来的设计：现在的音频 isolate 改成实时 isolate：一个宿主，声音、麦克风和键鼠是它的模块，共用 UDP 端点、加密和 `LinkDelay`。键鼠的 UDP 车道、`RemoteInputLaneTransport`、`RemoteInputLaneMerger` 和每个事件的编解码挪进来。会话的开始和结束、工作区和布局（`RemoteInputCoordinator`、`RemoteInputWorkspaceCoordinator`）留在主 isolate，由它把会话密钥、路由告诉实时 isolate。端口号（键鼠默认 10002/udp，声音 10004）不变。
 - **为什么放在一起。** 声音的工作（编解码一帧 20 ms 的音频）每次不到 1–2 ms，指针最多被挡这么久；声音有几十毫秒的缓冲，不怕被指针挡。放一起，调速器只看一份 `LinkDelay`，不用再经代理车道每 100 ms 转报一次声音的排队。做完后在同时放声音、传文件、动指针的情况下量一次，声音真的挡到指针再拆开。

@@ -61,6 +61,15 @@ class _Answer {
   final Uint8List channelBinding;
 }
 
+/// Native capture's callback, and how to free what it hands over.
+class _NativeCapture {
+  const _NativeCapture(this.id, this.setCallback, this.freeBuffer);
+
+  final int id;
+  final int setCallback;
+  final int freeBuffer;
+}
+
 class _ForgetAnswer {
   const _ForgetAnswer(this.sessionId);
 
@@ -173,6 +182,13 @@ class _Activated {
   final String peerId;
 }
 
+/// A captured event of a session not routed over there.
+class _CapturedElsewhere {
+  const _CapturedElsewhere(this.packet);
+
+  final RemoteInputPacketFrame packet;
+}
+
 /// Keyboard or mouse went or came within the last [_Module.relayEvery].
 class _Active {
   const _Active();
@@ -193,6 +209,7 @@ class _Module implements RealtimeModule {
   final Map<String, DatagramPath> _answers = {};
   final Map<String, bool> _told = {};
   Timer? _relay;
+  _CaptureFeed? _feed;
   late final RemoteInputSourceRouter _router = RemoteInputSourceRouter(
     sourcePlatform: () => Platform.isMacOS
         ? RemoteInputPlatformKind.macos
@@ -235,10 +252,24 @@ class _Module implements RealtimeModule {
         _watch();
       case _Route(:final id, :final command):
         _routeCommand(id, command);
+      case _NativeCapture():
+        _feed ??= _CaptureFeed(message, _captured);
+        _main.send(_Reply(message.id, null));
       default:
         return false;
     }
     return true;
+  }
+
+  /// An event from native capture: routed here when it is the routed
+  /// session's, to the main isolate otherwise.
+  void _captured(RemoteInputPacketFrame packet) {
+    final sessionId = _router.sessionId;
+    if (sessionId.isNotEmpty && packet.sessionId == sessionId) {
+      _router.route(packet);
+    } else {
+      _main.send(_CapturedElsewhere(packet));
+    }
   }
 
   void _openTransport(_OpenTransport open) {
@@ -356,4 +387,63 @@ class _ForwardedSocket implements RemoteInputObservablePacketTransport {
   /// The main isolate closes the WebSocket itself.
   @override
   Future<void> close() async {}
+}
+
+typedef _CaptureNative =
+    Void Function(Int64, Int64, Pointer<Uint8>, Int32, Int32, Int32);
+typedef _SetCallbackC =
+    Void Function(Pointer<NativeFunction<_CaptureNative>> callback);
+typedef _SetCallbackDart =
+    void Function(Pointer<NativeFunction<_CaptureNative>> callback);
+typedef _FreeC = Void Function(Pointer<Void> buffer);
+typedef _FreeDart = void Function(Pointer<Void> buffer);
+
+/// Native capture's events, called from its own thread
+/// (`RemoteInputCaptureThread.swift`) and taken here.
+class _CaptureFeed {
+  _CaptureFeed(_NativeCapture entry, this._onEvent)
+    : _free = Pointer<NativeFunction<_FreeC>>.fromAddress(
+        entry.freeBuffer,
+      ).asFunction<_FreeDart>() {
+    _callable = NativeCallable<_CaptureNative>.listener(_take);
+    Pointer<NativeFunction<_SetCallbackC>>.fromAddress(
+      entry.setCallback,
+    ).asFunction<_SetCallbackDart>()(_callable.nativeFunction);
+  }
+
+  final _FreeDart _free;
+  final void Function(RemoteInputPacketFrame packet) _onEvent;
+  late final NativeCallable<_CaptureNative> _callable;
+
+  static final Map<String, RemoteInputEventType> _types = RemoteInputEventType
+      .values
+      .asNameMap();
+
+  void _take(
+    int sequence,
+    int timestampMicros,
+    Pointer<Uint8> buffer,
+    int sessionLength,
+    int typeLength,
+    int payloadLength,
+  ) {
+    if (buffer == nullptr) return;
+    final bytes = buffer.asTypedList(
+      sessionLength + typeLength + payloadLength,
+    );
+    final typeEnd = sessionLength + typeLength;
+    final sessionId = utf8.decode(bytes.sublist(0, sessionLength));
+    final type = utf8.decode(bytes.sublist(sessionLength, typeEnd));
+    final payload = bytes.sublist(typeEnd);
+    _free(buffer.cast());
+    _onEvent(
+      RemoteInputPacketFrame(
+        sessionId: sessionId,
+        sequence: sequence,
+        timestampMicros: timestampMicros,
+        eventType: _types[type] ?? RemoteInputEventType.release,
+        payload: payload,
+      ),
+    );
+  }
 }

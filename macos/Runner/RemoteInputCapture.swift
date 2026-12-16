@@ -75,15 +75,26 @@ extension RemoteInputPlugin {
     finishCaptureButtonState(type: type)
     sequence += 1
     let eventType = remoteInputEventType(type)
-    let arguments: [String: Any] = [
-      "sessionId": captureSessionId,
-      "sequence": sequence,
-      "timestampMicros": Int(eventWallMicros(event)),
-      "eventType": eventType,
-      "payload": FlutterStandardTypedData(bytes: encoded)
-    ]
-    DispatchQueue.main.async { [channel] in
-      channel.invokeMethod("onInputEvent", arguments: arguments)
+    let timestampMicros = eventWallMicros(event)
+    // Straight to the realtime isolate where it listens; through the main
+    // thread otherwise.
+    if !RemoteInputFfi.deliver(
+      sessionId: captureSessionId,
+      sequence: sequence,
+      timestampMicros: timestampMicros,
+      eventType: eventType,
+      payload: encoded
+    ) {
+      let arguments: [String: Any] = [
+        "sessionId": captureSessionId,
+        "sequence": sequence,
+        "timestampMicros": Int(timestampMicros),
+        "eventType": eventType,
+        "payload": FlutterStandardTypedData(bytes: encoded)
+      ]
+      DispatchQueue.main.async { [channel] in
+        channel.invokeMethod("onInputEvent", arguments: arguments)
+      }
     }
     pinCaptureCursorIfNeeded(type: type)
     return true
@@ -109,14 +120,15 @@ extension RemoteInputPlugin {
       return false
     }
     suppressLocalPasteKeyUp = true
-    let arguments: [String: Any] = [
-      "sessionId": captureSessionId,
-      "appActive": NSApp.isActive,
-    ]
+    let sessionId = captureSessionId
     DispatchQueue.main.async { [weak self] in
       guard let self = self else {
         return
       }
+      let arguments: [String: Any] = [
+        "sessionId": sessionId,
+        "appActive": NSApp.isActive,
+      ]
       self.channel.invokeMethod(
         "onLocalPasteShortcut",
         arguments: arguments
@@ -545,15 +557,12 @@ extension RemoteInputPlugin {
     }.first
   }
 
+  /// The cursor is the main thread's ([captureCursorHidden] too: showing
+  /// a remote device's pointer here unhides it there). Capture asks for it
+  /// to be hidden and shown in order, so the two stay balanced.
   func hideCaptureCursorIfNeeded() {
-    guard !captureCursorHidden else {
-      return
-    }
     DispatchQueue.main.async { [weak self] in
-      guard let self = self,
-            !self.captureCursorHidden,
-            self.captureActive,
-            !self.captureSessionId.isEmpty else {
+      guard let self = self, !self.captureCursorHidden else {
         return
       }
       NSCursor.hide()
@@ -565,11 +574,13 @@ extension RemoteInputPlugin {
     // A cursor warp can briefly suppress hardware motion. Resume it before
     // showing the local cursor, even if release raced the queued hide.
     CGAssociateMouseAndMouseCursorPosition(boolean_t(1))
-    guard captureCursorHidden else {
-      return
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self, self.captureCursorHidden else {
+        return
+      }
+      NSCursor.unhide()
+      self.captureCursorHidden = false
     }
-    NSCursor.unhide()
-    captureCursorHidden = false
   }
 
   func pinCaptureCursorIfNeeded(type: CGEventType) {

@@ -107,6 +107,9 @@ final class RemoteInputSourceRouter implements RemoteInputRouting {
 
   String get activePeerId => _activePeerId;
 
+  /// The capture session routed; empty while none is.
+  String get sessionId => _sessionId;
+
   @override
   void reset({String sessionId = ''}) {
     _sessionId = sessionId;

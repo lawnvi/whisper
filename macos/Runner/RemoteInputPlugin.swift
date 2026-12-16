@@ -56,6 +56,8 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
   }
 
   let channel: FlutterMethodChannel
+  /// Where capture runs and everything it keeps lives.
+  let captureThread = RemoteInputCaptureThread()
   var captureSessionId = ""
   var injectionSessionId = ""
   var manualInjection = false
@@ -145,24 +147,39 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
       let segmentEnd = doubleValue(args["segmentEnd"])
       let segments = captureSegments(from: args["segments"])
       let routes = captureRoutes(from: args["segments"])
-      startCapture(
-        sessionId: sessionId,
-        edge: edge,
-        displayId: displayId,
-        segmentStart: segmentStart,
-        segmentEnd: segmentEnd,
-        segments: segments,
-        routes: routes,
-        releaseHotkey: releaseHotkey,
-        lockHotkey: lockHotkey,
-        result: result)
+      guard ensureAccessibilityPermission() else {
+        openAccessibilitySettings()
+        result(FlutterError(
+          code: "remote-input-permission-denied",
+          message: "需要在系统设置 > 隐私与安全性 > 辅助功能中允许 Whisper Dev，然后重启应用",
+          details: nil))
+        return
+      }
+      result(captureThread.sync {
+        self.startCapture(
+          sessionId: sessionId,
+          edge: edge,
+          displayId: displayId,
+          segmentStart: segmentStart,
+          segmentEnd: segmentEnd,
+          segments: segments,
+          routes: routes,
+          releaseHotkey: releaseHotkey,
+          lockHotkey: lockHotkey)
+      })
 
     case "stopCapture":
-      if let args = call.arguments as? [String: Any],
-         args["sessionId"] as? String == captureSessionId {
-        stopCapture()
+      let sessionId = (call.arguments as? [String: Any])?["sessionId"]
+        as? String
+      captureThread.sync {
+        if sessionId == self.captureSessionId {
+          self.stopCapture()
+        }
       }
       result(nil)
+
+    case "ffiEntryPoints":
+      result(RemoteInputFfi.entryPoints())
 
     case "pauseCapture":
       guard let args = call.arguments as? [String: Any],
@@ -182,16 +199,18 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
       let routeId = args["routeId"] as? String ?? ""
       let segmentStart = doubleValue(args["segmentStart"])
       let segmentEnd = doubleValue(args["segmentEnd"])
-      pauseCapture(
-        sessionId: sessionId,
-        releaseSequence: releaseSequence,
-        releaseActivationSequence: releaseActivationSequence,
-        releaseEdgeUnit: releaseEdgeUnit,
-        displayId: displayId,
-        edge: edge,
-        routeId: routeId,
-        segmentStart: segmentStart,
-        segmentEnd: segmentEnd)
+      captureThread.sync {
+        self.pauseCapture(
+          sessionId: sessionId,
+          releaseSequence: releaseSequence,
+          releaseActivationSequence: releaseActivationSequence,
+          releaseEdgeUnit: releaseEdgeUnit,
+          displayId: displayId,
+          edge: edge,
+          routeId: routeId,
+          segmentStart: segmentStart,
+          segmentEnd: segmentEnd)
+      }
       result(nil)
 
     case "startInjection":
@@ -306,18 +325,8 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
     segments: [(start: CGFloat, end: CGFloat)],
     routes: [CaptureRoute],
     releaseHotkey: String,
-    lockHotkey: String,
-    result: @escaping FlutterResult
-  ) {
-    guard ensureAccessibilityPermission() else {
-      openAccessibilitySettings()
-      result(FlutterError(
-        code: "remote-input-permission-denied",
-        message: "需要在系统设置 > 隐私与安全性 > 辅助功能中允许 Whisper Dev，然后重启应用",
-        details: nil))
-      return
-    }
-
+    lockHotkey: String
+  ) -> FlutterError? {
     stopCapture()
     captureSessionId = sessionId
     captureEdge = edge
@@ -347,24 +356,24 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
       callback: remoteInputEventCallback,
       userInfo: userInfo) else {
       stopCapture()
-      result(FlutterError(
+      return FlutterError(
         code: "remote-input-capture-unavailable",
         message: "系统仍拒绝键鼠监听；如果辅助功能里已经显示允许，请关闭再打开 Whisper Dev 的辅助功能权限后重启应用，必要时同时检查输入监控权限",
-        details: nil))
-      return
+        details: nil)
     }
 
     eventTap = tap
     let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
     runLoopSource = source
-    CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+    CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
     CGEvent.tapEnable(tap: tap, enable: true)
-    result(nil)
+    return nil
   }
 
+  /// On the capture thread, like everything that touches capture.
   func stopCapture() {
     if let source = runLoopSource {
-      CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+      CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .commonModes)
     }
     if let tap = eventTap {
       CGEvent.tapEnable(tap: tap, enable: false)
