@@ -440,12 +440,9 @@ class _ChatMessageListState extends State<ChatMessageList> {
                 ),
               ),
             ),
-          DecoratedBox(
+          // Selected shows in the round check alone, not in the row.
+          KeyedSubtree(
             key: ValueKey('message-row-${message.id}'),
-            decoration: BoxDecoration(
-              color: _selectionMode && isSelected ? context.wc.tint : null,
-              borderRadius: BorderRadius.circular(WhisperRadius.m),
-            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
