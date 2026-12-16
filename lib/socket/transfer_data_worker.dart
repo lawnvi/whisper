@@ -289,19 +289,23 @@ final class _TransferWorkerRuntime {
   }
 
   Future<void> _openFileSend(FileSendOpen command) async {
+    final FileSendSession session;
     try {
-      final session = await FileSendSession.open(command.spec);
-      if (_shuttingDown) {
-        await session.close();
-        _main.send(FileSendAnswer(command.requestId, ok: false));
-        return;
-      }
-      await _fileSends.remove(command.sendId)?.close();
-      _fileSends[command.sendId] = session;
-      _main.send(FileSendAnswer(command.requestId, ok: true));
+      session = await FileSendSession.open(command.spec);
     } on Object {
       _main.send(FileSendAnswer(command.requestId, ok: false));
+      return;
     }
+    // From here the session owns what it opened, a descriptor included.
+    if (_shuttingDown) {
+      await session.close();
+      _main.send(FileSendAnswer(command.requestId, ok: false));
+      return;
+    }
+    final replaced = _fileSends[command.sendId];
+    _fileSends[command.sendId] = session;
+    _main.send(FileSendAnswer(command.requestId, ok: true));
+    await replaced?.close();
   }
 
   /// Queues a frame of an open file on its channel; it is read when its

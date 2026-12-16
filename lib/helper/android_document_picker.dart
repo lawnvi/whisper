@@ -37,6 +37,12 @@ abstract class AndroidDocumentPickerPlatform {
 
   Future<AndroidDocumentFile?> metadata(String uri);
 
+  /// Opens [uri] once and hands over its descriptor with the size it has,
+  /// for reading it off the main isolate; the caller closes it. Null when
+  /// the document cannot be read at any offset (a pipe, a virtual
+  /// document), which keeps it to [readBytes].
+  Future<({int fd, int size})?> openReadDescriptor(String uri) async => null;
+
   Future<Uint8List> loadThumbnail({
     required String uri,
     required int width,
@@ -95,6 +101,18 @@ class AndroidDocumentPicker implements AndroidDocumentPickerPlatform {
       <String, Object?>{'uri': uri, 'offset': offset, 'length': length},
     );
     return result ?? Uint8List(0);
+  }
+
+  @override
+  Future<({int fd, int size})?> openReadDescriptor(String uri) async {
+    final result = await _channel.invokeMapMethod<Object?, Object?>(
+      'openReadDescriptor',
+      <String, Object?>{'uri': uri},
+    );
+    final fd = (result?['fd'] as num?)?.toInt();
+    final size = (result?['size'] as num?)?.toInt();
+    if (fd == null || size == null) return null;
+    return (fd: fd, size: size);
   }
 
   @override

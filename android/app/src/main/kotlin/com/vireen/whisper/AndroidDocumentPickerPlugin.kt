@@ -12,6 +12,8 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.os.Handler
 import android.os.Looper
+import android.system.Os
+import android.system.OsConstants
 import androidx.core.content.FileProvider
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -80,6 +82,7 @@ class AndroidDocumentPickerPlugin :
         when (call.method) {
             "pickFiles" -> pickFiles(call, result)
             "readBytes" -> readBytes(call, result)
+            "openReadDescriptor" -> openReadDescriptor(call, result)
             "metadata" -> metadata(call, result)
             "loadThumbnail" -> loadThumbnail(call, result)
             "openDocument" -> openDocument(call, result)
@@ -171,6 +174,42 @@ class AndroidDocumentPickerPlugin :
             } catch (error: Exception) {
                 mainHandler.post { result.error("read_failed", error.message, null) }
             }
+        }
+    }
+
+    /// Opens a document once for a transfer and hands its descriptor to Dart,
+    /// which reads it with pread off the main thread and closes it. Only a
+    /// descriptor that can be read at any offset is handed over; pipes and
+    /// virtual documents answer null and keep going through readBytes.
+    private fun openReadDescriptor(call: MethodCall, result: MethodChannel.Result) {
+        val uriText = call.argument<String>("uri") ?: ""
+        if (uriText.isBlank()) {
+            result.success(null)
+            return
+        }
+        ioExecutor.execute {
+            val opened = try {
+                context.contentResolver.openFileDescriptor(Uri.parse(uriText), "r")
+            } catch (_: Exception) {
+                null
+            }
+            val answer = opened?.let { descriptor ->
+                try {
+                    val size = descriptor.statSize
+                    // Throws for a pipe or socket, which cannot seek.
+                    Os.lseek(descriptor.fileDescriptor, 0, OsConstants.SEEK_CUR)
+                    if (size < 0) {
+                        descriptor.close()
+                        null
+                    } else {
+                        mapOf("fd" to descriptor.detachFd(), "size" to size)
+                    }
+                } catch (_: Exception) {
+                    descriptor.close()
+                    null
+                }
+            }
+            mainHandler.post { result.success(answer) }
         }
     }
 

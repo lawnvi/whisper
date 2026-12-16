@@ -45,7 +45,7 @@
 - [手机当电脑的麦克风](internals/virtual-microphone.md)
 - [往用户的目录里放文件：不覆盖](internals/file-placement.md)
 - [剪贴板同步：发给谁、哪些不发](internals/clipboard-sync.md)
-- [线程分工：主线程只管界面和信令（设计稿，做了进度和文件、文件夹的收发）](internals/thread-layout.md)
+- [线程分工：主线程只管界面和信令（设计稿，做了进度和文件数据面）](internals/thread-layout.md)
 - [声音共享：谁负责接着放、按什么时钟](internals/audio-group-recovery.md)
 - 界面：[design/README.md](design/README.md)
 
@@ -78,5 +78,6 @@
 - [2026-12-16 传输帧的大小和垃圾回收](records/2026-12-16-transfer-frame-size-gc.md)
 - [2026-12-16 发文件进传输 isolate](records/2026-12-16-send-in-transfer-isolate.md)
 - [2026-12-16 文件夹进传输 isolate](records/2026-12-16-folder-in-transfer-isolate.md)
+- [2026-12-16 安卓选的文件在传输 isolate 里读](records/2026-12-16-android-content-uri-send.md)
 
 各子系统的设计稿和计划在 [superpowers/specs](superpowers/specs) 和 [superpowers/plans](superpowers/plans)，按日期命名。它们记录的是当时的打算，代码和上面的开发文档以现在为准。

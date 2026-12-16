@@ -1,6 +1,6 @@
 # 线程分工：主线程只管界面和信令
 
-> **状态：2026-12-16 设计稿。C 已做完；A 做了文件和文件夹的收发，安卓选的文件还没有；B 还没有。** 按 C → A → B 的顺序做，每做完一步，这页就改成「现在怎么工作」，量到的数写进 `docs/records/`。
+> **状态：2026-12-16 设计稿。C 已做完；A 做完了（文件、文件夹、安卓选的文件都在传输 isolate 里收发；限速放行挪进 worker 是可选的后续）；B 还没有。** 按 C → A → B 的顺序做，每做完一步，这页就改成「现在怎么工作」，量到的数写进 `docs/records/`。
 
 起因和实测见 [2026-12-16 的记录](../records/2026-12-16-transfer-cpu-pointer.md)。一句话：接收端收文件时，CPU 大部分不是花在解密和校验上，而是花在把数据在线程之间搬来搬去、以及每次进度都重建整个界面上；而界面线程就是系统主线程，指针的注入也在上面，窗口一在前台，指针就掉帧。
 
@@ -19,7 +19,7 @@
 | 路径 | 现在在哪 | 问题 |
 | --- | --- | --- |
 | 收文件 | 两端都用 `/transfer` 时在传输 isolate 里校验、写盘、算校验；文件夹由传输 isolate 直接交给写文件夹的 isolate（见下面 A 的「收」和「文件夹」）；只走 `/chat` 的对端仍是旧路径：worker 解密后复制一份给主 isolate，主 isolate 写盘，`ParallelStreamingChecksum` 再复制一份给校验 isolate | 只走 `/chat` 的对端每帧还有两次多余的复制 |
-| 发文件 | 两端都用 `/transfer` 时在传输 isolate 里读盘（文件夹由读文件夹的 isolate 直接交给它）、组帧、算校验、加密、写出（见下面 A 的「发」和「文件夹」），主 isolate 仍逐帧决定发哪一段；安卓选的文件和只走 `/chat` 的对端仍由主 isolate 读盘，复制给 worker | 主 isolate 仍逐帧参与：界面一忙，链路就要等它 |
+| 发文件 | 两端都用 `/transfer` 时在传输 isolate 里读盘（文件夹由读文件夹的 isolate 直接交给它）、组帧、算校验、加密、写出（见下面 A 的「发」和「文件夹」），主 isolate 仍逐帧决定发哪一段；安卓上不能随意定位的文档（管道、虚拟文档）和只走 `/chat` 的对端仍由主 isolate 读，复制给 worker | 主 isolate 仍逐帧参与：界面一忙，链路就要等它 |
 | 进度 | 每 100 ms 一个 `TransferSnapshot`，经 `ISocketEvent.onTransferUpdated` 发给所有监听者 | 设备列表页（整个窗口的外壳）每次 `setState`，浮岛和会话页也跟着重建 |
 | 键鼠发送 | macOS 事件钩子在主线程的 run loop 上；Windows 钩子在自己的线程，但用 `PostMessage` 交回窗口线程；Linux 捕获线程把事件交回 GTK 主线程。三者都经方法通道 `onInputEvent` 进 Dart 主 isolate，再由 UDP 车道发出 | 主线程忙时事件排队，统计还看不到这一段 |
 | 键鼠接收 | UDP 车道（`RemoteInputDatagrams`）在主 isolate，`RemoteInputPlatform.injectEvent` 经方法通道回到平台主线程注入 | 同上，窗口在前台时掉帧的直接原因 |
@@ -77,7 +77,10 @@
   - 收：准备接收时（`_sendFolderTransferReady`），在传输 isolate 里开一条 `FolderReceiveRoute`（`lib/socket/transfer_folder_receive.dart`），拿着写文件夹那个 isolate 的端口（`FolderReceiveSession.writer`）。路由按 `ReceiveFrameOrder` 查帧，把数据直接交给写入方。写入方从此把「收下了多少」和「落盘到哪」告诉路由，进度、检查点和结束照旧告诉主 isolate，确认也照旧由主 isolate 发。写入方收下一帧，路由才让通道接着读，所以网络不会跑得比磁盘快；写入方在等写入池时会攒着不放。重复的帧让主 isolate 再确认一次，和它自己收到时一样。
   - 发：读文件夹的 isolate 多接一种请求（`readFor`），从别的 isolate 来，答复也送回那里，数据前面留好帧头的位置。传输 isolate 的 `FileSendSession` 对文件夹就这样读（`FileSendSpec.folder`）。读到不可用的文件时，先告诉主 isolate，再交出数据，所以发送端结束时的统计不缺。读文件夹的 isolate 出错时，会告诉所有这样读过它的 isolate，不会让传输 isolate 一直等。
   - 回环上互传 512 MiB 的文件夹（240 个 2 MiB 加 2048 个 16 KiB），主 isolate 的采样从 1180 降到 428，速度从 183–196 升到 214–226 MiB/s（[记录](../records/2026-12-16-folder-in-transfer-isolate.md)）。
-- **安卓选的文件。** 现在通过平台通道按段读（`AndroidContentUriTransferSource`），后台 isolate 用不了平台通道。改成在主 isolate 打开一次，拿到文件描述符交给 worker 读；拿不到的退回现在的路径。
+- **安卓选的文件（已做）。** 系统选择器给的 `content://` 文档原来每帧都经平台通道读一段：Kotlin 每次打开文档、读、再把字节复制回 Dart 主 isolate。现在第一个窗口时在主 isolate 问一次 `openReadDescriptor`（`AndroidDocumentPickerPlugin.kt`）：Kotlin 打开文档，确认能随意定位（`lseek` 不报错、有大小）后用 `detachFd` 把描述符交出来。描述符跟着 `FileSendSpec.descriptor` 进传输 isolate，由 `FileDescriptorReader`（`lib/helper/file_descriptor_reader.dart`）用 libc 的 `pread` 按偏移读，会话关闭时关掉它。
+  - 描述符只有一个主人：送进传输 isolate 之前谁送不出去谁关（`FileSendSpec.release`），送到之后归会话。不能随意定位的文档（管道、虚拟文档）Kotlin 返回空，照旧走平台通道。
+  - `pread` 不是 leaf 调用：线程等磁盘的时候，其他 isolate（包括主 isolate）的垃圾回收照常进行。
+  - 在两台模拟器上从系统选择器发了一个 3 MB 的文件，走的是 `/transfer`，读是在传输 isolate 的线程上做的，收到的 SHA-256 一致（[记录](../records/2026-12-16-android-content-uri-send.md)）。
 - **缓冲。** 加解密本来就是就地进行的（`aead_engine.dart` 的 leaf FFI）。剩下的大块分配在 dart:io 内部：读 socket、拼 WebSocket 消息，`writeFrom` 遇到视图还会再复制一份。所以每帧上限（`fileTransferV3EmitFramePayloadSize`）降到了 128 KiB，让每块都留在新生代：回环上 CPU 少一半、速度翻倍，真机上两端各少四分之一（[记录](../records/2026-12-16-transfer-frame-size-gc.md)）。
 - **风险。** 这里动的是数据安全：断点续传、取消时写到一半、Windows 上文件的共享方式、接收完在安卓上登记媒体库。靠现有的 `test/transfer_channel_integration_test.dart` 和续传、完整性测试兜底；状态从主 isolate 挪到 worker 的那部分（谁记着写到了哪里）属于决定发送和停止的状态机，按 AGENTS.md 要有测试覆盖。
 - **怎么量。** iMac 按线程采样；1 GiB 实测速度；Windows 和 Mac 有线千兆实测。

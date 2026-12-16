@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:whisper/helper/android_document_picker.dart';
+import 'package:whisper/helper/file_descriptor_reader.dart';
 import 'package:synchronized/synchronized.dart';
 
 import '../helper/file.dart';
@@ -152,6 +153,19 @@ class AndroidContentUriTransferSource implements FileTransferSource {
   @override
   Future<Uint8List> readRange(int offset, int length) {
     return _picker.readBytes(uri: uri, offset: offset, length: length);
+  }
+
+  /// The document opened once, for the transfer isolate to read: its
+  /// descriptor, which the caller then owns. Null when it cannot be read
+  /// that way, or is no longer the size it was offered at.
+  Future<int?> openDescriptor() async {
+    final opened = await _picker.openReadDescriptor(uri);
+    if (opened == null) return null;
+    if (opened.size != expectedSize) {
+      closeFileDescriptor(opened.fd);
+      return null;
+    }
+    return opened.fd;
   }
 }
 

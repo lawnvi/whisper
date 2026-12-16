@@ -395,12 +395,18 @@ final class TransferDataIsolate {
     return answer is T ? answer : null;
   }
 
-  /// Opens a file to send in the worker: true once it can send frames.
-  Future<bool> openFileSend(int sendId, FileSendSpec spec) async =>
-      (await _ask<FileSendAnswer>(
-        (id) => FileSendOpen(id, sendId, spec),
-      ))?.ok ??
-      false;
+  /// Opens a file to send in the worker: true once it can send frames. A
+  /// descriptor in [spec] is the worker's from the moment it is sent there.
+  Future<bool> openFileSend(int sendId, FileSendSpec spec) async {
+    if (_worker == null || _closed) {
+      spec.release();
+      return false;
+    }
+    final answer = await _ask<FileSendAnswer>(
+      (id) => FileSendOpen(id, sendId, spec),
+    );
+    return answer?.ok ?? false;
+  }
 
   /// Has the worker read, frame and send one frame of an open file. A file
   /// that cannot be read throws, as reading it here would.

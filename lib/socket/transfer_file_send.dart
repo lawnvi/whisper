@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:whisper/helper/file_descriptor_reader.dart';
 import 'package:whisper/helper/native_streaming_sha256.dart';
 import 'package:whisper/socket/whisper_frame_v3.dart';
 
@@ -20,14 +21,27 @@ final class FileSendSpec {
     required this.path,
     required this.size,
     required this.hash,
-  }) : folder = null;
+  }) : folder = null,
+       descriptor = null;
+
+  /// A document the platform opened once and handed over as [descriptor]
+  /// (an Android `content://` file). It belongs to whoever has the spec:
+  /// the session that opens it closes it, and anyone who cannot pass it on
+  /// calls [release].
+  const FileSendSpec.descriptor({
+    required int this.descriptor,
+    required this.size,
+    required this.hash,
+  }) : path = '',
+       folder = null;
 
   /// A folder's stream, read by the isolate that takes requests at
   /// [reader] (`folder_transfer_source.dart`).
   const FileSendSpec.folder({required SendPort reader, required this.size})
     : path = '',
       hash = false,
-      folder = reader;
+      folder = reader,
+      descriptor = null;
 
   final String path;
   final int size;
@@ -36,6 +50,13 @@ final class FileSendSpec {
   /// did not know it when it offered the file.
   final bool hash;
   final SendPort? folder;
+  final int? descriptor;
+
+  /// Closes [descriptor] when it goes no further.
+  void release() {
+    final fd = descriptor;
+    if (fd != null) closeFileDescriptor(fd);
+  }
 }
 
 /// One frame of a file the transfer isolate reads itself, as the file
@@ -133,6 +154,7 @@ abstract interface class OutgoingFileWorker {
   bool sendsFilesTo(String peerId, int generation);
 
   /// Opens the file in the transfer isolate: true once it can send frames.
+  /// Takes a descriptor in [spec] over, sent on or released.
   Future<bool> openFileSend(int sendId, FileSendSpec spec);
 
   /// The SHA-256 of the whole file, reading what was not sent; null when
@@ -147,14 +169,22 @@ abstract interface class OutgoingFileWorker {
 /// they go and reads any part it skipped, so a resent or resumed range does
 /// not upset the digest.
 final class FileSendSession {
-  FileSendSession._(this.spec, this._file, this._folder, this._hash);
+  FileSendSession._(
+    this.spec,
+    this._file,
+    this._folder,
+    this._hash, {
+    FileDescriptorReader? descriptor,
+  }) : _descriptor = descriptor;
 
   static const int _hashChunk = 1024 * 1024;
 
   final FileSendSpec spec;
 
-  /// One of the two: the file it reads, or where a folder's stream is read.
+  /// One of the three: the file it reads, the descriptor it reads, or where
+  /// a folder's stream is read.
   final RandomAccessFile? _file;
+  final FileDescriptorReader? _descriptor;
   final _FolderStreamRead? _folder;
   final NativeStreamingSha256? _hash;
   int _hashedTo = 0;
@@ -171,10 +201,23 @@ final class FileSendSession {
   }
 
   static Future<FileSendSession> open(FileSendSpec spec) async {
-    if (spec.size < 0) throw ArgumentError('invalid file send');
+    if (spec.size < 0) {
+      spec.release();
+      throw ArgumentError('invalid file send');
+    }
     final folder = spec.folder;
     if (folder != null) {
       return FileSendSession._(spec, null, _FolderStreamRead(folder), null);
+    }
+    final fd = spec.descriptor;
+    if (fd != null) {
+      return FileSendSession._(
+        spec,
+        null,
+        null,
+        spec.hash ? NativeStreamingSha256() : null,
+        descriptor: FileDescriptorReader(fd),
+      );
     }
     final file = await File(spec.path).open();
     try {
@@ -236,6 +279,11 @@ final class FileSendSession {
   });
 
   Future<void> _read(Uint8List into, int at, int offset, int length) async {
+    final descriptor = _descriptor;
+    if (descriptor != null) {
+      descriptor.readInto(into, at, offset, length);
+      return;
+    }
     final file = _file!;
     await file.setPosition(offset);
     var done = 0;
@@ -288,6 +336,7 @@ final class FileSendSession {
       if (_closed) return;
       _closed = true;
       _hash?.dispose();
+      _descriptor?.close();
       await _file?.close();
     });
   }

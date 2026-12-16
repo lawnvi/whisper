@@ -22,6 +22,8 @@ extension _WorkerSends on FileTransferEngine {
             transfer.checksumAlgorithm == fileTransferV3ChecksumAlgorithm,
       // A folder's checksum is its manifest's, known before it is sent.
       FolderTransferSource() => transfer.checksumValue.isNotEmpty,
+      AndroidContentUriTransferSource() =>
+        transfer.checksumAlgorithm == fileTransferV3ChecksumAlgorithm,
       _ => false,
     };
     if (worker == null ||
@@ -30,22 +32,47 @@ extension _WorkerSends on FileTransferEngine {
       _workerSends[transfer.transferId] = 0;
       return null;
     }
+    final spec = await _workerSendSpec(transfer, source);
+    if (spec == null) {
+      _workerSends[transfer.transferId] = 0;
+      return null;
+    }
     final id = ++_lastWorkerSendId;
-    final opened = await worker.openFileSend(
-      id,
-      source is FolderTransferSource
-          ? FileSendSpec.folder(
-              reader: await source.readerPort(),
-              size: transfer.size,
-            )
-          : FileSendSpec(
-              path: (source as PathFileTransferSource).file.path,
-              size: transfer.size,
-              hash: transfer.checksumValue.isEmpty,
-            ),
-    );
+    final opened = await worker.openFileSend(id, spec);
     _workerSends[transfer.transferId] = opened ? id : 0;
     return opened ? id : null;
+  }
+
+  /// How the transfer isolate gets at [source]; null when it cannot.
+  Future<FileSendSpec?> _workerSendSpec(
+    FileTransferData transfer,
+    FileTransferSource source,
+  ) async {
+    final hash = transfer.checksumValue.isEmpty;
+    switch (source) {
+      case FolderTransferSource():
+        return FileSendSpec.folder(
+          reader: await source.readerPort(),
+          size: transfer.size,
+        );
+      case AndroidContentUriTransferSource():
+        // Opened once here, where the platform can be asked; read there.
+        final fd = await source.openDescriptor();
+        if (fd == null) return null;
+        return FileSendSpec.descriptor(
+          descriptor: fd,
+          size: transfer.size,
+          hash: hash,
+        );
+      case PathFileTransferSource():
+        return FileSendSpec(
+          path: source.file.path,
+          size: transfer.size,
+          hash: hash,
+        );
+      default:
+        return null;
+    }
   }
 
   Future<void> _closeWorkerSend(String transferId) async {

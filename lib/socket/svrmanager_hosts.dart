@@ -550,8 +550,14 @@ final class _TransferFileWorker
       receivesFilesFrom(peerId, generation);
 
   @override
-  Future<bool> openFileSend(int sendId, FileSendSpec spec) =>
-      _channels.worker?.openFileSend(sendId, spec) ?? Future<bool>.value(false);
+  Future<bool> openFileSend(int sendId, FileSendSpec spec) {
+    final worker = _channels.worker;
+    if (worker == null) {
+      spec.release();
+      return Future<bool>.value(false);
+    }
+    return worker.openFileSend(sendId, spec);
+  }
 
   @override
   Future<String?> fileSendDigest(int sendId) =>
