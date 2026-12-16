@@ -29,7 +29,7 @@
 1355 lib/window_stream/remote/remote_peer_source.dart
 1378 lib/window_stream/remote/window_stream_host.dart
 1355 lib/window_stream/window_stream_coordinator.dart
-6676 linux/remote_input_plugin.cc
+6702 linux/remote_input_plugin.cc
 1746 packages/window_stream_native/linux/receiver/surface.cc
 1864 packages/window_stream_native/windows/receiver/surface.cpp
 1602 packages/window_stream_native/windows/receiver/volume_control.cpp

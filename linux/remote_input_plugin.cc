@@ -1,5 +1,7 @@
 #include "remote_input_plugin.h"
 
+#include "remote_input_ffi.h"
+
 #include <flutter_linux/flutter_linux.h>
 #include <gio/gio.h>
 #include <gio/gunixfdlist.h>
@@ -2409,9 +2411,12 @@ std::string KeyPayload(unsigned int x_keycode, bool down) {
 class RemoteInputPlugin {
  public:
   explicit RemoteInputPlugin(FlMethodChannel* channel)
-      : channel_(FL_METHOD_CHANNEL(g_object_ref(channel))) {}
+      : channel_(FL_METHOD_CHANNEL(g_object_ref(channel))) {
+    remote_input_ffi::SetInjector(&InjectFromRealtime, this);
+  }
 
   ~RemoteInputPlugin() {
+    remote_input_ffi::SetInjector(nullptr, nullptr);
     StopCapture("");
     StopInjection("");
     g_object_unref(channel_);
@@ -2548,6 +2553,12 @@ class RemoteInputPlugin {
     if (std::strcmp(method, "stopInjection") == 0) {
       StopInjection(StringValue(args, "sessionId"));
       RespondSuccess(method_call);
+      return;
+    }
+
+    if (std::strcmp(method, "ffiEntryPoints") == 0) {
+      g_autoptr(FlValue) entries = remote_input_ffi::EntryPoints();
+      RespondSuccessValue(method_call, entries);
       return;
     }
 
@@ -4652,6 +4663,16 @@ class RemoteInputPlugin {
 #endif
   }
 
+  // A desktop session's event, on the realtime isolate's thread
+  // (remote_input_ffi); InjectEvent holds injection_mutex_ throughout.
+  static void InjectFromRealtime(void* context,
+                                 const std::string& session_id,
+                                 const std::string& event_type,
+                                 const std::vector<uint8_t>& payload) {
+    static_cast<RemoteInputPlugin*>(context)->InjectEvent(session_id,
+                                                          event_type, payload);
+  }
+
   void InjectEvent(const std::string& session_id,
                    const std::string& event_type,
                    const std::vector<uint8_t>& payload) {
@@ -6473,6 +6494,11 @@ class RemoteInputPlugin {
                       const std::string& event_type,
                       int64_t sequence,
                       std::vector<uint8_t> payload) {
+    // Straight to the realtime isolate when it asked; else by the channel.
+    if (remote_input_ffi::Deliver(session_id, sequence, NowMicros(),
+                                  event_type, payload)) {
+      return;
+    }
     auto* event = new MainThreadEvent();
     event->channel = FL_METHOD_CHANNEL(g_object_ref(channel_));
     event->method = "onInputEvent";

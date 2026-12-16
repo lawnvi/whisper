@@ -90,6 +90,7 @@ add_executable(${BINARY_NAME}
   "main.cc"
   "my_application.cc"
   "private_tmpdir.cc"
+  "remote_input_ffi.cc"
   "remote_input_plugin.cc"
   "screenshot_plugin.cc"
   "system_power_plugin.cc"
