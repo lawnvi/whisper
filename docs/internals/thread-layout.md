@@ -1,0 +1,89 @@
+# 线程分工：主线程只管界面和信令
+
+> **状态：设计稿，2026-12-16，还没有实现。** 按下面 C → A → B 的顺序做，每做完一步，这页就改成「现在怎么工作」，量到的数写进 `docs/records/`。
+
+起因和实测见 [2026-12-16 的记录](../records/2026-12-16-transfer-cpu-pointer.md)。一句话：接收端收文件时，CPU 大部分不是花在解密和校验上，而是花在把数据在线程之间搬来搬去、以及每次进度都重建整个界面上；而界面线程就是系统主线程，指针的注入也在上面，窗口一在前台，指针就掉帧。
+
+## 原则
+
+1. **主 isolate 只做界面和信令。** 握手、控制消息、状态机、数据库写入的决定留在这里；它从各条数据路径每秒最多收几次状态和进度。
+2. **数据路径各在自己的线程。** 文件的数据面在传输 isolate；键鼠（以后也包括声音和麦克风）在实时 isolate；系统输入的捕获和注入在各平台的原生线程。
+3. **数据不跨线程复制。** 跨线程只传控制、摘要和计数。一块数据从网络进来到写进磁盘，或者从磁盘读出到写进网络，都在同一个 isolate 里完成，缓冲区尽量复用。
+4. **界面按需重建。** 进度这种高频的东西只重画它自己那一块，不让整页 `setState`。
+5. **做完一步量一步。** 目标和测法见下。
+
+为什么不能靠关掉 Flutter 的线程合并：三个桌面平台在 Flutter 3.41 上都默认把界面线程和平台线程合成一个，Windows 分开运行的模式已标为以后删除；而且就算分开，移动包在注入之前也还要经过 Dart 主 isolate，界面一忙照样排队。
+
+## 现状
+
+| 路径 | 现在在哪 | 问题 |
+| --- | --- | --- |
+| 收文件 | worker（`TransferDataIsolate`）收包、解密，`TransferableTypedData.fromList` 复制一份给主 isolate；主 isolate 用 `IncomingWritePipeline` 写盘，`ParallelStreamingChecksum` 再复制一份给校验 isolate | 每帧两次多余的复制和大块分配，回收器一直在忙；写盘和确认都要等主 isolate 有空 |
+| 发文件 | 主 isolate 在 `FileTransferEngine._sendFileTransferV3Window` 里限速、读盘、校验、组帧，`TransferDataIsolate.sendFrame` 复制给 worker 加密写出，等写完再读下一帧 | 界面一忙链路就空着；同样有复制 |
+| 进度 | 每 100 ms 一个 `TransferSnapshot`，经 `ISocketEvent.onTransferUpdated` 发给所有监听者 | 设备列表页（整个窗口的外壳）每次 `setState`，浮岛和会话页也跟着重建 |
+| 键鼠发送 | macOS 事件钩子在主线程的 run loop 上；Windows 钩子在自己的线程，但用 `PostMessage` 交回窗口线程；Linux 捕获线程把事件交回 GTK 主线程。三者都经方法通道 `onInputEvent` 进 Dart 主 isolate，再由 UDP 车道发出 | 主线程忙时事件排队，统计还看不到这一段 |
+| 键鼠接收 | UDP 车道（`RemoteInputDatagrams`）在主 isolate，`RemoteInputPlatform.injectEvent` 经方法通道回到平台主线程注入 | 同上，窗口在前台时掉帧的直接原因 |
+| 声音、麦克风 | 已在音频 isolate（`lib/audio/audio_media_isolate.dart`），有自己的 UDP 端点 | 只把排队时间报给主 isolate，不受界面影响 |
+
+## 目标
+
+在 2026-12-16 那对设备上（发送端 Mac 走 Wi-Fi，接收端 iMac 走有线）：
+
+- iMac 以约 26 MB/s 收文件，窗口在前台时 Whisper 合计不超过一个核的 20%（现在 82–141%）。
+- 传输期间 iMac 上的 Whisper 窗口在前台，指针和最小化时一样顺：人眼看，加上从硬件事件到注入完成的计时，p99 比空闲时多不超过 10 ms。
+- 进度条全程平滑，看不出一档一档地跳。
+- 有线千兆下文件传输不低于 100 MB/s（Windows 和 Mac 之间，10 月的数是 92 MiB/s，链路 94）。
+
+## C：进度和界面（先做，2–3 天）
+
+
+- **进度不再广播给整页。** 在主 isolate 里为每个传输放一个可监听的进度值，`onTransferUpdated` 只更新它；只有状态变了（开始、暂停、完成、失败）才通知页面。设备列表页不再因为进度 `setState`。
+- **进度条自己动。** 进度条是一个单独的绘制层（`RepaintBoundary` 加 `Ticker`），每帧往最新值平滑靠近，并按当前速度往前推，最多推到下一次报告的预期位置，所以报告之间不会停顿。每帧只重画这一小块，不重建任何列表。
+- **文字低频。** 百分比只显示整数；速度和剩余时间每秒更新一次。
+- **浮岛。** 保留，按同样的方式只订阅自己的进度。它用的地方多，整体怎么改以后单独做。
+- **要改的地方。** `lib/page/deviceList.dart`、`lib/page/conversation.dart`、`lib/new_ui/shell/shell_island_sources.dart`，新的进度条放在 `lib/widget/`。进度条的动效写进 `DESIGN.md` 的组件规则，在 `docs/design/decisions.md` 记一行。
+- **怎么量。** 窗口在前台时，在 iMac 上按线程采样，看主线程和绘制线程降了多少，指针顺不顺。
+
+## A：文件数据面进传输 isolate（4–6 天）
+
+协议不变，`/chat` 上的控制消息不变，没有 `/transfer` 能力的对端照旧走现在的路径。
+
+- **收。** worker 解密之后直接写盘（worker 自己打开 `RandomAccessFile`），同一块数据在 worker 里算 SHA-256（用系统实现，和现在一样），并记录写到了哪里。主 isolate 只收「确认到第几字节」「校验结果」「出错」，按现在的确认节奏（20 ms 空闲、1 秒或 32 MiB）发 `fileAck`，低频写断点到数据库。
+- **发。** worker 自己读盘、组帧、加密、写出，读缓冲区复用。`TransferPacer` 留在主 isolate（它要看 `LinkDelay`），只把允许的速率和窗口告诉 worker，速率变化本来就最多每 40 ms 一次；worker 按这个速率自己放行。
+- **文件夹。** 文件夹的读写流（`folder_transfer_source.dart`、`folder_transfer_sink.dart`、`folder_write_pool.dart`）改成直接和传输 isolate 对接，不经过主 isolate。具体接法实现时定。
+- **安卓选的文件。** 现在通过平台通道按段读（`AndroidContentUriTransferSource`），后台 isolate 用不了平台通道。改成在主 isolate 打开一次，拿到文件描述符交给 worker 读；拿不到的退回现在的路径。
+- **缓冲。** 每帧的分配从现在的三四块降到一块以内；评估加解密能不能就地进行。
+- **风险。** 这里动的是数据安全：断点续传、取消时写到一半、Windows 上文件的共享方式、接收完在安卓上登记媒体库。靠现有的 `test/transfer_channel_integration_test.dart` 和续传、完整性测试兜底；状态从主 isolate 挪到 worker 的那部分（谁记着写到了哪里）属于决定发送和停止的状态机，按 AGENTS.md 要有测试覆盖。
+- **怎么量。** iMac 按线程采样；1 GiB 实测速度；Windows 和 Mac 有线千兆实测。
+
+## B：键鼠离开主线程（2–3 周）
+
+- **实时 isolate。** 现在的音频 isolate 改成实时 isolate：一个宿主，声音、麦克风和键鼠是它的模块，共用 UDP 端点、加密和 `LinkDelay`。键鼠的 UDP 车道、`RemoteInputLaneTransport`、`RemoteInputLaneMerger` 和每个事件的编解码挪进来。会话的开始和结束、工作区和布局（`RemoteInputCoordinator`、`RemoteInputWorkspaceCoordinator`）留在主 isolate，由它把会话密钥、路由告诉实时 isolate。端口号（键鼠默认 10002/udp，声音 10004）不变。
+- **为什么放在一起。** 声音的工作（编解码一帧 20 ms 的音频）每次不到 1–2 ms，指针最多被挡这么久；声音有几十毫秒的缓冲，不怕被指针挡。放一起，调速器只看一份 `LinkDelay`，不用再经代理车道每 100 ms 转报一次声音的排队。做完后在同时放声音、传文件、动指针的情况下量一次，声音真的挡到指针再拆开。
+- **原生捕获直达。** 各平台的捕获线程通过 Dart 原生端口（`dart_api_dl` 的 `Dart_PostCObject`）把事件直接投给实时 isolate，不再经过平台主线程和方法通道：
+  - macOS 的事件钩子挪到自己的线程和 run loop。跨边缘的判断本来就在 Swift 里，跟着走。
+  - Windows 的钩子线程直接投递，不再 `PostMessage` 回窗口。
+  - Linux 已经有捕获线程，改投递的目标。
+- **原生注入。** 实时 isolate 经 FFI 把事件放进每个平台的注入线程：macOS 用 `CGEventPost`；Windows 用 `SendInput`，锁屏服务那条路不变；Linux 的 XTest 在注入线程上用自己的 `Display` 连接，libei 和 Mutter 的连接也归这个线程。
+- **控制留在方法通道。** 开始和停止捕获、更新路由这些低频控制仍从主 isolate 走方法通道。
+- **退回。** UDP 不可用时，移动包照旧经 WebSocket，由主 isolate 转交。这条路少见，不为它单独做优化。
+- **拆文件。** 按 AGENTS.md 的规则，键鼠的 Swift 代码从 `macos/Runner/MainFlutterWindow.swift` 拆到自己的文件。
+- **顺序。** macOS 先做（两台测试机都是 Mac），再做 Windows、Linux。安卓只当触控板，手势本来就在界面线程上，不在范围内。
+- **补上计时。** 发送端按硬件事件自己的时间戳计时（macOS `CGEvent` 的 timestamp，Windows `MSLLHOOKSTRUCT.time`，Linux 输入事件的时间），接收端记下注入完成的时间，写进 `remote_input_lane`。这样以后统计能看到现在看不到的那两段。
+- **堆是共用的。** 用 `Isolate.spawn` 开的 isolate 和主 isolate 共用一个堆，新生代回收时同组的 isolate 都要停一下，通常几毫秒。所以 A 要先把文件传输的大块分配降下来，B 做完再量指针还会不会被回收打断。
+- **怎么量。** 窗口在前台、传着文件，人眼看；新的计时看 p99。
+
+## 不变的
+
+- 协议、`TransferPacer` 的调速逻辑、`/chat` 回退路径、音频 isolate 现在的行为。
+
+## 已定
+
+- 2026-12-16：浮岛保留，C 里按新方式接进度，整体以后再改。
+- 2026-12-16：键鼠和声音、麦克风放在同一个实时 isolate，理由见 B。
+- 2026-12-16：原则 1–4 写进了 AGENTS.md 的 Code Organization，新代码先遵守。
+
+## 不考虑的
+
+- **换成 Rust 写核心。** 实测里必要的解密和校验只占一个核的 6–8%，浪费在复制和界面重建上，换语言也要做同样的拆分。代价是每个平台和 CI 多一套工具链，协议逻辑要在两种语言里各维护一份。A、B、C 做完还达不到目标，再拿数据讨论。
+- **只靠关掉线程合并。** 理由见上面的原则。

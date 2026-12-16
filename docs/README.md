@@ -45,6 +45,7 @@
 - [手机当电脑的麦克风](internals/virtual-microphone.md)
 - [往用户的目录里放文件：不覆盖](internals/file-placement.md)
 - [剪贴板同步：发给谁、哪些不发](internals/clipboard-sync.md)
+- [线程分工：主线程只管界面和信令（设计稿，未实现）](internals/thread-layout.md)
 - [声音共享：谁负责接着放、按什么时钟](internals/audio-group-recovery.md)
 - 界面：[design/README.md](design/README.md)
 
@@ -72,5 +73,6 @@
 - [2026-11-27 网络架构、协议和各场景方案评估（Claude）](records/2026-11-27-network-architecture-review-claude.md)
 - [2026-11-27 网络架构评估：两份结论的协商稿](records/2026-11-27-network-architecture-consensus.md)
 - [2026-12-02 键盘钩子吃掉按键时，系统快捷键还响不响（Windows）](records/2026-12-02-lock-hotkey-vs-keyboard-hook.md)
+- [2026-12-16 传文件时 CPU 高，窗口在前台时指针掉帧](records/2026-12-16-transfer-cpu-pointer.md)
 
 各子系统的设计稿和计划在 [superpowers/specs](superpowers/specs) 和 [superpowers/plans](superpowers/plans)，按日期命名。它们记录的是当时的打算，代码和上面的开发文档以现在为准。
