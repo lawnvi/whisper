@@ -38,9 +38,7 @@ void main() {
     });
 
     test('Apple native logs use one typed opt-in event sink', () {
-      final macos = File(
-        'macos/Runner/MainFlutterWindow.swift',
-      ).readAsStringSync();
+      final macos = _readSources('macos/Runner', const {'.swift'});
       final ios = _readSources('ios/Runner', const {'.swift', '.m', '.mm'});
 
       expect(macos, contains('enum RemoteInputTraceEvent'));
@@ -58,11 +56,11 @@ void main() {
       );
       _expectTypedWrappers(
         macos,
-        RegExp(r'private func emitDiagnostic\s*\('),
+        RegExp(r'func emitDiagnostic\s*\('),
       );
       _expectTypedWrappers(
         macos,
-        RegExp(r'private func emitInjectedDiagnostic\s*\('),
+        RegExp(r'func emitInjectedDiagnostic\s*\('),
       );
       expect(_matches(macos, RegExp(r'\bos_log\s*\(')), 1);
       expect(macos, isNot(contains('NSLog(')));
@@ -150,15 +148,14 @@ void main() {
     });
 
     test('native diagnostic events never carry routing session ids', () {
-      final macos =
-          File('macos/Runner/MainFlutterWindow.swift').readAsStringSync();
+      final macos = _readSources('macos/Runner', const {'.swift'});
       final linux = File('linux/remote_input_plugin.cc').readAsStringSync();
       final windows =
           File('windows/runner/remote_input_plugin.cpp').readAsStringSync();
 
       final macDiagnostic = _block(
         macos,
-        RegExp(r'private func emitDiagnostic\s*\('),
+        RegExp(r'func emitDiagnostic\s*\('),
       );
       final linuxDiagnostic = _block(
         linux,
@@ -185,8 +182,7 @@ void main() {
     });
 
     test('injected-event diagnostics are generic and payload-free', () {
-      final macos =
-          File('macos/Runner/MainFlutterWindow.swift').readAsStringSync();
+      final macos = _readSources('macos/Runner', const {'.swift'});
       final linux = File('linux/remote_input_plugin.cc').readAsStringSync();
       final windows =
           File('windows/runner/remote_input_plugin.cpp').readAsStringSync();

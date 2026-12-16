@@ -23,6 +23,12 @@
 /* Begin PBXBuildFile section */
 		E521011A2911091000010001 /* ScreenshotPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E521011A2911091000010002 /* ScreenshotPlugin.swift */; };
 		E521011C2911091000010001 /* RemoteInputHotkey.swift in Sources */ = {isa = PBXBuildFile; fileRef = E521011C2911091000010002 /* RemoteInputHotkey.swift */; };
+		E52101402911091000010001 /* RemoteInputPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E52101402911091000010002 /* RemoteInputPlugin.swift */; };
+		E52101412911091000010001 /* RemoteInputCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = E52101412911091000010002 /* RemoteInputCapture.swift */; };
+		E52101422911091000010001 /* RemoteInputInjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = E52101422911091000010002 /* RemoteInputInjection.swift */; };
+		E52101432911091000010001 /* RemoteInputKeyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = E52101432911091000010002 /* RemoteInputKeyboard.swift */; };
+		E52101442911091000010001 /* RemoteInputGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = E52101442911091000010002 /* RemoteInputGeometry.swift */; };
+		E52101452911091000010001 /* RemoteInputTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = E52101452911091000010002 /* RemoteInputTrace.swift */; };
 		E521011B2911091000010001 /* DesktopClipboardImagePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E521011B2911091000010002 /* DesktopClipboardImagePlugin.swift */; };
 		E521011B2911091000010003 /* AudioSharePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E521011B2911091000010004 /* AudioSharePlugin.swift */; };
 		E521011D2911091000010001 /* VirtualMicrophone.swift in Sources */ = {isa = PBXBuildFile; fileRef = E521011D2911091000010002 /* VirtualMicrophone.swift */; };
@@ -69,6 +75,12 @@
 /* Begin PBXFileReference section */
 		E521011A2911091000010002 /* ScreenshotPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotPlugin.swift; sourceTree = "<group>"; };
 		E521011C2911091000010002 /* RemoteInputHotkey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteInputHotkey.swift; sourceTree = "<group>"; };
+		E52101402911091000010002 /* RemoteInputPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteInputPlugin.swift; sourceTree = "<group>"; };
+		E52101412911091000010002 /* RemoteInputCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteInputCapture.swift; sourceTree = "<group>"; };
+		E52101422911091000010002 /* RemoteInputInjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteInputInjection.swift; sourceTree = "<group>"; };
+		E52101432911091000010002 /* RemoteInputKeyboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteInputKeyboard.swift; sourceTree = "<group>"; };
+		E52101442911091000010002 /* RemoteInputGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteInputGeometry.swift; sourceTree = "<group>"; };
+		E52101452911091000010002 /* RemoteInputTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteInputTrace.swift; sourceTree = "<group>"; };
 		E521011B2911091000010002 /* DesktopClipboardImagePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopClipboardImagePlugin.swift; sourceTree = "<group>"; };
 		E521011B2911091000010004 /* AudioSharePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioSharePlugin.swift; sourceTree = "<group>"; };
 		E521011D2911091000010002 /* VirtualMicrophone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualMicrophone.swift; sourceTree = "<group>"; };
@@ -189,6 +201,12 @@
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				E521011A2911091000010002 /* ScreenshotPlugin.swift */,
 				E521011C2911091000010002 /* RemoteInputHotkey.swift */,
+				E52101402911091000010002 /* RemoteInputPlugin.swift */,
+				E52101412911091000010002 /* RemoteInputCapture.swift */,
+				E52101422911091000010002 /* RemoteInputInjection.swift */,
+				E52101432911091000010002 /* RemoteInputKeyboard.swift */,
+				E52101442911091000010002 /* RemoteInputGeometry.swift */,
+				E52101452911091000010002 /* RemoteInputTrace.swift */,
 				E521011B2911091000010002 /* DesktopClipboardImagePlugin.swift */,
 				E521011B2911091000010004 /* AudioSharePlugin.swift */,
 				E521011D2911091000010002 /* VirtualMicrophone.swift */,
@@ -454,6 +472,12 @@
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
 				E521011A2911091000010001 /* ScreenshotPlugin.swift in Sources */,
 				E521011C2911091000010001 /* RemoteInputHotkey.swift in Sources */,
+				E52101402911091000010001 /* RemoteInputPlugin.swift in Sources */,
+				E52101412911091000010001 /* RemoteInputCapture.swift in Sources */,
+				E52101422911091000010001 /* RemoteInputInjection.swift in Sources */,
+				E52101432911091000010001 /* RemoteInputKeyboard.swift in Sources */,
+				E52101442911091000010001 /* RemoteInputGeometry.swift in Sources */,
+				E52101452911091000010001 /* RemoteInputTrace.swift in Sources */,
 				E521011B2911091000010001 /* DesktopClipboardImagePlugin.swift in Sources */,
 				E521011B2911091000010003 /* AudioSharePlugin.swift in Sources */,
 				E521011D2911091000010001 /* VirtualMicrophone.swift in Sources */,
