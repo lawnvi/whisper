@@ -2,22 +2,22 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:whisper/model/LocalDatabase.dart';
 import 'package:whisper/new_ui/input/input_controller.dart';
 import 'package:whisper/new_ui/input/input_footer.dart';
 import 'package:whisper/new_ui/input/input_rules.dart';
+import 'package:whisper/new_ui/input/input_screen_block.dart';
 import 'package:whisper/new_ui/share/share_parts.dart';
 import 'package:whisper/new_ui/shell/shell_parts.dart';
-import 'package:whisper/remote_input/remote_input_layout.dart';
 import 'package:whisper/state/chat_session_list.dart';
 import 'package:whisper/theme/whisper_device_art.dart';
 import 'package:whisper/theme/whisper_ui.dart';
 import 'package:whisper/widget/island/island_home.dart';
 
 const _canvasMinHeight = 240.0;
-const _displayGap = 2.0;
-const _statusMinHeight = 44.0;
+
+/// How near, on the canvas, a dragged screen goes to where it would land.
+const _magnet = 24.0;
 
 /// docs/design/surfaces.md「键鼠」: screens arranged like the system's display
 /// settings. Fills the area right of the sidebar, toolbar included.
@@ -382,22 +382,24 @@ class _ShellInputPageState extends State<ShellInputPage>
       children: [
         for (final screen in screens)
           if (screen.peerId != moving?.peerId) _screen(fit, screen),
-        if (drag != null && drag.snap != null && moving != null)
-          _Ghost(
-            rect: Rect.fromLTWH(
-              fit.dx + drag.snap!.x * fit.scale,
-              fit.dy + drag.snap!.y * fit.scale,
-              moving.bounds.width * fit.scale,
-              moving.bounds.height * fit.scale,
-            ),
-          ),
-        if (moving != null) _screen(fit, moving, at: drag),
+        if (moving != null && drag != null)
+          _screen(fit, moving, at: _heldAt(drag, fit)),
         if (_controller.on) _pointer(fit, screens),
       ],
     );
   }
 
-  Widget _screen(InputFit fit, InputScreen screen, {_Drag? at}) {
+  /// Where the screen being dragged is drawn: on the hand, or, once the hand
+  /// is near where it would land, already there, so what is seen is what a
+  /// release does.
+  math.Point<int> _heldAt(_Drag drag, InputFit fit) {
+    final hand = math.Point(drag.x, drag.y);
+    final snap = drag.snap;
+    if (snap == null) return hand;
+    return snap.distanceTo(hand) * fit.scale <= _magnet ? snap : hand;
+  }
+
+  Widget _screen(InputFit fit, InputScreen screen, {math.Point<int>? at}) {
     final held = at != null;
     final targetX = (at?.x ?? screen.bounds.x).toDouble();
     final targetY = (at?.y ?? screen.bounds.y).toDouble();
@@ -414,7 +416,7 @@ class _ShellInputPageState extends State<ShellInputPage>
           top: fit.dy + y * fit.scale,
           width: screen.bounds.width * fit.scale,
           height: screen.bounds.height * fit.scale,
-          child: _ScreenBlock(
+          child: InputScreenBlock(
             screen: screen,
             scale: fit.scale,
             held: held,
@@ -530,33 +532,6 @@ class _CanvasInset extends CustomPainter {
 }
 
 /// `.kb-ghost`: where it will land.
-class _Ghost extends StatelessWidget {
-  const _Ghost({required this.rect});
-
-  final Rect rect;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.wc;
-    return Positioned.fromRect(
-      rect: rect,
-      child: IgnorePointer(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: c.accent.withValues(alpha: .22),
-            borderRadius: BorderRadius.circular(WhisperRadius.xs),
-            border: Border.all(
-              color: c.accent,
-              width: 1.5,
-              strokeAlign: BorderSide.strokeAlignInside,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// `CURSOR`: the real arrow, 15 × 21.
 class _Arrow extends StatelessWidget {
   const _Arrow();
@@ -601,288 +576,6 @@ class _ArrowPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ArrowPainter old) => false;
-}
-
-/// `.scr`: one device's screens. Its label belongs to the whole device, so two
-/// displays share one name across the gap.
-class _ScreenBlock extends StatefulWidget {
-  const _ScreenBlock({
-    required this.screen,
-    required this.scale,
-    required this.held,
-    required this.selected,
-    required this.selfName,
-    required this.onTap,
-    required this.onDragStart,
-    required this.onDragUpdate,
-    required this.onDragEnd,
-    required this.onDragCancel,
-    required this.onNudge,
-  });
-
-  final InputScreen screen;
-  final double scale;
-  final bool held, selected;
-  final String selfName;
-  final VoidCallback onTap;
-  final ValueChanged<Offset>? onDragStart;
-  final ValueChanged<Offset> onDragUpdate;
-  final VoidCallback onDragEnd, onDragCancel;
-  final void Function(int dx, int dy)? onNudge;
-
-  @override
-  State<_ScreenBlock> createState() => _ScreenBlockState();
-}
-
-class _ScreenBlockState extends State<_ScreenBlock> {
-  final _focus = FocusNode(debugLabel: 'screen');
-  bool _focused = false;
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
-
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
-    }
-    final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.space) {
-      widget.onTap();
-      return KeyEventResult.handled;
-    }
-    final step = HardwareKeyboard.instance.isShiftPressed ? 400 : 100;
-    final nudge = widget.onNudge;
-    if (nudge == null) return KeyEventResult.ignored;
-    if (key == LogicalKeyboardKey.arrowLeft) {
-      nudge(-step, 0);
-    } else if (key == LogicalKeyboardKey.arrowRight) {
-      nudge(step, 0);
-    } else if (key == LogicalKeyboardKey.arrowUp) {
-      nudge(0, -step);
-    } else if (key == LogicalKeyboardKey.arrowDown) {
-      nudge(0, step);
-    } else {
-      return KeyEventResult.ignored;
-    }
-    return KeyEventResult.handled;
-  }
-
-  String? _statusText(BuildContext context) {
-    final l10n = context.shellL10n;
-    return switch (widget.screen.status) {
-      InputScreenStatus.none => null,
-      InputScreenStatus.waiting => l10n.inputStatusWaiting,
-      InputScreenStatus.notConnected => l10n.inputStatusNotConnected,
-      InputScreenStatus.controlling => l10n.mobileControlActive,
-    };
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.wc;
-    final l10n = context.shellL10n;
-    final screen = widget.screen;
-    final scale = widget.scale;
-    final name = screen.isSelf
-        ? (widget.selfName.isEmpty ? screen.name : widget.selfName)
-        : screen.name;
-    final height = screen.bounds.height * scale;
-    final status = _statusText(context);
-    final block = Stack(
-      fit: StackFit.expand,
-      clipBehavior: Clip.none,
-      children: [
-        SpringBuilder(
-          value: widget.held ? 1 : 0,
-          spring: WhisperSprings.snappy,
-          animateWhenReduced: true,
-          builder: (context, lifted, _) => Stack(
-            fit: StackFit.expand,
-            clipBehavior: Clip.none,
-            children: [
-              for (final display in screen.displays)
-                _Display(
-                  rect: _displayRect(display, screen.bounds, scale),
-                  self: screen.isSelf,
-                  selected: widget.selected,
-                  lifted: lifted.clamp(0.0, 1.0),
-                ),
-            ],
-          ),
-        ),
-        Center(
-          child: IgnorePointer(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              child: height < 20
-                  ? null
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _Label(
-                          text: name,
-                          size: const WhisperType(touch: false).note,
-                          weight: FontWeight.w600,
-                        ),
-                        if (status != null && height >= _statusMinHeight)
-                          Opacity(
-                            opacity: .92,
-                            child: _Label(
-                              text: status,
-                              size: const WhisperType(touch: false).tiny,
-                              weight: FontWeight.w400,
-                            ),
-                          ),
-                      ],
-                    ),
-            ),
-          ),
-        ),
-        if (_focused && !widget.selected)
-          Positioned(
-            left: -3,
-            top: -3,
-            right: -3,
-            bottom: -3,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(WhisperRadius.xs + 3),
-                  border: Border.all(
-                    color: c.accent.withValues(alpha: .45),
-                    width: 3,
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-    final draggable = widget.onDragStart != null;
-    return Semantics(
-      button: true,
-      selected: widget.selected,
-      label: l10n.inputScreenLabel(name, inputResolutionText(context, screen)),
-      child: Focus(
-        focusNode: _focus,
-        onKeyEvent: _onKey,
-        onFocusChange: (focused) => setState(
-          () => _focused =
-              focused &&
-              FocusManager.instance.highlightMode ==
-                  FocusHighlightMode.traditional,
-        ),
-        child: MouseRegion(
-          cursor: !draggable
-              ? SystemMouseCursors.basic
-              : widget.held
-              ? SystemMouseCursors.grabbing
-              : SystemMouseCursors.grab,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              _focus.requestFocus();
-              widget.onTap();
-            },
-            onPanStart: draggable
-                ? (details) => widget.onDragStart!(details.globalPosition)
-                : null,
-            onPanUpdate: draggable
-                ? (details) => widget.onDragUpdate(details.globalPosition)
-                : null,
-            onPanEnd: draggable ? (_) => widget.onDragEnd() : null,
-            onPanCancel: draggable ? widget.onDragCancel : null,
-            child: block,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-Rect _displayRect(
-  RemoteInputScreenRect display,
-  RemoteInputScreenRect bounds,
-  double scale,
-) {
-  final left = (display.left - bounds.left) * scale;
-  final top = (display.top - bounds.top) * scale;
-  final gapX = display.left > bounds.left ? _displayGap : 0.0;
-  final gapY = display.top > bounds.top ? _displayGap : 0.0;
-  return Rect.fromLTWH(
-    left + gapX,
-    top + gapY,
-    math.max(1, display.width * scale - gapX),
-    math.max(1, display.height * scale - gapY),
-  );
-}
-
-class _Label extends StatelessWidget {
-  const _Label({required this.text, required this.size, required this.weight});
-
-  final String text;
-  final double size;
-  final FontWeight weight;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    text,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    textAlign: TextAlign.center,
-    style: TextStyle(
-      fontSize: size,
-      fontWeight: weight,
-      height: 1.25,
-      leadingDistribution: TextLeadingDistribution.even,
-      color: context.wc.ink,
-    ),
-  );
-}
-
-/// `.disp`: wallpaper, the white bar of a menu bar, a shade over both.
-class _Display extends StatelessWidget {
-  const _Display({
-    required this.rect,
-    required this.self,
-    required this.selected,
-    required this.lifted,
-  });
-
-  final Rect rect;
-  final bool self, selected;
-  final double lifted;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.wc;
-    final radius = BorderRadius.circular(WhisperRadius.xs);
-    return Positioned.fromRect(
-      rect: rect,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: self ? c.tint : c.raised,
-          borderRadius: radius,
-          // On the screen itself, so there is no gap to it.
-          border: Border.all(
-            color: selected ? c.accent : c.border,
-            width: selected ? 2 : .5,
-            strokeAlign: BorderSide.strokeAlignInside,
-          ),
-          boxShadow: [
-            ...WhisperScreens.shadow,
-            for (final shadow in WhisperScreens.lifted)
-              shadow.copyWith(
-                color: shadow.color.withValues(alpha: shadow.color.a * lifted),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 const _grey = <double>[

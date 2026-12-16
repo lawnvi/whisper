@@ -8,6 +8,7 @@ import 'package:whisper/helper/local.dart';
 import 'package:whisper/helper/macos_permissions.dart';
 import 'package:whisper/helper/remote_input_lock_hotkey.dart';
 import 'package:whisper/model/LocalDatabase.dart';
+import 'package:whisper/new_ui/input/input_models.dart';
 import 'package:whisper/new_ui/input/input_rules.dart';
 import 'package:whisper/remote_input/remote_input_coordinator.dart';
 import 'package:whisper/remote_input/remote_input_exit_shortcut.dart';
@@ -18,6 +19,8 @@ import 'package:whisper/new_ui/shell/shell_wake.dart';
 import 'package:whisper/remote_input/remote_input_workspace_graph.dart';
 import 'package:whisper/socket/svrmanager.dart';
 import 'package:whisper/theme/whisper_device_art.dart';
+
+export 'package:whisper/new_ui/input/input_models.dart';
 
 /// What the keyboard and mouse page needs from outside, so that it can be tested
 /// without a network or a database. [InputBackend.live] is the real thing.
@@ -84,92 +87,6 @@ class InputBackend {
 
   /// Told when [accessibilityDenied] may have changed.
   final Listenable? permissions;
-}
-
-/// One screen on the canvas: a whole device, its displays drawn apart.
-@immutable
-class InputScreen {
-  const InputScreen({
-    required this.peerId,
-    required this.name,
-    required this.isSelf,
-    required this.bounds,
-    required this.displays,
-    required this.device,
-    required this.status,
-  });
-
-  final String peerId, name;
-  final bool isSelf;
-  final RemoteInputScreenRect bounds;
-
-  /// Placed in the arrangement, like [bounds].
-  final List<RemoteInputScreenRect> displays;
-
-  /// Null for this device.
-  final DeviceData? device;
-  final InputScreenStatus status;
-}
-
-enum InputCandidateState { available, unsupported }
-
-@immutable
-class InputCandidate {
-  const InputCandidate({required this.device, required this.state});
-
-  final DeviceData device;
-  final InputCandidateState state;
-
-  bool get enabled => state == InputCandidateState.available;
-}
-
-/// What the line under the canvas is about.
-sealed class InputFooter {
-  const InputFooter();
-}
-
-class InputFooterHint extends InputFooter {
-  const InputFooterHint();
-}
-
-class InputFooterExit extends InputFooter {
-  const InputFooterExit(this.shortcut);
-
-  final String shortcut;
-}
-
-/// Sharing is on but the pointer is kept here. [shortcut] is how to undo it,
-/// null when the system did not give this app the keys.
-class InputFooterLocked extends InputFooter {
-  const InputFooterLocked(this.shortcut);
-
-  final String? shortcut;
-}
-
-class InputFooterNoTargets extends InputFooter {
-  const InputFooterNoTargets();
-}
-
-class InputFooterPermission extends InputFooter {
-  const InputFooterPermission();
-}
-
-class InputFooterFailed extends InputFooter {
-  const InputFooterFailed();
-}
-
-class InputFooterScreen extends InputFooter {
-  const InputFooterScreen({
-    required this.screen,
-    required this.side,
-    required this.failure,
-  });
-
-  final InputScreen screen;
-  final InputSide side;
-
-  /// Why it says 没有连上, with a retry beside it. Null when it is fine.
-  final InputFailure? failure;
 }
 
 /// One state for the page, the device card and the tray: where the screens are,
@@ -310,12 +227,14 @@ class ShellInputController extends ChangeNotifier {
 
   InputScreen get _selfScreen {
     final node = _rootNode;
+    final (displays, main) = _displaysOf(node);
     return InputScreen(
       peerId: _selfId,
       name: _selfName,
       isSelf: true,
       bounds: node.bounds,
-      displays: [for (final d in node.placedDisplays) d.rect],
+      displays: displays,
+      main: main,
       device: null,
       status: InputScreenStatus.none,
     );
@@ -324,13 +243,15 @@ class ShellInputController extends ChangeNotifier {
   InputScreen _screenOf(DeviceData device) {
     final peerId = device.uid;
     final node = _nodeOf(device);
+    final (displays, main) = _displaysOf(node);
     final snapshot = _workspace.snapshot;
     return InputScreen(
       peerId: peerId,
       name: device.label,
       isSelf: false,
       bounds: node.bounds,
-      displays: [for (final d in node.placedDisplays) d.rect],
+      displays: displays,
+      main: main,
       device: device,
       status: inputScreenStatus(
         excluded: _excluded.containsKey(peerId),
@@ -339,6 +260,17 @@ class ShellInputController extends ChangeNotifier {
         live: _workspace.isControllerLive,
       ),
     );
+  }
+
+  /// The node's displays, and among them the one with the menu bar.
+  static (List<RemoteInputScreenRect>, RemoteInputScreenRect) _displaysOf(
+    RemoteInputWorkspaceNode node,
+  ) {
+    final placed = node.placedDisplays;
+    final rects = [for (final d in placed) d.rect];
+    if (rects.isEmpty) return (rects, node.bounds);
+    final main = placed.indexWhere((d) => d.isPrimary);
+    return (rects, rects[main < 0 ? 0 : main]);
   }
 
   /// A candidate being dragged in has no place yet, only a shape.

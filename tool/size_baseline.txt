@@ -6,7 +6,6 @@
 1527 lib/debug/automation_hooks.dart
 2148 lib/model/LocalDatabase.dart
 1769 lib/new_ui/files/phone_files.dart
-1070 lib/new_ui/input/shell_input_page.dart
 1034 lib/new_ui/tray/tray_panel.dart
 2855 lib/page/conversation.dart
 3585 lib/page/deviceList.dart
