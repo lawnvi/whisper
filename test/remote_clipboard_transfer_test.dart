@@ -169,6 +169,15 @@ void main() {
         ),
         prefetch: true,
       );
+      // A request comes after real file work: wait for it rather than for a
+      // number of turns, which a busy machine outruns. Leaving one out is
+      // decided before any of that.
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (fetched &&
+          !requested.contains(offerId) &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
       await pumpEventQueue();
       expect(requested.contains(offerId), fetched, reason: '$sizes');
     }
