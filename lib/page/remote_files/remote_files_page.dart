@@ -49,18 +49,28 @@ class _RemoteFilesPageState extends State<RemoteFilesPage> {
   void initState() {
     super.initState();
     if (isDesktop() || WhisperLayout.touchPlatform) {
-      FilesDropBridge.current.value = _bridge;
+      _afterFrame(() {
+        if (mounted) FilesDropBridge.current.value = _bridge;
+      });
     }
   }
 
   @override
   void dispose() {
-    if (identical(FilesDropBridge.current.value, _bridge)) {
-      FilesDropBridge.current.value = null;
-    }
+    // Another files page may have taken over by then.
+    _afterFrame(() {
+      if (FilesDropBridge.current.value == _bridge) {
+        FilesDropBridge.current.value = null;
+      }
+    });
     _controller.dispose();
     super.dispose();
   }
+
+  /// The device list listens to the bridge and cannot rebuild while this page
+  /// is being put in or taken out.
+  void _afterFrame(VoidCallback change) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => change());
 
   @override
   Widget build(BuildContext context) {
