@@ -9,6 +9,8 @@ import 'package:whisper/theme/whisper_ui.dart';
 import 'package:whisper/theme/whisper_window.dart';
 import 'package:window_manager/window_manager.dart';
 
+export 'package:whisper/new_ui/shell/shell_button.dart';
+
 /// What [device] looks like, by what it said about itself.
 DeviceKind deviceKindOf(DeviceData device) => deviceKindFor(
   device.platform,
@@ -161,8 +163,6 @@ class ShellIconButton extends StatelessWidget {
   }
 }
 
-enum ShellButtonKind { normal, primary, quiet, danger }
-
 /// What goes beside the tabs goes in the same kind of capsule: the same height,
 /// the same fill, and for what is open the same raised thumb. Without a capsule
 /// the icons look like they belong to something else. 48 to hit on touch.
@@ -270,110 +270,6 @@ class ShellToolCapsuleItem extends StatelessWidget {
       ),
     );
   }
-}
-
-/// `.btn`: 28 high, 36 when large, 44 and 48 on a phone.
-class ShellButton extends StatelessWidget {
-  const ShellButton({
-    super.key,
-    required this.label,
-    required this.onTap,
-    this.kind = ShellButtonKind.normal,
-    this.large = false,
-    this.touch = false,
-    this.glyph,
-    this.color,
-    this.inset,
-  });
-
-  final String label;
-  final VoidCallback? onTap;
-  final ShellButtonKind kind;
-  final bool large, touch;
-  final WhisperGlyph? glyph;
-
-  /// Beside the label, for buttons sharing a narrow row.
-  final double? inset;
-
-  /// Only for a quiet button with a meaning of its own: 删除 in `bad`.
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.wc;
-    final type = WhisperType(touch: touch);
-    final height = touch ? (large ? 48.0 : 44.0) : (large ? 36.0 : 28.0);
-    final background = switch (kind) {
-      ShellButtonKind.normal => c.fill,
-      ShellButtonKind.primary => c.accent,
-      ShellButtonKind.quiet => Colors.transparent,
-      ShellButtonKind.danger => c.badSolid,
-    };
-    final foreground = switch (kind) {
-      ShellButtonKind.normal => c.ink,
-      ShellButtonKind.primary || ShellButtonKind.danger => c.onAccent,
-      ShellButtonKind.quiet => color ?? c.accentText,
-    };
-    return Opacity(
-      opacity: onTap == null ? .5 : 1,
-      child: Pressable(
-        onTap: onTap,
-        radius: WhisperRadius.capsule,
-        child: Container(
-          height: height,
-          padding: EdgeInsets.symmetric(horizontal: inset ?? (large ? 20 : 13)),
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(WhisperRadius.capsule),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            // In the middle when something stretches the button.
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (glyph != null) ...[
-                WhisperIcon(glyph!, size: 13, color: foreground),
-                const SizedBox(width: 5),
-              ],
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: large ? type.body : type.note,
-                  fontWeight: FontWeight.w500,
-                  color: foreground,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The filled button of a page with one thing to do.
-class ShellFilledButton extends StatelessWidget {
-  const ShellFilledButton({
-    super.key,
-    required this.label,
-    required this.onTap,
-    this.touch = false,
-  });
-
-  final String label;
-  final VoidCallback? onTap;
-  final bool touch;
-
-  @override
-  Widget build(BuildContext context) => ShellButton(
-    label: label,
-    onTap: onTap,
-    kind: ShellButtonKind.primary,
-    large: true,
-    touch: touch,
-  );
 }
 
 /// `.sw`: 38 by 22, the knob widens while pressed. 48 of touch target on a phone.

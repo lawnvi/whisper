@@ -192,7 +192,7 @@ class PhoneAppsView extends StatelessWidget {
                   body: failure.body,
                   action: PhoneButton(
                     label: failure.retry,
-                    kind: PhoneButtonKind.primary,
+                    kind: ShellButtonKind.primary,
                     large: true,
                     onTap: failure.onRetry,
                   ),

@@ -721,7 +721,7 @@ class _PhoneConnectPageState extends State<PhoneConnectPage>
             key: const ValueKey('connect-by-address'),
             large: true,
             stretch: true,
-            kind: PhoneButtonKind.primary,
+            kind: ShellButtonKind.primary,
             label: l10n.connect,
             onTap: _connect,
           ),
@@ -928,7 +928,7 @@ class _CameraDenied extends StatelessWidget {
           const SizedBox(height: 14),
           PhoneButton(
             key: const ValueKey('connect-open-settings'),
-            kind: PhoneButtonKind.primary,
+            kind: ShellButtonKind.primary,
             label: action,
             onTap: onAction,
           ),

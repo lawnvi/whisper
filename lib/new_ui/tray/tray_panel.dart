@@ -5,6 +5,7 @@ import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:whisper/l10n/app_localizations.dart';
+import 'package:whisper/new_ui/shell/shell_button.dart';
 import 'package:whisper/new_ui/tray/tray_model.dart';
 import 'package:whisper/theme/app_theme.dart';
 import 'package:whisper/theme/whisper_device_art.dart';
@@ -371,7 +372,8 @@ class _TrayPanelBodyState extends State<TrayPanelBody> {
                               second: flow.detail,
                             ),
                           ),
-                          _TextButton(
+                          ShellButton(
+                            kind: ShellButtonKind.quiet,
                             label: flow.action,
                             onTap: () => on('endFlow', flow.id),
                           ),
@@ -567,7 +569,8 @@ class _TrayPanelBodyState extends State<TrayPanelBody> {
               children: [
                 // In words: a window glyph alone was not read as the way
                 // back to the main window.
-                _TextButton(
+                ShellButton(
+                  kind: ShellButtonKind.quiet,
                   label: l10n.shellTrayOpen,
                   onTap: () => on('openMain'),
                 ),
@@ -612,7 +615,8 @@ class _TrayPanelBodyState extends State<TrayPanelBody> {
               style: TextStyle(fontSize: type.note, color: c.ink2Glass),
             ),
           ),
-          _TextButton(
+          ShellButton(
+            kind: ShellButtonKind.quiet,
             label: l10n.shellAddDevice,
             onTap: () => widget.onAction('connectNew'),
           ),
@@ -787,12 +791,14 @@ class _MomentView extends StatelessWidget {
             children: [
               for (final (i, answer) in moment.answers.indexed)
                 i == 0
-                    ? _FilledButton(
+                    ? ShellButton(
+                        kind: ShellButtonKind.primary,
                         label: answer,
                         onTap: () =>
                             onAction('answer', {'id': moment.id, 'index': i}),
                       )
-                    : _TextButton(
+                    : ShellButton(
+                        kind: ShellButtonKind.quiet,
                         label: answer,
                         onTap: () =>
                             onAction('answer', {'id': moment.id, 'index': i}),
@@ -961,70 +967,6 @@ class _TrayIcon extends StatelessWidget {
             color: context.wc.ink2Glass,
           ),
         ),
-      ),
-    ),
-  );
-}
-
-class _FilledButton extends StatelessWidget {
-  const _FilledButton({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Pressable(
-    onTap: onTap,
-    radius: WhisperRadius.capsule,
-    child: Container(
-      height: 28,
-      padding: const EdgeInsets.symmetric(horizontal: 13),
-      decoration: BoxDecoration(
-        color: context.wc.accent,
-        borderRadius: BorderRadius.circular(WhisperRadius.capsule),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: const WhisperType(touch: false).note,
-              fontWeight: FontWeight.w500,
-              color: context.wc.onAccent,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _TextButton extends StatelessWidget {
-  const _TextButton({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Pressable(
-    onTap: onTap,
-    radius: WhisperRadius.capsule,
-    child: Container(
-      height: 28,
-      padding: const EdgeInsets.symmetric(horizontal: 13),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: const WhisperType(touch: false).note,
-              fontWeight: FontWeight.w500,
-              color: context.wc.accentText,
-            ),
-          ),
-        ],
       ),
     ),
   );

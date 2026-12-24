@@ -274,99 +274,18 @@ class _PhoneSearchFieldState extends State<PhoneSearchField> {
   }
 }
 
-enum PhoneButtonKind { normal, primary, quiet, danger }
-
-/// `.btn` at touch size: 44 high, 48 when large, 16 at each side. Its label
-/// gives way before it pushes out of a narrow row.
-class PhoneButton extends StatelessWidget {
+/// [ShellButton] at touch size.
+class PhoneButton extends ShellButton {
   const PhoneButton({
     super.key,
-    required this.label,
-    required this.onTap,
-    this.kind = PhoneButtonKind.normal,
-    this.large = false,
-    this.glyph,
-    this.color,
-    this.stretch = false,
-  });
-
-  final String label;
-  final VoidCallback? onTap;
-  final PhoneButtonKind kind;
-  final bool large;
-  final WhisperGlyph? glyph;
-
-  /// A quiet button with a meaning of its own: 删除 in `bad`.
-  final Color? color;
-
-  /// `align-self: stretch`, as under the address form.
-  final bool stretch;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.wc;
-    const type = WhisperType(touch: true);
-    final background = switch (kind) {
-      PhoneButtonKind.normal => c.fill,
-      PhoneButtonKind.primary => c.accent,
-      PhoneButtonKind.quiet => Colors.transparent,
-      PhoneButtonKind.danger => c.badSolid,
-    };
-    final foreground = switch (kind) {
-      PhoneButtonKind.normal => color ?? c.ink,
-      PhoneButtonKind.primary || PhoneButtonKind.danger => c.onAccent,
-      PhoneButtonKind.quiet => color ?? c.accentText,
-    };
-    return Opacity(
-      opacity: onTap == null ? .5 : 1,
-      child: Pressable(
-        onTap: onTap,
-        radius: WhisperRadius.capsule,
-        // 44 to look at and 48 to hit: what is added is the same colour as what
-        // is behind it, there for a finger.
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: large ? 0 : 2),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: large ? 48 : 44),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: background,
-                borderRadius: BorderRadius.circular(WhisperRadius.capsule),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
-                ),
-                child: Row(
-                  mainAxisSize: stretch ? MainAxisSize.max : MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (glyph != null) ...[
-                      WhisperIcon(glyph!, size: 14, color: foreground),
-                      const SizedBox(width: 5),
-                    ],
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: large ? type.body : type.note,
-                          fontWeight: FontWeight.w500,
-                          color: foreground,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+    required super.label,
+    required super.onTap,
+    super.kind,
+    super.large,
+    super.glyph,
+    super.color,
+    super.stretch,
+  }) : super(touch: true);
 }
 
 /// `.popb` at touch size: 34 to look at, 48 to hit, which is the location

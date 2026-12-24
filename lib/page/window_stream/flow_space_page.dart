@@ -709,7 +709,7 @@ class _FlowSpacePageState extends State<FlowSpacePage> {
             : touch
             ? PhoneButton(
                 label: l10n.windowStreamRetry,
-                kind: PhoneButtonKind.primary,
+                kind: ShellButtonKind.primary,
                 large: true,
                 onTap: () => unawaited(_coordinator.retry()),
               )

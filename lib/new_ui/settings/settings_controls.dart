@@ -6,6 +6,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:whisper/helper/screenshot_shortcut.dart';
 import 'package:whisper/l10n/app_localizations.dart';
+import 'package:whisper/new_ui/shell/shell_button.dart';
+import 'package:whisper/theme/hover_fill.dart';
 import 'package:whisper/theme/whisper_device_art.dart';
 import 'package:whisper/theme/whisper_icons.dart';
 import 'package:whisper/theme/whisper_ui.dart';
@@ -22,7 +24,8 @@ export 'settings_shortcut_rows.dart';
 /// of this knows about any one setting: lib/page/settings.dart says what is in
 /// each row and what it does.
 
-/// The small button of a settings row; light unless [filled].
+/// [ShellButton] in a settings row, at the page's density; light unless
+/// [filled].
 class SettingsButton extends StatelessWidget {
   const SettingsButton({
     super.key,
@@ -37,43 +40,13 @@ class SettingsButton extends StatelessWidget {
   final bool filled, large;
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.wc;
-    final scope = SettingsScope.of(context);
-    final type = SettingsScope.typeOf(context);
-    final height = scope.touch ? (large ? 48.0 : 44.0) : (large ? 36.0 : 28.0);
-    final inset = scope.touch ? 16.0 : (large ? 20.0 : 13.0);
-    return Pressable(
-      onTap: onTap,
-      radius: WhisperRadius.capsule,
-      child: SettingsHighlight(
-        base: filled ? c.accent : c.fill,
-        hover: filled ? c.accent : c.fill2,
-        press: filled ? c.accent : c.fill2,
-        radius: WhisperRadius.capsule,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: height),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: inset),
-            child: Center(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: Text(
-                label,
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  fontSize: large ? type.body : type.note,
-                  fontWeight: FontWeight.w500,
-                  color: filled ? c.onAccent : c.ink,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ShellButton(
+    label: label,
+    onTap: onTap,
+    kind: filled ? ShellButtonKind.primary : ShellButtonKind.normal,
+    large: large,
+    touch: SettingsScope.of(context).touch,
+  );
 }
 
 /// 2 or 3 choices. On a touch screen the visible control is 34 high and its
@@ -474,7 +447,7 @@ class _SettingsShortcutButtonState extends State<SettingsShortcutButton> {
       radius: WhisperRadius.s,
       label: '${widget.title}, $text',
       onTap: _recording ? _end : _begin,
-      child: SettingsHighlight(
+      child: HoverFill(
         base: _recording ? c.accent : c.fill,
         hover: _recording ? c.accent : c.fill2,
         radius: WhisperRadius.s,
@@ -623,7 +596,7 @@ class SettingsNavItem extends StatelessWidget {
         radius: WhisperRadius.m,
         selected: selected,
         onTap: onTap,
-        child: SettingsHighlight(
+        child: HoverFill(
           base: selected ? c.selected : null,
           hover: selected ? c.selected : c.fill,
           radius: WhisperRadius.m,
@@ -678,7 +651,7 @@ class SettingsCloseButton extends StatelessWidget {
         radius: WhisperRadius.xs,
         label: label,
         onTap: onTap,
-        child: SettingsHighlight(
+        child: HoverFill(
           hover: c.fill,
           press: c.fill2,
           radius: WhisperRadius.xs,

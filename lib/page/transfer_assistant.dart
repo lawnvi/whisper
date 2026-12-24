@@ -954,7 +954,7 @@ class _EmptyState extends StatelessWidget {
                       ? PhoneButton(
                           label: actionLabel!,
                           onTap: onAction,
-                          kind: PhoneButtonKind.quiet,
+                          kind: ShellButtonKind.quiet,
                         )
                       : ShellButton(
                           label: actionLabel!,

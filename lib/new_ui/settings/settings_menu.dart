@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:whisper/theme/hover_fill.dart';
 import 'package:whisper/theme/whisper_icons.dart';
 import 'package:whisper/theme/whisper_ui.dart';
 
@@ -64,7 +65,7 @@ class SettingsPopupButton<T> extends StatelessWidget {
       onTap: () => unawaited(_open(context)),
       child: Padding(
         padding: EdgeInsets.symmetric(vertical: touch ? 7 : 0),
-        child: SettingsHighlight(
+        child: HoverFill(
           base: c.fill,
           hover: c.fill2,
           radius: WhisperRadius.s,

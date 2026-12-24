@@ -42,6 +42,7 @@ import 'package:whisper/share_links/share_link_store.dart';
 import 'package:whisper/socket/svrmanager.dart';
 import 'package:whisper/state/connection_coordinator.dart';
 import 'package:whisper/state/notification_app_registry.dart';
+import 'package:whisper/theme/hover_fill.dart';
 import 'package:whisper/theme/app_theme.dart';
 import 'package:whisper/theme/whisper_device_art.dart';
 import 'package:whisper/theme/whisper_icons.dart';

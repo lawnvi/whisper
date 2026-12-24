@@ -361,7 +361,7 @@ extension _RedesignedSettings on _SettingsScreenState {
       scale: 1,
       radius: 0,
       onTap: widget.openPairing,
-      child: SettingsHighlight(
+      child: HoverFill(
         press: c.fill,
         child: SettingsRowFrame(
           minHeight: 64,

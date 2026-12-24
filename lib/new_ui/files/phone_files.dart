@@ -949,7 +949,7 @@ class _PhoneFilesViewState extends State<PhoneFilesView> {
       children: [
         PhoneButton(
           key: const ValueKey('files-select-all'),
-          kind: PhoneButtonKind.quiet,
+          kind: ShellButtonKind.quiet,
           label: l10n.remoteFilesSelectAll,
           onTap: controller.selectAll,
         ),
@@ -964,7 +964,7 @@ class _PhoneFilesViewState extends State<PhoneFilesView> {
         ),
         PhoneButton(
           key: const ValueKey('files-select-done'),
-          kind: PhoneButtonKind.quiet,
+          kind: ShellButtonKind.quiet,
           label: l10n.remoteFilesDone,
           onTap: _endSelection,
         ),
@@ -1064,7 +1064,7 @@ class _PhoneFilesViewState extends State<PhoneFilesView> {
         );
     PhoneButton retry(String label, VoidCallback onTap) => PhoneButton(
       label: label,
-      kind: PhoneButtonKind.primary,
+      kind: ShellButtonKind.primary,
       large: true,
       onTap: onTap,
     );
@@ -1135,7 +1135,7 @@ class _PhoneFilesViewState extends State<PhoneFilesView> {
           body: '',
           action: PhoneButton(
             label: l10n.windowStreamRetry,
-            kind: PhoneButtonKind.primary,
+            kind: ShellButtonKind.primary,
             large: true,
             onTap: () => unawaited(controller.reload()),
           ),
@@ -1222,27 +1222,27 @@ class _PhoneFilesViewState extends State<PhoneFilesView> {
           PhoneButton(
             key: const ValueKey('files-send-to'),
             label: l10n.shellFilesSendTo,
-            kind: PhoneButtonKind.primary,
+            kind: ShellButtonKind.primary,
             onTap: () => unawaited(_sendTo(items)),
           ),
           if (shareLinksSupported())
             PhoneButton(
               key: const ValueKey('files-share-link'),
               label: l10n.shareLinksTitle,
-              kind: PhoneButtonKind.quiet,
+              kind: ShellButtonKind.quiet,
               onTap: () => unawaited(_share(items)),
             ),
         ] else ...[
           PhoneButton(
             key: const ValueKey('files-copy-here'),
             label: l10n.shellFilesCopyHere,
-            kind: PhoneButtonKind.primary,
+            kind: ShellButtonKind.primary,
             onTap: () => unawaited(_copyToThisDevice(items)),
           ),
           PhoneButton(
             key: const ValueKey('files-send-to'),
             label: l10n.shellFilesSendTo,
-            kind: PhoneButtonKind.quiet,
+            kind: ShellButtonKind.quiet,
             onTap: () => unawaited(_sendTo(items)),
           ),
         ],
@@ -1308,13 +1308,13 @@ class _PhoneFilesViewState extends State<PhoneFilesView> {
         PhoneButton(
           key: const ValueKey('files-copy-cancel'),
           label: l10n.cancel,
-          kind: PhoneButtonKind.quiet,
+          kind: ShellButtonKind.quiet,
           onTap: () => setState(() => _copying = null),
         ),
         PhoneButton(
           key: const ValueKey('files-copy-go'),
           label: l10n.remoteFilesCopyHere,
-          kind: PhoneButtonKind.primary,
+          kind: ShellButtonKind.primary,
           onTap: ready && problem == null ? () => unawaited(_copyHere()) : null,
         ),
       ],
@@ -1694,7 +1694,7 @@ class _NameSheetState extends State<_NameSheet> {
             Flexible(
               child: PhoneButton(
                 key: const ValueKey('files-name-confirm'),
-                kind: PhoneButtonKind.primary,
+                kind: ShellButtonKind.primary,
                 label: widget.confirm,
                 onTap: _done,
               ),
@@ -1756,7 +1756,7 @@ class _ConfirmSheet extends StatelessWidget {
             Flexible(
               child: PhoneButton(
                 key: const ValueKey('files-delete-confirm'),
-                kind: PhoneButtonKind.danger,
+                kind: ShellButtonKind.danger,
                 label: confirmLabel,
                 onTap: () => Navigator.of(context).pop(true),
               ),

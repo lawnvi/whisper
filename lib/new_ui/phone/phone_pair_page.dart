@@ -138,7 +138,7 @@ class _PhonePairPageState extends State<PhonePairPage> {
                 PhoneButton(
                   key: pairingApproveKey,
                   large: true,
-                  kind: PhoneButtonKind.primary,
+                  kind: ShellButtonKind.primary,
                   label: warning ? l10n.pairingApprove : l10n.phonePairApprove,
                   onTap: _resolved ? null : () => _resolve(true),
                 ),
@@ -147,7 +147,7 @@ class _PhonePairPageState extends State<PhonePairPage> {
                   key: request.isInitiator
                       ? pairingCancelKey
                       : pairingRejectKey,
-                  kind: PhoneButtonKind.quiet,
+                  kind: ShellButtonKind.quiet,
                   color: request.isInitiator ? c.ink2 : c.bad,
                   label: request.isInitiator ? l10n.cancel : l10n.pairingReject,
                   onTap: _resolved ? null : () => _resolve(false),

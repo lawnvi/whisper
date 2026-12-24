@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:whisper/theme/hover_fill.dart';
 import 'package:whisper/theme/whisper_icons.dart';
 import 'package:whisper/theme/whisper_ui.dart';
 import 'package:whisper/theme/whisper_window.dart';
@@ -203,7 +204,7 @@ class SettingsPanelPage extends StatelessWidget {
                     radius: WhisperRadius.xs,
                     label: backLabel,
                     onTap: back,
-                    child: SettingsHighlight(
+                    child: HoverFill(
                       hover: c.fill,
                       press: c.fill2,
                       radius: WhisperRadius.xs,
