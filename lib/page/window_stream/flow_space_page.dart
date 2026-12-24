@@ -773,7 +773,7 @@ class _FlowSpacePageState extends State<FlowSpacePage> {
         fontSize: type.body,
       ),
       backgroundColor: colors.dark ? Radix.whiteA2 : Radix.blackA1,
-      borderRadius: BorderRadius.circular(19),
+      borderRadius: BorderRadius.circular(WhisperRadius.capsule),
       padding: const EdgeInsetsDirectional.fromSTEB(6, 9, 12, 9),
       prefixInsets: const EdgeInsetsDirectional.fromSTEB(12, 0, 2, 2),
       suffixInsets: const EdgeInsetsDirectional.fromSTEB(0, 0, 8, 2),

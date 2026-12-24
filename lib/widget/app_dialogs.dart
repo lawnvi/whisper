@@ -67,73 +67,6 @@ Future<bool> confirmAction(
       false;
 }
 
-@Deprecated('Use confirmAction and await its result')
-void showConfirmationDialog(
-  BuildContext context, {
-  required String title,
-  required String description,
-  required String confirmButtonText,
-  required String cancelButtonText,
-  required VoidCallback onConfirm,
-  VoidCallback? onCancel,
-  bool isDestructive = false,
-}) {
-  unawaited(() async {
-    final confirmed = await confirmAction(
-      context,
-      title: title,
-      description: description,
-      confirmButtonText: confirmButtonText,
-      cancelButtonText: cancelButtonText,
-      isDestructive: isDestructive,
-    );
-    if (confirmed) {
-      onConfirm();
-    } else {
-      onCancel?.call();
-    }
-  }());
-}
-
-@Deprecated('Use showValidatedInputDialog and await its result')
-void showInputAlertDialog(
-  BuildContext context, {
-  required String title,
-  required String description,
-  required List<Map<String, bool>> inputHints,
-  required String confirmButtonText,
-  required String cancelButtonText,
-  required Function(List<String>) onConfirm,
-}) {
-  final fields = inputHints
-      .map((hint) {
-        final entry = hint.entries.first;
-        return InputDialogField(
-          initialValue: entry.key,
-          label: entry.key,
-          keyboardType: entry.value ? TextInputType.number : null,
-          inputFormatters: entry.value
-              ? <TextInputFormatter>[FilteringTextInputFormatter.digitsOnly]
-              : const <TextInputFormatter>[],
-        );
-      })
-      .toList(growable: false);
-
-  unawaited(() async {
-    final values = await showValidatedInputDialog(
-      context,
-      title: title,
-      description: description,
-      fields: fields,
-      confirmButtonText: confirmButtonText,
-      cancelButtonText: cancelButtonText,
-    );
-    if (values != null) {
-      onConfirm(values);
-    }
-  }());
-}
-
 class _ValidatedInputDialog extends StatefulWidget {
   const _ValidatedInputDialog({
     required this.title,
@@ -285,7 +218,7 @@ class _ValidatedInputDialogState extends State<_ValidatedInputDialog> {
                     border: Border.all(
                       color: _errors[index] == null ? palette.sep : palette.bad,
                     ),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(WhisperRadius.s),
                   ),
                   onSubmitted: (_) {
                     if (index < widget.fields.length - 1) {
@@ -371,44 +304,4 @@ class _ConfirmationDialogState extends State<_ConfirmationDialog> {
       ],
     );
   }
-}
-
-Future<void> showLoadingDialog(
-  BuildContext context, {
-  required String title,
-  required String description,
-  required bool isLoading,
-  required Widget icon,
-  required String cancelButtonText,
-  bool showCancel = true,
-  required VoidCallback onCancel,
-  required Function(VoidCallback onCancel) task,
-}) async {
-  unawaited(
-    showWhisperDialog<void>(
-      context,
-      barrierDismissible: false,
-      builder: (BuildContext dialogContext) {
-        return WhisperAlertDialog(
-          title: title,
-          icon: isLoading ? icon : null,
-          content: description.isEmpty ? null : Text(description),
-          actions: <Widget>[
-            if (isLoading && showCancel)
-              WhisperDialogButton(
-                // The dialog closes itself: it is on the root navigator, and
-                // the page that opened it may sit in a nested one (a phone's
-                // content), where popping takes away the page instead.
-                onPressed: () {
-                  Navigator.of(dialogContext).pop();
-                  onCancel();
-                },
-                label: cancelButtonText,
-              ),
-          ],
-        );
-      },
-    ),
-  );
-  await task(onCancel);
 }

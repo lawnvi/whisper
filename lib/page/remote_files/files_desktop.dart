@@ -1785,7 +1785,7 @@ class _IconTileState extends State<_IconTile> {
                 : widget.selected
                 ? colors.sidebarSelection
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(WhisperRadius.s),
             border: widget.dropGlow
                 ? Border.all(color: colors.accent, width: 2)
                 : null,
@@ -1819,7 +1819,7 @@ class _IconTileState extends State<_IconTile> {
               color: widget.selected
                   ? (active ? colors.accent : colors.inactiveSelection)
                   : Colors.transparent,
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(WhisperRadius.xs),
             ),
             child: Text(
               entry.name,
@@ -1914,7 +1914,7 @@ class _RenameFieldState extends State<_RenameField> {
         decoration: ShapeDecoration(
           color: colors.content,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(WhisperRadius.xs),
             side: BorderSide(
               color: colors.accent.withValues(alpha: 0.8),
               width: 1.5,
@@ -1930,7 +1930,7 @@ class _RenameFieldState extends State<_RenameField> {
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(WhisperRadius.xs),
           child: TextField(
             controller: _text,
             focusNode: _focus,
@@ -2152,7 +2152,9 @@ class _DragFeedback extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: Radix.red9,
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: BorderRadius.circular(
+                        WhisperRadius.capsule,
+                      ),
                       border: Border.all(color: colors.content, width: 1.5),
                     ),
                     child: Text(

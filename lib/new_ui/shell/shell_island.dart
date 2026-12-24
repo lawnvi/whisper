@@ -607,7 +607,7 @@ class _ShellIslandState extends State<ShellIsland> implements IslandControls {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: Radix.whiteA4,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(WhisperRadius.capsule),
               ),
               child: Text(
                 '$count',

@@ -433,7 +433,7 @@ class ChatComposer extends StatelessWidget {
                 children: [
                   Positioned.fill(
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(WhisperRadius.m),
                       child: Pressable(
                         onTap: onEditClipboardImage == null
                             ? null
@@ -532,8 +532,8 @@ class ChatComposer extends StatelessWidget {
       key: clipboardFilesPreviewKey,
       padding: const EdgeInsets.fromLTRB(8, 8, 6, 8),
       decoration: BoxDecoration(
-        color: palette.fill.withValues(alpha: 0.56),
-        borderRadius: BorderRadius.circular(14),
+        color: palette.fill,
+        borderRadius: BorderRadius.circular(WhisperRadius.m),
         border: Border.all(color: palette.sep),
       ),
       child: Row(
@@ -543,7 +543,7 @@ class ChatComposer extends StatelessWidget {
             height: 44,
             decoration: BoxDecoration(
               color: colorScheme.primary.withValues(alpha: 0.11),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(WhisperRadius.s),
             ),
             alignment: Alignment.center,
             child: Icon(

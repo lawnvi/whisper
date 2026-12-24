@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:whisper/theme/whisper_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:whisper/l10n/app_localizations.dart';
 import 'package:whisper/widget/glass_dialog.dart';
@@ -75,7 +76,7 @@ class _MessageDeletionDialogState extends State<_MessageDeletionDialog> {
                     controlAffinity: ListTileControlAffinity.leading,
                     checkboxShape: const CircleBorder(),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(WhisperRadius.s),
                     ),
                     title: Text(
                       l10n?.keepReceivedFiles ?? '保留接收的文件',

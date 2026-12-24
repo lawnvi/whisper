@@ -8,9 +8,8 @@ import '../../helper/toast.dart';
 import '../../l10n/app_localizations.dart';
 import '../../window_stream/android/agent/android_agent_source.dart';
 import '../../window_stream/window_stream_coordinator.dart';
-import 'flow_space_theme.dart';
-import 'package:whisper/helper/helper.dart' show isDesktop;
 import 'package:whisper/theme/whisper_ui.dart';
+import 'package:whisper/widget/glass_dialog.dart';
 
 /// Tells the desktop user when a phone's own screen stopped taking touches
 /// because of a page streaming left behind, and offers to close that page.
@@ -105,8 +104,8 @@ class _PhoneTouchAlertHostState extends State<PhoneTouchAlertHost> {
             child: Material(
               type: MaterialType.transparency,
               child: ColoredBox(
-                color: Radix.blackA5,
-                child: Center(child: _card(context, alert)),
+                color: context.wc.scrim,
+                child: _card(context, alert),
               ),
             ),
           ),
@@ -115,85 +114,28 @@ class _PhoneTouchAlertHostState extends State<PhoneTouchAlertHost> {
   }
 
   Widget _card(BuildContext context, PhoneTouchAlert alert) {
-    final type = WhisperType(touch: !isDesktop());
     final l10n = AppLocalizations.of(context)!;
-    final colors = FlowSpaceColors.of(context);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 380),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: FlowGlass(
-          radius: 28,
-          tint: colors.raised.withValues(alpha: 0.94),
-          padding: const EdgeInsets.fromLTRB(22, 26, 22, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                CupertinoIcons.hand_raised_slash_fill,
-                size: 34,
-                color: Radix.orange9,
-              ),
-              const SizedBox(height: 14),
-              Text(
-                l10n.windowStreamTouchBlockedTitle(alert.source.info.name),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: colors.label,
-                  fontSize: type.head,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                l10n.windowStreamTouchBlockedBody(_label),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: colors.secondaryLabel,
-                  fontSize: type.note,
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: CupertinoButton(
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  color: colors.scheme.primary,
-                  borderRadius: BorderRadius.circular(14),
-                  onPressed: _fixing ? null : () => unawaited(_fix()),
-                  child: _fixing
-                      ? const CupertinoActivityIndicator(color: Colors.white)
-                      : Text(
-                          l10n.windowStreamTouchBlockedFix,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: CupertinoButton(
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  color: colors.raisedSecondary,
-                  borderRadius: BorderRadius.circular(14),
-                  onPressed: () => setState(() => _alert = null),
-                  child: Text(
-                    l10n.windowStreamTouchBlockedLater,
-                    style: TextStyle(
-                      color: colors.label,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+    return WhisperAlertDialog(
+      icon: _fixing
+          ? const CupertinoActivityIndicator(radius: 17)
+          : Icon(
+              CupertinoIcons.hand_raised_slash_fill,
+              size: 34,
+              color: context.wc.warn,
+            ),
+      title: l10n.windowStreamTouchBlockedTitle(alert.source.info.name),
+      content: Text(l10n.windowStreamTouchBlockedBody(_label)),
+      actions: [
+        WhisperDialogButton(
+          label: l10n.windowStreamTouchBlockedLater,
+          onPressed: () => setState(() => _alert = null),
         ),
-      ),
+        WhisperDialogButton(
+          label: l10n.windowStreamTouchBlockedFix,
+          prominent: true,
+          onPressed: _fixing ? null : () => unawaited(_fix()),
+        ),
+      ],
     );
   }
 }

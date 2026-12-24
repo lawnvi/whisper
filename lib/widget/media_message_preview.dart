@@ -767,7 +767,7 @@ class _VideoAttachmentPreviewState extends State<_VideoAttachmentPreview> {
             child: Semantics(
               label: widget.name,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(WhisperRadius.m),
                 child: _AdaptiveVisualMediaFrame(
                   frameKey: const ValueKey<String>('video-message-card'),
                   sourceAspectRatio: thumbnail?.aspectRatio ?? 16 / 9,
@@ -1279,7 +1279,7 @@ class _AudioMessagePlayerState extends State<AudioMessagePlayer> {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(WhisperRadius.m),
             onTap: _togglePlayback,
             child: Semantics(
               button: true,

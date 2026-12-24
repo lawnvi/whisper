@@ -325,7 +325,7 @@ class _ShellSwitchState extends State<ShellSwitch> {
                   height: 22,
                   decoration: BoxDecoration(
                     color: Color.lerp(c.fill2, c.accent, t.clamp(0, 1)),
-                    borderRadius: BorderRadius.circular(11),
+                    borderRadius: BorderRadius.circular(WhisperRadius.capsule),
                   ),
                   child: Stack(
                     children: [
@@ -337,7 +337,9 @@ class _ShellSwitchState extends State<ShellSwitch> {
                         child: const DecoratedBox(
                           decoration: BoxDecoration(
                             color: Colors.white,
-                            borderRadius: BorderRadius.all(Radius.circular(9)),
+                            borderRadius: BorderRadius.all(
+                              Radius.circular(WhisperRadius.capsule),
+                            ),
                             boxShadow: WhisperShadow.knob,
                           ),
                         ),

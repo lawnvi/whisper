@@ -355,12 +355,12 @@ class OfferPresenter extends IslandPresenter {
                     position: DecorationPosition.foreground,
                     decoration: ShapeDecoration(
                       shape: RoundedSuperellipseBorder(
-                        borderRadius: BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(WhisperRadius.s),
                         side: BorderSide(color: Radix.whiteA3, width: 0.5),
                       ),
                     ),
                     child: ClipRSuperellipse(
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(WhisperRadius.s),
                       child: Image.memory(
                         picture,
                         width: 70,

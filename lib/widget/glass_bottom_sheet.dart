@@ -121,15 +121,13 @@ class WhisperGlassActionSheet extends StatelessWidget {
     final mediaQuery = MediaQuery.of(context);
     final theme = Theme.of(context);
     final palette = context.wc;
-    final isDark = theme.brightness == Brightness.dark;
     final isCompact =
         mediaQuery.size.width < 600 ||
         switch (theme.platform) {
           TargetPlatform.android || TargetPlatform.iOS => true,
           _ => false,
         };
-    final dividerColor = palette.sep.withValues(alpha: isDark ? 0.70 : 0.86);
-    final radius = BorderRadius.circular(14);
+    final radius = BorderRadius.circular(WhisperRadius.m);
     final safePadding = mediaQuery.padding;
     // Leave room beyond the gesture area for devices with large screen corners.
     final outerPadding = isCompact
@@ -196,7 +194,7 @@ class WhisperGlassActionSheet extends StatelessWidget {
                             if (title != null && actions.isNotEmpty)
                               SizedBox(
                                 height: 0.75,
-                                child: ColoredBox(color: dividerColor),
+                                child: ColoredBox(color: palette.sep),
                               ),
                             for (
                               var index = 0;
@@ -206,7 +204,7 @@ class WhisperGlassActionSheet extends StatelessWidget {
                               if (index > 0)
                                 SizedBox(
                                   height: 0.75,
-                                  child: ColoredBox(color: dividerColor),
+                                  child: ColoredBox(color: palette.sep),
                                 ),
                               actions[index],
                             ],

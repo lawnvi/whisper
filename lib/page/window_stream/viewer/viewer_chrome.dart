@@ -287,7 +287,9 @@ class _ViewerTextScaleRulerState extends State<ViewerTextScaleRuler> {
                             height: 12,
                             decoration: BoxDecoration(
                               color: Radix.whiteA8,
-                              borderRadius: BorderRadius.circular(3),
+                              borderRadius: BorderRadius.circular(
+                                WhisperRadius.capsule,
+                              ),
                             ),
                           ),
                         ),

@@ -242,7 +242,7 @@ class _Tile extends StatelessWidget {
       decoration: ShapeDecoration(
         color: color,
         shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(7.5),
+          borderRadius: BorderRadius.circular(WhisperRadius.xs),
         ),
       ),
       alignment: Alignment.center,

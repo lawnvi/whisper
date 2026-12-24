@@ -244,13 +244,13 @@ class MediaPileButton extends StatelessWidget {
     final touch = !isDesktop();
     return Pressable(
       onTap: onTap,
-      radius: 999,
+      radius: WhisperRadius.capsule,
       child: Container(
         height: touch ? 34 : 26,
         padding: EdgeInsets.symmetric(horizontal: touch ? 14 : 11),
         decoration: BoxDecoration(
           color: c.fill,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(WhisperRadius.capsule),
         ),
         child: Center(
           widthFactor: 1,

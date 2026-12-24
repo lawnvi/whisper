@@ -19,7 +19,7 @@ class WhisperTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final palette = context.wc;
-    final radius = BorderRadius.circular(999);
+    final radius = BorderRadius.circular(WhisperRadius.capsule);
     return Material(
       color: palette.fill,
       borderRadius: radius,

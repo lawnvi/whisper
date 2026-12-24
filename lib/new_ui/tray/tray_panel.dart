@@ -401,7 +401,9 @@ class _TrayPanelBodyState extends State<TrayPanelBody> {
                                   width: 22,
                                   height: 22,
                                   decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(5),
+                                    borderRadius: BorderRadius.circular(
+                                      WhisperRadius.xs,
+                                    ),
                                     gradient: const LinearGradient(
                                       colors: [Radix.indigo9, Radix.violet9],
                                     ),

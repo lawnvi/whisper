@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:whisper/theme/whisper_ui.dart';
 import 'package:whisper/widget/glass_dialog.dart';
 
-/// A group of rows on the settings pages that are not redesigned yet: the
-/// device settings and the phone's window flow service.
+/// A group of rows on a settings page that is not redesigned yet: the phone's
+/// window flow service.
 class SettingsSectionSurface extends StatelessWidget {
   const SettingsSectionSurface({super.key, required this.children});
 
@@ -11,7 +12,7 @@ class SettingsSectionSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return WhisperGlassSurface(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(WhisperRadius.m),
       showTopHighlight: false,
       showShadow: false,
       neutral: true,

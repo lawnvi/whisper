@@ -3,7 +3,6 @@ import 'package:whisper/new_ui/files/phone_files.dart';
 import 'package:whisper/theme/whisper_ui.dart';
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
@@ -375,42 +374,6 @@ class FilesActions {
       showError(error);
       unawaited(controller.reload());
     }
-  }
-
-  /// Asks for a name (phones; the desktop renames in place).
-  Future<String?> askName(String title, String initial, String confirm) {
-    final text = TextEditingController(text: initial);
-    final stem = initial.lastIndexOf('.');
-    text.selection = TextSelection(
-      baseOffset: 0,
-      extentOffset: stem > 0 ? stem : initial.length,
-    );
-    return showCupertinoDialog<String>(
-      context: context(),
-      builder: (context) => CupertinoAlertDialog(
-        title: Text(title),
-        content: Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: CupertinoTextField(
-            controller: text,
-            autofocus: true,
-            placeholder: l10n.remoteFilesFolderName,
-            onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
-          ),
-        ),
-        actions: [
-          CupertinoDialogAction(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(AppLocalizations.of(context)!.cancel),
-          ),
-          CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.of(context).pop(text.text.trim()),
-            child: Text(confirm),
-          ),
-        ],
-      ),
-    );
   }
 
   void showError(Object error) {

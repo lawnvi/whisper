@@ -359,7 +359,7 @@ class _AndroidWindowServicePageState extends State<AndroidWindowServicePage>
               style: TextStyle(color: colors.onSurface, letterSpacing: 4),
               decoration: BoxDecoration(
                 color: palette.fill,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(WhisperRadius.s),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             ),
