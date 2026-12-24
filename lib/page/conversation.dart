@@ -1,97 +1,53 @@
-import 'dart:math' as math;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:super_drag_and_drop/super_drag_and_drop.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:whisper/audio/audio_group_coordinator.dart';
+import 'package:whisper/helper/android_background.dart';
+import 'package:whisper/helper/desktop_window_attention.dart';
+import 'package:whisper/helper/file.dart';
+import 'package:whisper/helper/helper.dart';
+import 'package:whisper/helper/local.dart';
+import 'package:whisper/helper/notification.dart';
+import 'package:whisper/helper/privacy_log.dart';
 import 'package:whisper/helper/toast.dart';
 import 'package:whisper/helper/transfer_failure_message.dart';
-import 'package:whisper/new_ui/capture/capture_flow.dart';
-import 'package:whisper/state/self_notes.dart';
-import 'package:whisper/state/conversation_history_pager.dart';
-import 'package:whisper/state/message_deletion.dart';
-import 'package:whisper/helper/android_background.dart';
-import 'package:whisper/helper/android_document_picker.dart';
-import 'package:whisper/helper/byte_size.dart';
-import 'package:whisper/helper/desktop_clipboard_image.dart';
-import 'package:whisper/helper/desktop_window_attention.dart';
-import 'package:whisper/helper/local.dart';
-import 'package:whisper/helper/privacy_log.dart';
-import 'package:whisper/helper/whisper_file_picker.dart';
+import 'package:whisper/l10n/app_localizations.dart';
 import 'package:whisper/model/LocalDatabase.dart';
 import 'package:whisper/model/file_transfer.dart';
 import 'package:whisper/model/message.dart';
-import 'package:whisper/page/conversation_drafts.dart';
-import 'package:whisper/page/conversation_peer.dart';
-import 'package:whisper/widget/socket_error_dialog.dart';
-import 'package:whisper/page/remote_files/remote_files_page.dart';
-import 'package:whisper/remote_files/fs_placement.dart';
-import 'package:whisper/page/window_stream/flow_space_page.dart';
-import 'package:whisper/page/transfer_assistant.dart';
-import 'package:whisper/remote_input/remote_input_coordinator.dart';
-import 'package:whisper/socket/file_transfer_engine.dart'
-    show FolderSendOutcome;
-import 'package:whisper/socket/svrmanager.dart';
-import 'package:whisper/state/folder_message.dart';
-import 'package:whisper/state/transfer_progress.dart';
-import 'package:whisper/state/pairing_request.dart';
-import 'package:whisper/theme/whisper_ui.dart';
+import 'package:whisper/new_ui/capture/capture_flow.dart';
 import 'package:whisper/new_ui/shell/shell_connect.dart';
 import 'package:whisper/new_ui/shell/shell_device_drop.dart';
-import 'package:whisper/new_ui/shell/shell_device_card.dart';
 import 'package:whisper/new_ui/shell/shell_drop_frame.dart';
-import 'package:whisper/new_ui/shell/shell_parts.dart';
 import 'package:whisper/new_ui/shell/shell_phone_device.dart';
+import 'package:whisper/page/conversation_drafts.dart';
+import 'package:whisper/page/conversation_files.dart';
+import 'package:whisper/page/conversation_log.dart';
+import 'package:whisper/page/conversation_messages.dart';
+import 'package:whisper/page/conversation_outbox.dart';
+import 'package:whisper/page/conversation_peer.dart';
+import 'package:whisper/page/conversation_phone.dart';
+import 'package:whisper/page/transfer_assistant.dart';
+import 'package:whisper/remote_files/fs_placement.dart';
 import 'package:whisper/remote_input/mobile_control_route.dart';
-import 'package:whisper/widget/island/island_home.dart';
-import 'package:whisper/theme/whisper_icons.dart';
-import 'package:whisper/widget/chat_composer.dart';
-import 'package:whisper/widget/measure_size.dart';
-import 'package:whisper/widget/chat_message_list.dart';
-import 'package:whisper/widget/desktop_file_drag_source.dart';
-import 'package:whisper/widget/file_message_card.dart';
-import 'package:whisper/widget/folder_skipped_dialog.dart';
-import 'package:whisper/widget/media_message_preview.dart';
-import 'package:whisper/widget/message_link_text.dart';
-import 'package:whisper/widget/pairing_dialog.dart';
+import 'package:whisper/remote_input/remote_input_coordinator.dart';
+import 'package:whisper/socket/svrmanager.dart';
+import 'package:whisper/state/conversation_history_pager.dart';
+import 'package:whisper/state/message_deletion.dart';
+import 'package:whisper/state/pairing_request.dart';
+import 'package:whisper/theme/whisper_ui.dart';
 import 'package:whisper/web_transfer/web_transfer_coordinator.dart';
 import 'package:whisper/web_transfer/web_transfer_visitor.dart';
-
-import '../helper/file.dart';
-import '../helper/helper.dart';
-
-import '../helper/notification.dart';
-
-import '../l10n/app_localizations.dart';
-import 'package:whisper/widget/transfer_motion.dart';
-
-enum ConversationOperationKind {
-  deleteFile,
-  sendDroppedFiles,
-  readClipboard,
-  sendClipboardFiles,
-  sendClipboardImage,
-  pickFiles,
-  audioToggle,
-  remoteInputToggle,
-  sendText,
-  openLink,
-}
-
-enum ConversationRemoteInputDiagnostic { toggleStarted }
-
-void _logConversationFailure(ConversationOperationKind kind, Object error) {
-  privacyLog.event(PrivacyEvent.localOperation, <PrivacyField, Object>{
-    PrivacyField.kind: kind,
-    PrivacyField.success: false,
-    PrivacyField.errorType: privacyLog.errorType(error),
-  });
-}
+import 'package:whisper/widget/chat_composer.dart';
+import 'package:whisper/widget/chat_message_list.dart';
+import 'package:whisper/widget/island/island_home.dart';
+import 'package:whisper/widget/measure_size.dart';
+import 'package:whisper/widget/pairing_dialog.dart';
+import 'package:whisper/widget/socket_error_dialog.dart';
 
 class SendMessageScreen extends StatefulWidget {
   final DeviceData device;
@@ -126,12 +82,8 @@ class _SendMessageScreen extends State<SendMessageScreen>
       AudioGroupCoordinator.shared;
   final RemoteInputCoordinator _remoteInputCoordinator =
       RemoteInputCoordinator.shared;
-  final DesktopClipboardImageReader _clipboardImageReader =
-      const DesktopClipboardImageReader();
-  final DesktopClipboardFileReader _clipboardFileReader =
-      const DesktopClipboardFileReader();
-  final DesktopClipboardFileWriter _clipboardFileWriter =
-      const DesktopClipboardFileWriter();
+  late final ConversationOutbox _outbox;
+  final _files = ConversationFiles();
   DeviceData device;
   DeviceData? self;
   List<MessageData> messageList = [];
@@ -148,34 +100,22 @@ class _SendMessageScreen extends State<SendMessageScreen>
   final TextEditingController _textController = TextEditingController();
   final FocusNode _composerFocusNode = FocusNode();
   bool isInputEmpty = true;
-  final Map<String, TransferSnapshot> _transferSnapshots =
-      <String, TransferSnapshot>{};
-  String? _activeTransferId;
   final Map<String, bool> keyPressedMap = <String, bool>{};
   final key = GlobalKey<SliverAnimatedListState>();
-  bool _isLocalhost = false;
+  bool get _isLocalhost => _outbox.toSelf;
   final _web = WebTransferCoordinator.shared;
 
   /// A browser (web transfer): texts and files, nothing else.
   bool get _isWeb => isWebVisitorUid(device.uid);
-  bool _isLoading = false; // loading file
   bool get embedded => widget.embedded;
 
-  /// Files are being dragged over the conversation.
   /// How many things are dragged over the conversation; null when none.
   int? _dropItems;
   bool _resumeReconnectPending = false;
-  bool _pickerReconnectPending = false;
-  bool _composerSendInFlight = false;
 
   /// The floating composer, measured: a long draft pushes the messages up.
   final _composerHeight = ValueNotifier<double?>(null);
   bool _messageSelectionActive = false;
-  int _clipboardPasteGeneration = 0;
-  List<ClipboardFileDraft> _pendingClipboardFiles =
-      const <ClipboardFileDraft>[];
-  List<ClipboardImageDraft> _pendingClipboardImages =
-      const <ClipboardImageDraft>[];
 
   bool get _isCurrentRoute {
     final route = ModalRoute.of(context);
@@ -219,12 +159,18 @@ class _SendMessageScreen extends State<SendMessageScreen>
     _remoteInputCoordinator.addListener(_handleRemoteInputChanged);
     _web.addListener(_historyChanged);
     // Before the listener: the first build has not happened yet.
-    if (ComposerDrafts.shared.of(device.uid) case final draft?) {
+    final draft = ComposerDrafts.shared.of(device.uid);
+    if (draft != null) {
       _textController.text = draft.text;
       isInputEmpty = draft.text.isEmpty;
-      _pendingClipboardFiles = draft.files;
-      _pendingClipboardImages = draft.images;
     }
+    _outbox = ConversationOutbox(
+      peerId: device.uid,
+      restoreConnection: _restoreConnectionIfNeeded,
+      onNote: _noteAdded,
+      say: _say,
+      draft: draft,
+    )..addListener(_outboxChanged);
     _textController.addListener(() {
       setState(() {
         isInputEmpty = _textController.text.isEmpty;
@@ -242,10 +188,11 @@ class _SendMessageScreen extends State<SendMessageScreen>
       device.uid,
       ComposerDraft(
         text: _textController.text,
-        files: _pendingClipboardFiles,
-        images: _pendingClipboardImages,
+        files: _outbox.files,
+        images: _outbox.images,
       ),
     );
+    _outbox.dispose();
     WidgetsBinding.instance.removeObserver(this);
     socketManager.unregisterEvent(this);
     _audioGroupCoordinator.removeListener(_handleAudioGroupChanged);
@@ -259,6 +206,17 @@ class _SendMessageScreen extends State<SendMessageScreen>
     _textController.dispose();
     _composerHeight.dispose();
     super.dispose();
+  }
+
+  void _outboxChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _say(
+    String Function(AppLocalizations l10n) words, {
+    AppToastTone tone = AppToastTone.info,
+  }) {
+    if (mounted) showAppToast(words(l10n), tone: tone);
   }
 
   void _handleAudioGroupChanged() {
@@ -276,7 +234,7 @@ class _SendMessageScreen extends State<SendMessageScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _knownOnDisk.clear();
+    if (state == AppLifecycleState.resumed) _files.forgetDisk();
     if (!Platform.isAndroid) {
       return;
     }
@@ -290,7 +248,7 @@ class _SendMessageScreen extends State<SendMessageScreen>
         break;
       case AppLifecycleState.resumed:
         final shouldReconnect =
-            _resumeReconnectPending || _pickerReconnectPending;
+            _resumeReconnectPending || _outbox.pickingWhileConnected;
         _resumeReconnectPending = false;
         if (shouldReconnect && !_isConnectedSession && _canToggleConnection) {
           _restoreConnectionIfNeeded();
@@ -304,13 +262,6 @@ class _SendMessageScreen extends State<SendMessageScreen>
         break;
     }
   }
-
-  /// Under [TransferMotion] the progress below moves on its own, without
-  /// this page rebuilding.
-  Widget _moving(TransferSnapshot? transfer, Widget child) =>
-      transfer == null || _isTransferTerminal(transfer.state)
-      ? child
-      : TransferMotion(transferId: transfer.transferId, child: child);
 
   Future<void> _loadTransferSnapshotsForMessages(
     Iterable<MessageData> messages,
@@ -330,25 +281,25 @@ class _SendMessageScreen extends State<SendMessageScreen>
     setState(() {
       for (final entry in transfers.entries) {
         final snapshot = db.snapshotForTransfer(entry.value);
-        final current = _transferSnapshots[entry.key];
-        if (current != null && current.updatedAt > snapshot.updatedAt) {
-          continue;
-        }
-        _transferSnapshots[entry.key] = snapshot;
-        if (snapshot.state == FileTransferState.completed &&
-            snapshot.finalPath.isNotEmpty) {
-          final messageIndex = messageList.indexWhere(
-            (message) => message.uuid == snapshot.messageUuid,
-          );
-          if (messageIndex >= 0 &&
-              messageList[messageIndex].path != snapshot.finalPath) {
-            messageList[messageIndex] = messageList[messageIndex].copyWith(
-              path: snapshot.finalPath,
-            );
-          }
-        }
+        if (_files.restore(snapshot)) _keepFinalPath(snapshot);
       }
     });
+  }
+
+  /// A received file's message points at where the file ended up.
+  void _keepFinalPath(TransferSnapshot snapshot) {
+    if (snapshot.state != FileTransferState.completed ||
+        snapshot.finalPath.isEmpty) {
+      return;
+    }
+    final index = messageList.indexWhere(
+      (message) => message.uuid == snapshot.messageUuid,
+    );
+    if (index >= 0 && messageList[index].path != snapshot.finalPath) {
+      messageList[index] = messageList[index].copyWith(
+        path: snapshot.finalPath,
+      );
+    }
   }
 
   void _loadMessages() async {
@@ -366,7 +317,7 @@ class _SendMessageScreen extends State<SendMessageScreen>
     setState(() {
       self = me;
       device = currentDevice;
-      _isLocalhost = isLocal;
+      _outbox.toSelf = isLocal;
       _historyReady = true;
     });
     await _loadMoreMessages();
@@ -394,7 +345,7 @@ class _SendMessageScreen extends State<SendMessageScreen>
     setState(() {
       self = me;
       device = latestDevice;
-      _isLocalhost = isLocal;
+      _outbox.toSelf = isLocal;
     });
     await _syncAndroidKeepAliveService();
   }
@@ -454,153 +405,9 @@ class _SendMessageScreen extends State<SendMessageScreen>
     );
   }
 
-  TransferSnapshot? _transferForMessage(MessageData message) {
-    return _transferSnapshots[message.uuid];
-  }
-
-  String _effectiveMessagePath(
-    MessageData message, [
-    TransferSnapshot? transfer,
-  ]) {
-    final snapshot = transfer ?? _transferForMessage(message);
-    if (snapshot?.state == FileTransferState.completed &&
-        snapshot?.finalPath.isNotEmpty == true) {
-      return snapshot!.finalPath;
-    }
-    return message.path;
-  }
-
-  bool _isTransferTerminal(FileTransferState state) {
-    return state == FileTransferState.completed ||
-        state == FileTransferState.failed ||
-        state == FileTransferState.canceled;
-  }
-
-  bool _canDragFileMessage(MessageData message, TransferSnapshot? transfer) {
-    final path = _effectiveMessagePath(message, transfer);
-    if (!isDesktop() || !_localEntityExists(path)) {
-      return false;
-    }
-    return transfer == null || transfer.state == FileTransferState.completed;
-  }
-
-  /// Whether [path] is still there, as a file or as a received folder.
-  /// Asking the disk on the UI thread is slow on Android, where shared storage
-  /// goes through FUSE, and this is asked for every file message on every build.
-  /// Remembered until a transfer moves, the app comes back, or a file is opened.
-  final Map<String, bool> _knownOnDisk = {};
-
-  bool _localEntityExists(String path) {
-    if (path.isEmpty) return false;
-    return _knownOnDisk.putIfAbsent(
-      path,
-      () => FileSystemEntity.typeSync(path) != FileSystemEntityType.notFound,
-    );
-  }
-
-  /// A file's size, or for a folder how many files it holds and their size.
-  String _messageSizeLabel(MessageData message) {
-    final folder = folderOfferOf(message);
-    if (folder == null) {
-      return formatSize(message.size);
-    }
-    if (folder.fileCount == 0) {
-      return l10n.folderFileCount(0);
-    }
-    return '${l10n.folderFileCount(folder.fileCount)} · '
-        '${formatSize(folder.totalBytes)}';
-  }
-
-  /// While a folder is under way its file count reads as progress, such as
-  /// "3,214/14,797 files", once the transfer knows how far it has got.
-  String _transferringSizeLabel(
-    MessageData message,
-    TransferSnapshot transfer,
-  ) {
-    final folder = folderOfferOf(message);
-    final filesDone = transfer.filesDone;
-    if (folder == null || filesDone == null || folder.fileCount == 0) {
-      return _messageSizeLabel(message);
-    }
-    return '${l10n.folderFileProgress(filesDone.clamp(0, folder.fileCount), folder.fileCount)} · '
-        '${formatSize(folder.totalBytes)}';
-  }
-
-  /// Entries of a folder that were left out, by either device.
-  int _folderSkippedCount(MessageData message, TransferSnapshot? transfer) {
-    final folder = folderOfferOf(message);
-    if (folder == null ||
-        (transfer != null && transfer.state != FileTransferState.completed)) {
-      return 0;
-    }
-    return folder.skippedAtSource + (transfer?.skippedEntries ?? 0);
-  }
-
-  String _fileStatusText(
-    MessageData message,
-    TransferSnapshot? transfer, {
-    double? progressOverride,
-  }) {
-    if (transfer == null) {
-      // Offered to a browser, which has not fetched it yet.
-      return _isWeb && message.receiver == device.uid
-          ? l10n.webTransferAwaitingDownload
-          : _messageSizeLabel(message);
-    }
-    final progress = progressOverride ?? transfer.progress;
-    switch (transfer.state) {
-      case FileTransferState.queued:
-        return l10n.fileTransferQueued;
-      case FileTransferState.negotiating:
-        return transfer.committedBytes > 0
-            ? l10n.fileTransferPreparingResume(
-                (progress * 100).toStringAsFixed(0),
-              )
-            : l10n.fileTransferNegotiating;
-      case FileTransferState.transferring:
-        return '${_transferringSizeLabel(message, transfer)}  '
-            '${(progress * 100).toStringAsFixed(0)}%';
-      case FileTransferState.waitingReconnect:
-        return l10n.fileTransferWaitingReconnect(
-          (progress * 100).toStringAsFixed(0),
-        );
-      case FileTransferState.paused:
-        return l10n.fileTransferPaused;
-      case FileTransferState.verifying:
-        return transfer.direction == FileTransferDirection.outgoing
-            ? l10n.fileTransferWaitingPeerVerification
-            : l10n.fileTransferVerifying;
-      case FileTransferState.completed:
-        return _messageSizeLabel(message);
-      case FileTransferState.failed:
-        return transferFailureMessage(l10n, transfer.lastError);
-      case FileTransferState.canceled:
-        return l10n.fileTransferCanceled;
-    }
-  }
-
   Future<void> _retryTransfer(String transferId) async {
     if (_isWeb) return;
     await socketManager.retryTransfer(transferId);
-  }
-
-  Future<void> _copyMessageFile(MessageData message) async {
-    final transfer = _transferForMessage(message);
-    final path = _effectiveMessagePath(message, transfer);
-    if (!_canDragFileMessage(message, transfer)) {
-      showAppToast(l10n.fileCopyFailed, tone: AppToastTone.error);
-      return;
-    }
-    final kind = folderOfferOf(message) != null
-        ? MediaFileKind.other
-        : mediaFileKindFor(name: message.name, path: path);
-    final copied = await _clipboardFileWriter.writeFilePaths(<String>[
-      path,
-    ], asImage: kind == MediaFileKind.image);
-    showAppToast(
-      copied ? l10n.fileCopied : l10n.fileCopyFailed,
-      tone: copied ? AppToastTone.success : AppToastTone.error,
-    );
   }
 
   Future<void> _cancelTransfer(String transferId) async {
@@ -615,26 +422,26 @@ class _SendMessageScreen extends State<SendMessageScreen>
     if (deleteFiles) {
       for (final message in messages) {
         if (!canDeleteReceivedMessageFile(message, self?.uid)) continue;
-        final transfer = _transferForMessage(message);
-        if (transfer != null && !_isTransferTerminal(transfer.state)) {
+        final transfer = _files.transferOf(message);
+        if (transfer != null && !isTerminalFileTransferState(transfer.state)) {
           await _cancelTransfer(transfer.transferId);
         }
         try {
           await deleteReceivedMessageFile(
             message,
             selfUid: self?.uid,
-            path: _effectiveMessagePath(message),
+            path: _files.pathOf(message),
           );
           unawaited(
-            notifyFileRemovedFromAndroidPickers(_effectiveMessagePath(message)),
+            notifyFileRemovedFromAndroidPickers(_files.pathOf(message)),
           );
         } on FileSystemException catch (error) {
-          _logConversationFailure(ConversationOperationKind.deleteFile, error);
+          logConversationFailure(ConversationOperationKind.deleteFile, error);
           rethrow;
         }
       }
     }
-    _knownOnDisk.clear();
+    _files.forgetDisk();
     await _deleteItems(messages.map((message) => message.id));
   }
 
@@ -675,7 +482,6 @@ class _SendMessageScreen extends State<SendMessageScreen>
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final content = Column(
       children: [
         if (_history.loading)
@@ -695,28 +501,44 @@ class _SendMessageScreen extends State<SendMessageScreen>
             icon: const Icon(Icons.refresh_rounded, size: 18),
             label: Text(l10n.historyLoadFailed),
           ),
-        // Progress is on the file card and the island, not across
-        // the top of the page.
-        const SizedBox.shrink(),
         Expanded(
           child: ValueListenableBuilder<double?>(
             valueListenable: _composerHeight,
             builder: (context, composerHeight, _) => ChatMessageList(
               composerHeight: composerHeight,
-              hasComposer: _canSendCurrentDevice,
+              hasComposer: _outbox.canSend,
               // A card in the list says how far it is: no need for the island.
               buildFileMessage: (message, isOpponent) => IslandHome(
                 home: IslandHomes.message(message.uuid),
-                child: _buildFileMessage(message, isOpponent),
+                child: ConversationFileMessage(
+                  message: message,
+                  mine: !isOpponent,
+                  peer: device,
+                  connected: _isConnectedSession,
+                  files: _files,
+                  onRetry: _retryTransfer,
+                  onCancel: _cancelTransfer,
+                ),
               ),
-              buildTextMessage: _buildTextMessage,
+              buildTextMessage: (message, isOpponent, _) =>
+                  ConversationTextMessage(
+                    message: message,
+                    mine: !isOpponent,
+                    selecting: _messageSelectionActive,
+                  ),
               controller: _scrollController,
               listKey: key,
               messages: messageList,
               onOpenContainingFolder: (path) => openDir(path, parent: true),
-              onOpenFile: _openMessageFile,
+              onOpenFile: (message) => openConversationFile(
+                context,
+                message: message,
+                messages: messageList,
+                files: _files,
+              ),
               onCopyText: copyToClipboard,
-              onCopyFile: _copyMessageFile,
+              onCopyFile: (message) =>
+                  copyConversationFile(l10n, message: message, files: _files),
               onDeleteMessage: (message, {deleteFile = false}) =>
                   _deleteMessages([message], deleteFiles: deleteFile),
               onDeleteMessages: _deleteMessages,
@@ -726,8 +548,8 @@ class _SendMessageScreen extends State<SendMessageScreen>
                 }
               },
               selfUid: self?.uid,
-              transferStateOf: (message) => _transferForMessage(message)?.state,
-              mediaPathOf: _effectiveMessagePath,
+              transferStateOf: (message) => _files.transferOf(message)?.state,
+              mediaPathOf: _files.pathOf,
             ),
           ),
         ),
@@ -743,7 +565,7 @@ class _SendMessageScreen extends State<SendMessageScreen>
           children: [
             Positioned.fill(child: content),
             // Nothing to write to: not a box that says so.
-            if (!_messageSelectionActive && _canSendCurrentDevice)
+            if (!_messageSelectionActive && _outbox.canSend)
               Positioned(
                 left: 0,
                 right: 0,
@@ -757,7 +579,7 @@ class _SendMessageScreen extends State<SendMessageScreen>
                         width: touch
                             ? box.maxWidth - 36
                             : math.min(860, box.maxWidth - 48),
-                        child: _buildComposer(isDark),
+                        child: _buildComposer(),
                       ),
                     ),
                   ),
@@ -771,7 +593,14 @@ class _SendMessageScreen extends State<SendMessageScreen>
         ? Material(color: Colors.transparent, child: body)
         : Scaffold(
             backgroundColor: context.wc.content,
-            appBar: _buildNewStandaloneBar(),
+            appBar: ConversationPhoneBar(
+              name: device.label,
+              onBack: _goBack,
+              onOpenDevice: () => unawaited(_openDevicePage()),
+              onControl: _isConnectedSession && _isControllable
+                  ? () => unawaited(_openMobileControl())
+                  : null,
+            ),
             body: body,
           );
 
@@ -803,7 +632,7 @@ class _SendMessageScreen extends State<SendMessageScreen>
             event.session.items.every(
               (item) => item.canProvide(Formats.fileUri),
             );
-        return _canSendCurrentDevice && canCopy && hasOnlyFiles
+        return _outbox.canSend && canCopy && hasOnlyFiles
             ? DropOperation.copy
             : DropOperation.none;
       },
@@ -818,7 +647,7 @@ class _SendMessageScreen extends State<SendMessageScreen>
           }
           return;
         }
-        unawaited(_handleFileDrop(paths.cast<String>()));
+        unawaited(_outbox.sendDropped(paths.cast<String>()));
       },
       child: Stack(
         fit: StackFit.expand,
@@ -827,102 +656,12 @@ class _SendMessageScreen extends State<SendMessageScreen>
           if (_dropItems case final count?)
             ShellDropFrame(
               device: device,
-              canSend: _canSendCurrentDevice,
+              canSend: _outbox.canSend,
               count: count,
             ),
         ],
       ),
     );
-  }
-
-  Future<void> _handleFileDrop(List<String> paths) async {
-    if (paths.isEmpty || !_canSendCurrentDevice) {
-      return;
-    }
-    try {
-      for (final path in paths) {
-        final type = await FileSystemEntity.type(path, followLinks: false);
-        if (type == FileSystemEntityType.directory && !_isLocalhost) {
-          if (!await _sendFolder(path)) {
-            return;
-          }
-          continue;
-        }
-        if (type != FileSystemEntityType.file) {
-          if (mounted) {
-            showAppToast(l10n.fileDropRejected, tone: AppToastTone.error);
-          }
-          return;
-        }
-        final sent = await _sendFile(path);
-        if (!sent && mounted) {
-          showAppToast(l10n.fileDropRejected, tone: AppToastTone.error);
-          return;
-        }
-      }
-    } catch (error) {
-      _logConversationFailure(
-        ConversationOperationKind.sendDroppedFiles,
-        error,
-      );
-      if (mounted) {
-        showAppToast(l10n.fileDropRejected, tone: AppToastTone.error);
-      }
-    }
-  }
-
-  /// Sends a folder as one transfer. Scanning a large tree takes a moment,
-  /// during which the composer shows that it is busy.
-  Future<bool> _sendFolder(String path) async {
-    if (_isWeb) {
-      showAppToast(l10n.webTransferNoFolders, tone: AppToastTone.error);
-      return false;
-    }
-    if (mounted) {
-      setState(() => _isLoading = true);
-    }
-    final FolderSendOutcome outcome;
-    try {
-      outcome = await socketManager.sendFolderTo(device.uid, path);
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
-    }
-    if (outcome == FolderSendOutcome.sent) {
-      return true;
-    }
-    if (mounted) {
-      showAppToast(
-        folderSendFailureText(l10n, outcome),
-        tone: AppToastTone.error,
-      );
-    }
-    return false;
-  }
-
-  Future<void> _pickFolderAndSend() async {
-    if (!_canSendCurrentDevice || _isLocalhost) {
-      return;
-    }
-    try {
-      final path = await WhisperFilePicker.pickFolder();
-      if (path == null || !mounted) {
-        return;
-      }
-      await _sendFolder(path);
-    } catch (error) {
-      _logConversationFailure(ConversationOperationKind.pickFiles, error);
-      if (mounted) {
-        showAppToast(l10n.filePickerOpenFailed, tone: AppToastTone.error);
-      }
-    }
-  }
-
-  bool get _canSendCurrentDevice {
-    return _isLocalhost ||
-        socketManager.isConnectedTo(device.uid) ||
-        _web.canSend(device.uid);
   }
 
   bool get _isConnectedSession {
@@ -936,134 +675,20 @@ class _SendMessageScreen extends State<SendMessageScreen>
         device.host.isNotEmpty;
   }
 
-  /// surfaces.md「手机」: back, the name (which opens the device's page, so a long
-  /// one has the room), control where it applies, and ⋯ to the device's page.
-  PreferredSizeWidget _buildNewStandaloneBar() {
-    final c = context.wc;
-    const type = WhisperType(touch: true);
-    void openDevice() => unawaited(_openDevicePage());
-    Widget button(
-      WhisperGlyph glyph,
-      String label,
-      VoidCallback onTap, {
-      double size = 21,
-      double weight = 1.6,
-    }) => ShellIconButton(
-      glyph: glyph,
-      iconSize: size,
-      weight: weight,
-      touch: true,
-      color: c.accent,
-      label: label,
-      onTap: onTap,
-    );
-    final canControl =
-        supportsManualRemoteInputSource() &&
-        !_isLocalhost &&
-        _isConnectedSession &&
-        socketManager.supportsManualInputFor(device.uid);
-    return PreferredSize(
-      preferredSize: const Size.fromHeight(50),
-      child: SafeArea(
-        bottom: false,
-        child: SizedBox(
-          height: 50,
-          child: Row(
-            children: [
-              button(
-                WhisperGlyph.back,
-                l10n.back,
-                () {
-                  if (widget.onBack != null) {
-                    widget.onBack!();
-                    return;
-                  }
-                  Navigator.of(context).maybePop();
-                },
-                size: 20,
-                weight: 2,
-              ),
-              Expanded(
-                child: Pressable(
-                  onTap: openDevice,
-                  radius: WhisperRadius.xs,
-                  scale: 1,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        device.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: type.head,
-                          height: 1.25,
-                          fontWeight: FontWeight.w600,
-                          color: c.ink,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              if (canControl)
-                button(
-                  WhisperGlyph.keyboard,
-                  l10n.mobileControlTitle,
-                  () => unawaited(_openMobileControl()),
-                ),
-              button(
-                WhisperGlyph.more,
-                l10n.deviceDetailsTitle,
-                openDevice,
-                size: 22,
-                weight: 2.6,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  /// A phone can be this device's keyboard and mouse. Not known while there is
+  /// no connection: then it may be.
+  bool get _isControllable =>
+      supportsManualRemoteInputSource() &&
+      !_isLocalhost &&
+      (!_isConnectedSession ||
+          socketManager.supportsManualInputFor(device.uid));
 
-  /// Control (when it is a computer), files and apps: the phone's way into what
-  /// a desktop shows as tabs. They stay in place while disconnected, dimmed.
-  List<ShellDeviceEntry> _phoneEntries() {
-    if (_isWeb) return const [];
-    final on = _isConnectedSession;
-    void push(WidgetBuilder builder) => unawaited(
-      Navigator.push<void>(context, WhisperPageRoute<void>(builder: builder)),
-    );
-    return [
-      if (supportsManualRemoteInputSource() &&
-          !_isLocalhost &&
-          (!on || socketManager.supportsManualInputFor(device.uid)))
-        ShellDeviceEntry(
-          glyph: WhisperGlyph.keyboard,
-          title: l10n.shellPhoneControl,
-          onTap: on ? () => unawaited(_openMobileControl()) : null,
-        ),
-      ShellDeviceEntry(
-        glyph: WhisperGlyph.folder,
-        title: l10n.shellTabFiles,
-        onTap: on
-            ? () => push(
-                (_) => RemoteFilesPage(
-                  peerId: device.uid,
-                  deviceName: device.label,
-                ),
-              )
-            : null,
-      ),
-      ShellDeviceEntry(
-        glyph: WhisperGlyph.apps,
-        title: l10n.shellTabApps,
-        onTap: on
-            ? () => push((_) => FlowSpacePage(focusPeerId: device.uid))
-            : null,
-      ),
-    ];
+  void _goBack() {
+    if (widget.onBack case final onBack?) {
+      onBack();
+    } else {
+      Navigator.of(context).maybePop();
+    }
   }
 
   Future<void> _openDevicePage() async {
@@ -1073,7 +698,15 @@ class _SendMessageScreen extends State<SendMessageScreen>
         builder: (context) => ShellPhoneDevicePage(
           device: device,
           connected: _isConnectedSession,
-          entries: _phoneEntries(),
+          entries: _isWeb
+              ? const []
+              : conversationPhoneEntries(
+                  this.context,
+                  device: device,
+                  connected: _isConnectedSession,
+                  controllable: _isControllable,
+                  onControl: () => unawaited(_openMobileControl()),
+                ),
           onSearchHistory: _openTransferAssistant,
           onDiagnostics: () => showAppToast(
             _isConnectedSession
@@ -1113,33 +746,30 @@ class _SendMessageScreen extends State<SendMessageScreen>
     );
   }
 
-  Widget _buildComposer(bool isDark) {
+  Widget _buildComposer() {
     return ChatComposer(
       clipboardEnabled: self?.clipboard == true,
-      canSend: _canSendCurrentDevice,
+      canSend: _outbox.canSend,
       isInputEmpty: isInputEmpty,
-      isLoading: _isLoading,
+      isLoading: _outbox.busy,
       isDesktopStyle: isDesktop(),
       keyPressedMap: keyPressedMap,
       controller: _textController,
       focusNode: _composerFocusNode,
-      pendingClipboardFiles: _pendingClipboardFiles,
-      pendingClipboardImages: _pendingClipboardImages,
-      onPickFiles: _pickFilesAndSend,
+      pendingClipboardFiles: _outbox.files,
+      pendingClipboardImages: _outbox.images,
+      onPickFiles: _outbox.pickFiles,
       onPickFolder: isDesktop() && !_isLocalhost && !_isWeb
-          ? _pickFolderAndSend
+          ? _outbox.pickFolder
           : null,
-      onSendClipboard: () async {
-        await _sendText("", isClipboard: true);
-      },
-      onSyncClipboard: _syncClipboard,
-      onSendText: _sendComposerText,
-      onPasteClipboard: _pasteClipboard,
-      onSendClipboardFiles: _sendPendingClipboardFiles,
-      onClearClipboardFiles: _clearPendingClipboardFiles,
-      onSendClipboardImages: _sendPendingClipboardImages,
-      onRemoveClipboardImage: _removePendingClipboardImage,
-      onEditClipboardImage: _markUpPendingClipboardImage,
+      onSendClipboard: _outbox.sendClipboard,
+      onSendText: _outbox.sendTyped,
+      onPasteClipboard: _outbox.paste,
+      onSendClipboardFiles: _outbox.sendFiles,
+      onClearClipboardFiles: _outbox.clearFiles,
+      onSendClipboardImages: _outbox.sendImages,
+      onRemoveClipboardImage: _outbox.removeImage,
+      onEditClipboardImage: _markUpImage,
       composerHint: l10n.shellComposerHint(device.label),
       disabledHint: _isWeb
           ? l10n.webTransferEnded(device.label)
@@ -1147,320 +777,21 @@ class _SendMessageScreen extends State<SendMessageScreen>
     );
   }
 
-  /// The button says when it worked. Nothing to send has to be said in words.
-  Future<bool> _syncClipboard() async {
-    final text = (await getClipboardText() ?? '').trim();
-    if (text.isEmpty) {
-      if (mounted) showAppToast(l10n.shellTrayClipboardEmpty);
-      return false;
-    }
-    return _sendText(text, isClipboard: true);
-  }
-
-  Future<bool> _sendComposerText(String text) async {
-    if (_composerSendInFlight) {
-      return false;
-    }
-    _composerSendInFlight = true;
-    try {
-      return await _sendText(text);
-    } finally {
-      _composerSendInFlight = false;
-    }
-  }
-
-  Future<String?> _pasteClipboard() async {
-    if (!isDesktop() || !_canSendCurrentDevice) {
-      return null;
-    }
-    final generation = ++_clipboardPasteGeneration;
-    try {
-      final drafts = await _clipboardFileReader.readFileDrafts(
-        retainRemoteFiles: true,
-      );
-      if (!mounted || generation != _clipboardPasteGeneration) {
-        return null;
-      }
-      if (drafts.isNotEmpty) {
-        final imageDrafts = drafts
-            .where(
-              (draft) =>
-                  mediaFileKindFor(name: draft.fileName, path: draft.path) ==
-                  MediaFileKind.image,
-            )
-            .map(
-              (draft) => ClipboardImageDraft(
-                path: draft.path,
-                fileName: draft.fileName,
-                size: draft.size,
-                bytes: Uint8List(0),
-              ),
-            )
-            .toList(growable: false);
-        if (imageDrafts.length == drafts.length) {
-          setState(() {
-            _pendingClipboardFiles = const <ClipboardFileDraft>[];
-            _pendingClipboardImages = <ClipboardImageDraft>[
-              ..._pendingClipboardImages,
-              ...imageDrafts,
-            ];
-          });
-          return null;
-        }
-        setState(() {
-          _pendingClipboardFiles = drafts;
-          _pendingClipboardImages = const <ClipboardImageDraft>[];
-        });
-        return null;
-      }
-
-      final draft = await _clipboardImageReader.readImageDraft();
-      if (!mounted || generation != _clipboardPasteGeneration) {
-        return null;
-      }
-      if (draft != null) {
-        setState(() {
-          _pendingClipboardFiles = const <ClipboardFileDraft>[];
-          _pendingClipboardImages = <ClipboardImageDraft>[
-            ..._pendingClipboardImages,
-            draft,
-          ];
-        });
-        return null;
-      }
-
-      final text = await getClipboardText();
-      if (!mounted || generation != _clipboardPasteGeneration) {
-        return null;
-      }
-      return text;
-    } catch (error) {
-      _logConversationFailure(ConversationOperationKind.readClipboard, error);
-      return null;
-    }
-  }
-
-  void _clearPendingClipboardFiles() {
-    _clipboardPasteGeneration += 1;
-    if (_pendingClipboardFiles.isEmpty) {
-      return;
-    }
-    setState(() {
-      _pendingClipboardFiles = const <ClipboardFileDraft>[];
-    });
-  }
-
-  void _removePendingClipboardImage(int index) {
-    _clipboardPasteGeneration += 1;
-    if (index < 0 || index >= _pendingClipboardImages.length) {
-      return;
-    }
-    setState(() {
-      _pendingClipboardImages = List<ClipboardImageDraft>.of(
-        _pendingClipboardImages,
-      )..removeAt(index);
-    });
-  }
-
-  Future<void> _sendPendingClipboardFiles() async {
-    final drafts = List<ClipboardFileDraft>.of(_pendingClipboardFiles);
-    if (drafts.isEmpty || !_canSendCurrentDevice) {
-      return;
-    }
-    setState(() {
-      _isLoading = true;
-    });
-    final remaining = <ClipboardFileDraft>[];
-    var currentIndex = 0;
-    try {
-      for (; currentIndex < drafts.length; currentIndex++) {
-        final draft = drafts[currentIndex];
-        final sent = await _sendFile(draft.path);
-        if (!sent) {
-          remaining.addAll(drafts.skip(currentIndex));
-          break;
-        }
-      }
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _pendingClipboardFiles = remaining;
-      });
-      if (remaining.isNotEmpty) {
-        showAppToast(l10n.clipboardFilesSendFailed, tone: AppToastTone.error);
-      }
-    } catch (error) {
-      _logConversationFailure(
-        ConversationOperationKind.sendClipboardFiles,
-        error,
-      );
-      if (mounted) {
-        setState(() {
-          _pendingClipboardFiles = drafts.skip(currentIndex).toList();
-        });
-        showAppToast(l10n.clipboardFilesSendFailed, tone: AppToastTone.error);
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    }
-  }
-
   /// The picture on its way out, marked up: the marked-up one goes instead.
-  Future<void> _markUpPendingClipboardImage(int index) async {
-    final draft = _pendingClipboardImages[index];
+  Future<void> _markUpImage(int index) async {
+    final draft = _outbox.images[index];
     final marked = await markUpDraftImage(
       Navigator.of(context),
       bytes: draft.bytes.isEmpty ? null : draft.bytes,
       path: draft.path,
       doneLabel: l10n.confirm,
     );
-    if (marked == null || !mounted) return;
-    setState(() {
-      _pendingClipboardImages = [
-        for (final item in _pendingClipboardImages)
-          identical(item, draft) ? marked : item,
-      ];
-    });
-  }
-
-  Future<void> _sendPendingClipboardImages() async {
-    final drafts = List<ClipboardImageDraft>.of(_pendingClipboardImages);
-    if (drafts.isEmpty || !_canSendCurrentDevice) {
-      return;
-    }
-    setState(() {
-      _isLoading = true;
-    });
-    final sentPaths = <String>{};
-    try {
-      var failed = false;
-      for (final draft in drafts) {
-        final sent = await _sendFile(draft.path, draft: true);
-        if (!sent) {
-          failed = true;
-          break;
-        }
-        sentPaths.add(draft.path);
-      }
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _pendingClipboardImages = _pendingClipboardImages
-            .where((draft) => !sentPaths.contains(draft.path))
-            .toList(growable: false);
-      });
-      if (failed) {
-        showAppToast(l10n.clipboardImageSendFailed, tone: AppToastTone.error);
-      }
-    } catch (error) {
-      _logConversationFailure(
-        ConversationOperationKind.sendClipboardImage,
-        error,
-      );
-      if (mounted) {
-        setState(() {
-          _pendingClipboardImages = _pendingClipboardImages
-              .where((draft) => !sentPaths.contains(draft.path))
-              .toList(growable: false);
-        });
-        showAppToast(l10n.clipboardImageSendFailed, tone: AppToastTone.error);
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    }
-  }
-
-  /// What sending means in 本机: it goes in the list, and nowhere else.
-  Future<bool> _sendFile(String path, {bool draft = false}) async {
-    if (_isWeb) return _web.sendFile(device.uid, path, draft: draft);
-    if (!_isLocalhost) return socketManager.sendFileTo(device.uid, path);
-    _noteAdded(await SelfNotes(db).addFile(device.uid, path, draft: draft));
-    return true;
+    if (marked != null && mounted) _outbox.replaceImage(draft, marked);
   }
 
   void _noteAdded(MessageData note) {
     if (mounted) onMessage(note);
     widget.onMessagesChanged?.call();
-  }
-
-  Future<void> _pickFilesAndSend() async {
-    if (!_canSendCurrentDevice) {
-      return;
-    }
-    final shouldReconnectAfterPicker = _isConnectedSession;
-    _pickerReconnectPending = shouldReconnectAfterPicker;
-    if (_isConnectedSession) {
-      await socketManager.refreshConnectionLiveness(device.uid);
-    }
-    setState(() {
-      _isLoading = true;
-    });
-    try {
-      final result = await WhisperFilePicker.pickFiles(allowMultiple: true);
-      if (result.isEmpty) {
-        return;
-      }
-      if (shouldReconnectAfterPicker) {
-        final restored = await _restoreConnectionIfNeeded();
-        if (!restored) {
-          if (mounted) {
-            showAppToast(
-              AppLocalizations.of(context)?.connectFailed ??
-                  'Connection Failed',
-              tone: AppToastTone.error,
-            );
-          }
-          return;
-        }
-      }
-      for (final item in result) {
-        if (_isLocalhost) {
-          _noteAdded(
-            await SelfNotes(db).addFile(
-              device.uid,
-              item.path ?? item.androidContentUri ?? '',
-              name: item.name,
-              size: item.size,
-            ),
-          );
-        } else if (_isWeb) {
-          await _web.sendFile(
-            device.uid,
-            item.path ?? item.androidContentUri ?? '',
-            name: item.name,
-            size: item.size,
-          );
-        } else {
-          await socketManager.sendPickedFileTo(device.uid, item);
-        }
-      }
-    } catch (error) {
-      _logConversationFailure(ConversationOperationKind.pickFiles, error);
-      if (mounted) {
-        showAppToast(
-          AppLocalizations.of(context)?.filePickerOpenFailed ??
-              'Unable to open the file picker',
-          tone: AppToastTone.error,
-        );
-      }
-    } finally {
-      _pickerReconnectPending = false;
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    }
   }
 
   /// [chosen] is false when a connection that dropped is only being restored.
@@ -1501,361 +832,6 @@ class _SendMessageScreen extends State<SendMessageScreen>
       return false;
     }
     return _connectServer(chosen: false);
-  }
-
-  Future<bool> _sendText(String content, {isClipboard = false}) async {
-    try {
-      if (isClipboard && content.trim().isEmpty) {
-        final clipboardText = await getClipboardText() ?? "";
-        content = clipboardText;
-      }
-      content = content.trim();
-      if (content.isEmpty) {
-        return false;
-      }
-      if (_isLocalhost) {
-        _noteAdded(await SelfNotes(db).addText(device.uid, content));
-        return true;
-      }
-      if (_isWeb) return _web.sendText(device.uid, content);
-      if (!socketManager.isConnectedTo(device.uid)) {
-        if (mounted) {
-          showAppToast(l10n.messageSendFailed, tone: AppToastTone.error);
-        }
-        return false;
-      }
-      final sent = await socketManager.sendMessageTo(
-        device.uid,
-        content,
-        clipboard: isClipboard,
-      );
-      if (!sent && mounted) {
-        showAppToast(l10n.messageSendFailed, tone: AppToastTone.error);
-      }
-      return sent;
-    } catch (error) {
-      _logConversationFailure(ConversationOperationKind.sendText, error);
-      if (mounted) {
-        showAppToast(l10n.messageSendFailed, tone: AppToastTone.error);
-      }
-      return false;
-    }
-  }
-
-  Widget _buildTextMessage(
-    MessageData messageData,
-    bool isOpponent,
-    Widget? trailingAction,
-  ) {
-    var content = messageData.content ?? "";
-    if (messageData.type == MessageEnum.Notification) {
-      final decoded = jsonDecode(messageData.content ?? "{}");
-      final data = decoded is Map ? decoded : const <String, Object?>{};
-      content = "【${data['app']}】${data['title']}\n${data['text']}";
-    }
-    final c = context.wc;
-    final mine = !isOpponent;
-    final body = WhisperType(touch: !isDesktop()).body;
-    final style = TextStyle(
-      fontSize: body,
-      height: 1.45,
-      color: mine ? c.onTint : c.ink,
-    );
-    return Align(
-      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: MessageHoverCopy(
-        text: content,
-        mine: mine,
-        enabled: isDesktop() && !_messageSelectionActive,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: mine ? c.tintHover : c.bubble,
-            borderRadius: BorderRadius.circular(WhisperRadius.bubble),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-            child: MessageSelectionColors(
-              mine: mine,
-              child: MessageLinkText(
-                text: content,
-                style: style,
-                linkStyle: style.copyWith(
-                  color: mine ? c.onTint : c.accentText,
-                  decoration: TextDecoration.underline,
-                  decorationColor: mine ? c.onTint : c.accentText,
-                ),
-                linksEnabled: !_messageSelectionActive,
-                onOpen: _openMessageLink,
-                textAlign: TextAlign.left,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openMessageLink(Uri uri) async {
-    try {
-      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!opened && mounted) {
-        showAppToast(
-          AppLocalizations.of(context)!.messageLinkOpenFailed,
-          tone: AppToastTone.error,
-        );
-      }
-    } catch (error) {
-      _logConversationFailure(ConversationOperationKind.openLink, error);
-      if (mounted) {
-        showAppToast(
-          AppLocalizations.of(context)!.messageLinkOpenFailed,
-          tone: AppToastTone.error,
-        );
-      }
-    }
-  }
-
-  Widget _buildFileMessage(MessageData message, bool isOpponent) {
-    final transfer = _transferForMessage(message);
-    final messagePath = _effectiveMessagePath(message, transfer);
-    final isActiveTransfer =
-        transfer != null &&
-        !_isTransferTerminal(transfer.state) &&
-        transfer.state != FileTransferState.queued;
-    final isFolder = folderOfferOf(message) != null;
-    final skippedCount = _folderSkippedCount(message, transfer);
-    final missingLocalFile =
-        isOpponent &&
-        messagePath.isNotEmpty &&
-        (transfer == null || transfer.state == FileTransferState.completed) &&
-        !_localEntityExists(messagePath);
-    var failed =
-        !isOpponent &&
-        !_isConnectedSession &&
-        transfer == null &&
-        !message.acked &&
-        message.timestamp < device.lastTime;
-    failed =
-        failed ||
-        missingLocalFile ||
-        (transfer != null &&
-            (transfer.state == FileTransferState.failed ||
-                transfer.state == FileTransferState.canceled));
-    final showRetry =
-        transfer != null &&
-        transfer.direction == FileTransferDirection.outgoing &&
-        (transfer.state == FileTransferState.failed ||
-            transfer.state == FileTransferState.paused ||
-            transfer.state == FileTransferState.waitingReconnect);
-    final showCancel =
-        transfer != null &&
-        !_isTransferTerminal(transfer.state) &&
-        (transfer.direction == FileTransferDirection.outgoing ||
-            (transfer.state != FileTransferState.paused &&
-                transfer.state != FileTransferState.waitingReconnect));
-    final palette = context.wc;
-    final cardColor = isOpponent ? palette.bubble : palette.tintHover;
-    final cardBorderColor = palette.sep;
-    // A folder is never previewed as media, whatever its name ends in.
-    final mediaKind = isFolder
-        ? MediaFileKind.other
-        : mediaFileKindFor(name: message.name, path: message.path);
-    if (mediaKind != MediaFileKind.other) {
-      final contentAvailable = _isMediaContentAvailable(messagePath, transfer);
-      return _buildMediaMessage(
-        message: message,
-        transfer: transfer,
-        kind: mediaKind,
-        path: messagePath,
-        cardColor: cardColor,
-        contentAvailable: contentAvailable,
-        failed: failed || showRetry,
-        showRetry: showRetry,
-        showCancel: showCancel,
-      );
-    }
-
-    return DesktopFileDragSource(
-      peerId: device.uid,
-      path: messagePath,
-      name: message.name,
-      enabled: _canDragFileMessage(message, transfer),
-      child: _moving(
-        isActiveTransfer ? transfer : null,
-        FileMessageCard(
-          name: message.name,
-          isFolder: isFolder,
-          // Cancelled on purpose: it says so, without the warning.
-          problem: missingLocalFile
-              ? l10n.fileMissingHere
-              : failed && transfer?.state != FileTransferState.canceled
-              ? (isOpponent ? l10n.fileReceiveFailed : l10n.fileSendFailed)
-              : null,
-          active: isActiveTransfer,
-          verifying: transfer?.state == FileTransferState.verifying,
-          progress: transfer?.progress ?? 0,
-          statusKey: (failed, transfer?.state),
-          // The page does not rebuild as the bytes move: read the latest.
-          statusText: (progress) => _fileStatusText(
-            message,
-            _transferForMessage(message) ?? transfer,
-            progressOverride: progress,
-          ),
-          cardColor: cardColor,
-          borderColor: cardBorderColor,
-          skippedLabel: skippedCount > 0
-              ? l10n.folderSkippedCount(skippedCount)
-              : null,
-          onShowSkipped: () => unawaited(
-            showFolderSkippedDialog(
-              context,
-              transferId: message.uuid,
-              skippedCount: skippedCount,
-            ),
-          ),
-          retryTooltip: l10n.retry,
-          cancelTooltip: l10n.cancel,
-          onRetry: showRetry ? () => _retryTransfer(message.uuid) : null,
-          onCancel: showCancel ? () => _cancelTransfer(message.uuid) : null,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMediaMessage({
-    required MessageData message,
-    required TransferSnapshot? transfer,
-    required MediaFileKind kind,
-    required String path,
-    required Color cardColor,
-    required bool contentAvailable,
-    required bool failed,
-    required bool showRetry,
-    required bool showCancel,
-  }) {
-    final showProgress =
-        transfer != null && !_isTransferTerminal(transfer.state);
-    Widget buildPreview(double? progress) => MediaMessagePreview(
-      kind: kind,
-      path: path,
-      name: message.name,
-      status: _fileStatusText(message, transfer, progressOverride: progress),
-      contentAvailable: contentAvailable,
-      progress: showProgress ? progress ?? transfer.progress : null,
-      verifying: transfer?.state == FileTransferState.verifying,
-      failed: failed,
-      onRetry: showRetry ? () => _retryTransfer(message.uuid) : null,
-      onCancel: showCancel ? () => _cancelTransfer(message.uuid) : null,
-    );
-
-    return DesktopFileDragSource(
-      peerId: device.uid,
-      path: path,
-      name: message.name,
-      enabled: _canDragFileMessage(message, transfer),
-      // No bubble behind a picture: it stands on its own.
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(WhisperRadius.m),
-        child: _moving(showProgress ? transfer : null, buildPreview(null)),
-      ),
-    );
-  }
-
-  /// See [ChatMessageList.isMediaSettled].
-  void _openMessageFile(MessageData message) {
-    _knownOnDisk.clear();
-    final transfer = _transferForMessage(message);
-    final path = _effectiveMessagePath(message, transfer);
-    if (folderOfferOf(message) != null) {
-      if (_localEntityExists(path)) {
-        unawaited(openDir(path));
-      }
-      return;
-    }
-    final kind = mediaFileKindFor(name: message.name, path: path);
-    if (kind == MediaFileKind.video &&
-        !_isMediaContentAvailable(path, transfer)) {
-      return;
-    }
-    final isAndroidContentUri = path.startsWith('content://');
-    if (kind == MediaFileKind.other ||
-        (!isAndroidContentUri && !File(path).existsSync())) {
-      if (isAndroidContentUri) {
-        unawaited(AndroidDocumentPicker.shared.openDocument(path));
-      } else {
-        openFile(path);
-      }
-      return;
-    }
-    final gallery = kind == MediaFileKind.image
-        ? _imageGalleryFor(message)
-        : null;
-    unawaited(
-      showMediaViewer(
-        context,
-        kind: kind,
-        path: path,
-        name: message.name,
-        imageGallery: gallery?.images,
-        initialImageIndex: gallery?.initialIndex ?? 0,
-        onOpenExternally: () {
-          if (isAndroidContentUri) {
-            unawaited(AndroidDocumentPicker.shared.openDocument(path));
-          } else {
-            openFile(path);
-          }
-        },
-      ),
-    );
-  }
-
-  ({List<MediaViewerImage> images, int initialIndex}) _imageGalleryFor(
-    MessageData selectedMessage,
-  ) {
-    final images = <MediaViewerImage>[];
-    var initialIndex = -1;
-    for (final message in messageList.reversed) {
-      if (message.type != MessageEnum.File) {
-        continue;
-      }
-      final transfer = _transferForMessage(message);
-      final path = _effectiveMessagePath(message, transfer);
-      if (mediaFileKindFor(name: message.name, path: path) !=
-              MediaFileKind.image ||
-          !_isMediaContentAvailable(path, transfer)) {
-        continue;
-      }
-      final isSelectedMessage =
-          identical(message, selectedMessage) ||
-          (selectedMessage.uuid.isNotEmpty &&
-              message.uuid == selectedMessage.uuid) ||
-          (selectedMessage.id > 0 && message.id == selectedMessage.id);
-      if (isSelectedMessage) {
-        initialIndex = images.length;
-      }
-      images.add(MediaViewerImage(path: path, name: message.name));
-    }
-
-    if (initialIndex < 0) {
-      initialIndex = images.length;
-      images.add(
-        MediaViewerImage(
-          path: _effectiveMessagePath(selectedMessage),
-          name: selectedMessage.name,
-        ),
-      );
-    }
-    return (images: images, initialIndex: initialIndex);
-  }
-
-  bool _isMediaContentAvailable(String path, TransferSnapshot? transfer) {
-    final hasLocalFile =
-        path.isNotEmpty &&
-        (path.startsWith('content://') || _localEntityExists(path));
-    return hasLocalFile &&
-        (transfer == null ||
-            transfer.direction == FileTransferDirection.outgoing ||
-            transfer.state == FileTransferState.completed);
   }
 
   @override
@@ -1978,38 +954,8 @@ class _SendMessageScreen extends State<SendMessageScreen>
         TransferPlacements.shared.isQuiet(snapshot.transferId)) {
       return;
     }
-    final ended = _isTransferTerminal(snapshot.state);
-    if (ended) _knownOnDisk.clear();
-    // How far it got is drawn by the widgets that show it, under
-    // TransferMotion: the page rebuilds only when more than that changed.
-    final reshaped =
-        changesShape(_transferSnapshots[snapshot.transferId], snapshot) ||
-        (ended
-            ? _activeTransferId == snapshot.transferId
-            : _activeTransferId != snapshot.transferId);
-    if (!ended) {
-      _activeTransferId = snapshot.transferId;
-    } else if (_activeTransferId == snapshot.transferId) {
-      _activeTransferId = null;
-    }
-    _transferSnapshots[snapshot.transferId] = snapshot;
-    if (!reshaped) return;
-    if (mounted) {
-      setState(() {
-        if (snapshot.state == FileTransferState.completed &&
-            snapshot.finalPath.isNotEmpty) {
-          final messageIndex = messageList.indexWhere(
-            (message) => message.uuid == snapshot.messageUuid,
-          );
-          if (messageIndex >= 0 &&
-              messageList[messageIndex].path != snapshot.finalPath) {
-            messageList[messageIndex] = messageList[messageIndex].copyWith(
-              path: snapshot.finalPath,
-            );
-          }
-        }
-      });
-    }
+    if (!_files.update(snapshot)) return;
+    if (mounted) setState(() => _keepFinalPath(snapshot));
     unawaited(_syncAndroidKeepAliveService());
   }
 }

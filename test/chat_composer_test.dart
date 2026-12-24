@@ -21,7 +21,7 @@ void main() {
             controller: controller,
             focusNode: FocusNode(),
             onPickFiles: () async {},
-            onSendClipboard: () async {},
+            onSendClipboard: () async => true,
             onSendText: (_) async => false,
           ),
         ),
@@ -52,7 +52,7 @@ void main() {
             controller: controller,
             focusNode: FocusNode(),
             onPickFiles: () async {},
-            onSendClipboard: () async {},
+            onSendClipboard: () async => true,
             onSendText: (_) => pending.future,
           ),
         ),
@@ -93,7 +93,7 @@ void main() {
             controller: controller,
             focusNode: focusNode,
             onPickFiles: () async {},
-            onSendClipboard: () async {},
+            onSendClipboard: () async => true,
             onSendText: (text) async {
               sentText = text;
               return true;

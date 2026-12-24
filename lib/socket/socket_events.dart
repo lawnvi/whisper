@@ -6,6 +6,8 @@ import 'package:whisper/state/pairing_request.dart';
 import 'package:whisper/state/peer_profile.dart';
 import 'package:whisper/state/peer_reconnect_controller.dart';
 
+export 'package:whisper/socket/transfer_outcomes.dart' show FolderSendOutcome;
+
 abstract class ISocketEvent {
   void onError(String message, {String? peerId});
 

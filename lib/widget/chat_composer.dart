@@ -54,7 +54,9 @@ class ChatComposer extends StatelessWidget {
   /// When set on a desktop layout, the attachment button offers a folder
   /// beside files.
   final Future<void> Function()? onPickFolder;
-  final Future<void> Function() onSendClipboard;
+
+  /// Sends the clipboard and says whether it went, for the button to show it.
+  final Future<bool> Function() onSendClipboard;
   final Future<bool> Function(String text) onSendText;
   final Future<String?> Function()? onPasteClipboard;
   final Future<void> Function()? onSendClipboardFiles;
@@ -67,9 +69,6 @@ class ChatComposer extends StatelessWidget {
 
   /// 发给 iMac, or 连接 iMac 后可以发送 with a button to do so.
   final String? composerHint, disabledHint;
-
-  /// Sends the clipboard and says whether it went, for the button to show it.
-  final Future<bool> Function()? onSyncClipboard;
 
   const ChatComposer({
     super.key,
@@ -95,7 +94,6 @@ class ChatComposer extends StatelessWidget {
     this.onEditClipboardImage,
     this.composerHint,
     this.disabledHint,
-    this.onSyncClipboard,
   });
 
   @override
@@ -196,13 +194,7 @@ class ChatComposer extends StatelessWidget {
                                 AppLocalizations.of(context)?.menuClipboard ??
                                 '',
                             touch: touch,
-                            send: isLoading
-                                ? null
-                                : onSyncClipboard ??
-                                      () async {
-                                        await onSendClipboard();
-                                        return true;
-                                      },
+                            send: isLoading ? null : onSendClipboard,
                           ),
                           const SizedBox(width: 4),
                         ],
@@ -303,13 +295,7 @@ class ChatComposer extends StatelessWidget {
             key: clipboardButtonKey,
             label: localizations?.menuClipboard ?? '',
             touch: false,
-            send: isLoading
-                ? null
-                : onSyncClipboard ??
-                      () async {
-                        await onSendClipboard();
-                        return true;
-                      },
+            send: isLoading ? null : onSendClipboard,
           ),
         ],
         const Spacer(),

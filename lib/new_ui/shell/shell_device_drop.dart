@@ -13,7 +13,7 @@ import 'package:whisper/l10n/app_localizations.dart';
 import 'package:whisper/model/LocalDatabase.dart';
 import 'package:whisper/new_ui/shell/shell_parts.dart';
 import 'package:whisper/page/remote_files/files_drag.dart';
-import 'package:whisper/socket/file_transfer_engine.dart';
+import 'package:whisper/socket/socket_events.dart';
 import 'package:whisper/socket/folder_transfer_manifest.dart';
 import 'package:whisper/theme/whisper_icons.dart';
 import 'package:whisper/theme/whisper_ui.dart';

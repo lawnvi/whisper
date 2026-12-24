@@ -17,8 +17,6 @@ import 'package:whisper/remote_files/fs_host_uploads.dart';
 import 'package:whisper/remote_files/fs_paths.dart';
 import 'package:whisper/remote_files/fs_protocol.dart';
 import 'package:whisper/socket/device_identity.dart';
-import 'package:whisper/socket/file_transfer_engine.dart'
-    show FolderSendOutcome;
 import 'package:whisper/socket/media_channel_dial.dart';
 import 'package:whisper/socket/peer_connection.dart';
 import 'package:whisper/socket/peer_socket_session.dart';
