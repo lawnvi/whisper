@@ -411,11 +411,8 @@ final class RemoteInputPlugin: NSObject, FlutterPlugin {
 
   /// On the capture thread, like everything that touches capture.
   func stopCapture() {
-    if let source = runLoopSource {
-      CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .commonModes)
-    }
     if let tap = eventTap {
-      CGEvent.tapEnable(tap: tap, enable: false)
+      removeEventTap(tap, source: runLoopSource, from: CFRunLoopGetCurrent())
     }
     runLoopSource = nil
     eventTap = nil

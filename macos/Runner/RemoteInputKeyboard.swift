@@ -166,11 +166,11 @@ extension RemoteInputPlugin {
   }
 
   func stopShortcutSuppressionTap() {
-    if let source = shortcutSuppressionRunLoopSource {
-      CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
-    }
     if let tap = shortcutSuppressionEventTap {
-      CGEvent.tapEnable(tap: tap, enable: false)
+      removeEventTap(
+        tap,
+        source: shortcutSuppressionRunLoopSource,
+        from: CFRunLoopGetMain())
     }
     shortcutSuppressionRunLoopSource = nil
     shortcutSuppressionEventTap = nil

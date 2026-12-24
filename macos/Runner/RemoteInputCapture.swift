@@ -718,6 +718,25 @@ private let machTimebase: mach_timebase_info_data_t = {
 let remoteInputShortcutEventMarker: Int64 = 0x57484953504552
 let remoteInputLocalPasteEventMarker: Int64 = 0x57484953505653
 
+/// Ends an event tap for good. One that is only turned off and let go of
+/// stays registered with the system until the app quits; invalidating its
+/// port is what removes it. That waits for the run loop's next pass, because
+/// a shortcut stops capture from inside the tap's own callback.
+func removeEventTap(
+  _ tap: CFMachPort,
+  source: CFRunLoopSource?,
+  from runLoop: CFRunLoop
+) {
+  CGEvent.tapEnable(tap: tap, enable: false)
+  if let source {
+    CFRunLoopRemoveSource(runLoop, source, .commonModes)
+  }
+  CFRunLoopPerformBlock(runLoop, CFRunLoopMode.commonModes.rawValue) {
+    CFMachPortInvalidate(tap)
+  }
+  CFRunLoopWakeUp(runLoop)
+}
+
 func remoteInputEventMask(for type: CGEventType) -> CGEventMask {
   return CGEventMask(1) << CGEventMask(type.rawValue)
 }
