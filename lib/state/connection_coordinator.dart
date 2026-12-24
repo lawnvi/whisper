@@ -93,6 +93,8 @@ class ConnectionAttemptTracker {
     return generation;
   }
 
+  bool isRunning(String target) => _generationByTarget.containsKey(target);
+
   bool isCurrent(String target, int generation) {
     return _generationByTarget[target] == generation;
   }

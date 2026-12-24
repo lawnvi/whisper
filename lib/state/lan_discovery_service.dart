@@ -104,8 +104,8 @@ final class LanDiscoveredPeerEvent {
   final Map<String, String> attributes;
 }
 
-/// Owns LAN mDNS broadcast, discovery, candidate-endpoint caching, and
-/// network-change re-broadcasting outside UI pages.
+/// Owns LAN mDNS broadcast, discovery and network-change re-broadcasting
+/// outside UI pages.
 final class LanDiscoveryService {
   LanDiscoveryService({
     required Future<LanBroadcastConfig?> Function() loadBroadcastConfig,
@@ -149,8 +149,6 @@ final class LanDiscoveryService {
   );
   final DiscoveryServicePresenceTracker _discoveryPresence =
       DiscoveryServicePresenceTracker();
-  final Map<String, List<PeerEndpoint>> _candidatesByPeerId =
-      <String, List<PeerEndpoint>>{};
 
   bool _isBroadcasting = false;
   bool _isDiscovering = false;
@@ -158,39 +156,6 @@ final class LanDiscoveryService {
 
   bool get isBroadcasting => _isBroadcasting;
   bool get isDiscovering => _isDiscovering;
-
-  /// Ordered deduplicated candidate endpoints for [peerId] (up to 4).
-  /// When [primary] is supplied, it is placed first and remaining cached
-  /// candidates follow as fallbacks.
-  List<PeerEndpoint> candidateEndpointsFor(
-    String peerId, {
-    PeerEndpoint? primary,
-  }) {
-    final result = <PeerEndpoint>[];
-    void add(PeerEndpoint? ep) {
-      if (ep == null || result.contains(ep) || result.length >= 4) return;
-      result.add(ep);
-    }
-
-    add(primary);
-    final cached = _candidatesByPeerId[peerId];
-    if (cached != null) {
-      for (final ep in cached) {
-        add(ep);
-      }
-    }
-    return List<PeerEndpoint>.unmodifiable(result);
-  }
-
-  /// Promotes an endpoint that just authenticated successfully so subsequent
-  /// dials try it first while preserving other discovered fallbacks.
-  void rememberWorkingEndpoint(String peerId, PeerEndpoint endpoint) {
-    if (peerId.isEmpty) return;
-    _candidatesByPeerId[peerId] = candidateEndpointsFor(
-      peerId,
-      primary: endpoint,
-    );
-  }
 
   /// Starts network-change polling and system-wake immediate sampling.
   Future<void> startNetworkWatch() async {
@@ -420,8 +385,7 @@ final class LanDiscoveryService {
         _logDiscovery(DiscoveryDiagnosticKind.serviceSkipped);
         return;
       }
-      _candidatesByPeerId[uid] = List<PeerEndpoint>.unmodifiable(built);
-      candidateEndpoints = _candidatesByPeerId[uid]!;
+      candidateEndpoints = List<PeerEndpoint>.unmodifiable(built);
     }
 
     _logDiscovery(

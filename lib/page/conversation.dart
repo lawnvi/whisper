@@ -31,7 +31,6 @@ import 'package:whisper/model/file_transfer.dart';
 import 'package:whisper/model/message.dart';
 import 'package:whisper/page/conversation_drafts.dart';
 import 'package:whisper/page/conversation_peer.dart';
-import 'package:whisper/widget/app_dialogs.dart' as app_dialogs;
 import 'package:whisper/widget/socket_error_dialog.dart';
 import 'package:whisper/page/remote_files/remote_files_page.dart';
 import 'package:whisper/remote_files/fs_placement.dart';
@@ -45,13 +44,12 @@ import 'package:whisper/remote_input/remote_input_protocol.dart';
 import 'package:whisper/socket/file_transfer_engine.dart'
     show FolderSendOutcome;
 import 'package:whisper/socket/svrmanager.dart';
-import 'package:whisper/state/connection_attempt.dart';
-import 'package:whisper/state/connection_coordinator.dart';
 import 'package:whisper/state/folder_message.dart';
 import 'package:whisper/state/transfer_progress.dart';
 import 'package:whisper/state/pairing_request.dart';
-import 'package:whisper/state/peer_endpoint.dart';
+import 'package:whisper/state/peer_connect_flow.dart';
 import 'package:whisper/theme/whisper_ui.dart';
+import 'package:whisper/new_ui/shell/shell_connect.dart';
 import 'package:whisper/new_ui/shell/shell_device_drop.dart';
 import 'package:whisper/new_ui/shell/shell_device_card.dart';
 import 'package:whisper/new_ui/shell/shell_drop_frame.dart';
@@ -146,8 +144,6 @@ class _SendMessageScreen extends State<SendMessageScreen>
       const DesktopClipboardFileReader();
   final DesktopClipboardFileWriter _clipboardFileWriter =
       const DesktopClipboardFileWriter();
-  final ConnectionAttemptTracker _connectionAttempts =
-      ConnectionAttemptTracker();
   DeviceData device;
   DeviceData? self;
   List<MessageData> messageList = [];
@@ -278,7 +274,6 @@ class _SendMessageScreen extends State<SendMessageScreen>
       ),
     );
     WidgetsBinding.instance.removeObserver(this);
-    _connectionAttempts.cancelAll();
     socketManager.unregisterEvent(this);
     _audioGroupCoordinator.removeListener(_handleAudioGroupChanged);
     _remoteInputCoordinator.removeListener(_handleRemoteInputChanged);
@@ -1863,107 +1858,41 @@ class _SendMessageScreen extends State<SendMessageScreen>
 
   void _toggleConnection() {
     if (_isConnectedSession) {
-      _connectionAttempts.cancel('peer:${device.uid}');
+      PeerConnectFlow.shared.cancel(device.uid);
       unawaited(socketManager.disconnectPeer(device.uid));
       return;
     }
     if (_canToggleConnection) {
-      _connectServer(device.host, device.port);
+      unawaited(_connectServer());
     }
   }
 
-  Future<bool> _connectServer(String host, int port) async {
+  /// [chosen] is false when a connection that dropped is only being restored.
+  Future<bool> _connectServer({bool chosen = true}) async {
     if (!mounted || _isConnecting) return false;
     setState(() => _isConnecting = true);
-    final targetKey = 'peer:${device.uid}';
-    final attemptGeneration = _connectionAttempts.begin(targetKey);
     try {
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted ||
-          !_connectionAttempts.isCurrent(targetKey, attemptGeneration)) {
-        return false;
-      }
-      if (await isLocalhost(host)) {
-        if (!_connectionAttempts.isCurrent(targetKey, attemptGeneration)) {
-          return false;
-        }
+      if (await isLocalhost(device.host)) {
         afterAuth(true, device);
         return true;
       }
-      late final ConnectionAttemptResult result;
-      try {
-        result = await socketManager.connectToServer(
-          ConnectionAttemptRequest(
-            requestId: '$targetKey:$attemptGeneration',
-            endpoint: PeerEndpoint(host: host, port: port),
-            expectedPeerId: device.uid,
-            mode: ConnectionAttemptMode.interactive,
-          ),
-        );
-      } on ArgumentError {
-        return false;
-      }
-      if (!mounted ||
-          !_isCurrentRoute ||
-          !_connectionAttempts.isCurrent(targetKey, attemptGeneration)) {
-        return false;
-      }
-      if (result.isAuthenticated &&
-          result.peerId == device.uid &&
-          socketManager.isCurrentConnectionGeneration(
-            result.peerId,
-            result.generation,
-          )) {
-        final stored = await db.fetchDevice(result.peerId);
-        if (!mounted ||
-            !_isCurrentRoute ||
-            !_connectionAttempts.isCurrent(targetKey, attemptGeneration) ||
-            stored == null ||
-            !socketManager.isCurrentConnectionGeneration(
-              result.peerId,
-              result.generation,
-            )) {
-          return false;
-        }
-        ConnectionCoordinator().markConnected(stored);
-        setState(() {
-          device = stored;
-        });
+      if (!mounted) return false;
+      final connected = await connectWithFeedback(
+        context,
+        host: device.host,
+        port: device.port,
+        peerId: device.uid,
+        chosen: chosen,
+        canShow: () => mounted && _isCurrentRoute,
+        onRetry: _connectServer,
+      );
+      if (connected == null) return false;
+      if (mounted) {
+        setState(() => device = connected);
         unawaited(_refreshCurrentDeviceState());
-        return true;
       }
-      if (result.status != ConnectionAttemptStatus.cancelled) {
-        if (result.reason == ConnectionAttemptReason.duplicateRequest) {
-          // 同 peer 已有连接尝试在途:轻提示即可,不弹失败对话框。
-          showAppToast(l10n.connectAlreadyInProgress);
-          return false;
-        }
-        final displayMessage = switch (result.reason) {
-          ConnectionAttemptReason.protocolMismatch => l10n.pairingUpgradeRequired,
-          ConnectionAttemptReason.localUpgradeRequired => l10n.localUpgradeRequired,
-          ConnectionAttemptReason.pairingExpired => l10n.pairingExpired,
-          ConnectionAttemptReason.peerRejected => l10n.pairingRejectedByPeer,
-          _ => l10n.connectFailed,
-        };
-        unawaited(
-          app_dialogs.showLoadingDialog(
-            context,
-            title: l10n.connectFailed,
-            // The title says it already when there is nothing more to say.
-            description: displayMessage == l10n.connectFailed
-                ? ''
-                : displayMessage,
-            isLoading: true,
-            icon: Icon(Icons.warning_rounded, color: context.wc.bad),
-            cancelButtonText: AppLocalizations.of(context)?.cancel ?? 'Cancel',
-            onCancel: () {},
-            task: (VoidCallback onCancel) async {},
-          ),
-        );
-      }
-      return false;
+      return true;
     } finally {
-      _connectionAttempts.complete(targetKey, attemptGeneration);
       if (mounted) setState(() => _isConnecting = false);
     }
   }
@@ -1975,7 +1904,7 @@ class _SendMessageScreen extends State<SendMessageScreen>
     if (!_canToggleConnection) {
       return false;
     }
-    return _connectServer(device.host, device.port);
+    return _connectServer(chosen: false);
   }
 
   Future<void> _toggleAudioShare() async {

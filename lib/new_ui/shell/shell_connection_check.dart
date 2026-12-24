@@ -51,6 +51,7 @@ String connectionFailureText(
   ConnectionAttemptReason reason,
 ) => switch (reason) {
   ConnectionAttemptReason.peerRejected => l10n.pairingRejectedByPeer,
+  ConnectionAttemptReason.pairingExpired => l10n.pairingExpired,
   ConnectionAttemptReason.protocolMismatch => l10n.pairingUpgradeRequired,
   ConnectionAttemptReason.localUpgradeRequired => l10n.localUpgradeRequired,
   _ => connectionDiagnosticText(

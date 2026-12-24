@@ -42,6 +42,7 @@ import 'package:whisper/new_ui/paste_island/paste_island_app.dart';
 import 'package:whisper/new_ui/paste_island/paste_island_host.dart';
 import 'package:whisper/new_ui/tray/tray_host.dart';
 import 'package:whisper/new_ui/tray/tray_model.dart';
+import 'package:whisper/new_ui/shell/shell_connect.dart';
 import 'package:whisper/new_ui/shell/shell_connection_check.dart';
 import 'package:whisper/page/conversation_drafts.dart';
 import 'package:whisper/new_ui/tray/tray_panel.dart';
@@ -86,7 +87,6 @@ import 'package:whisper/state/chat_session_list.dart';
 import 'package:whisper/state/device_list_rules.dart';
 import 'package:whisper/state/connection_diagnostic.dart';
 import 'package:whisper/state/connection_coordinator.dart';
-import 'package:whisper/state/connection_attempt.dart';
 import 'package:whisper/state/discovery_identity.dart';
 import 'package:whisper/state/lan_discovery_service.dart';
 import 'package:whisper/state/desktop_quick_send_inbox.dart';
@@ -97,7 +97,7 @@ export 'package:whisper/state/lan_discovery_service.dart'
         DiscoveryEventState,
         buildWhisperServiceName;
 import 'package:whisper/state/notification_app_registry.dart';
-import 'package:whisper/state/peer_endpoint.dart';
+import 'package:whisper/state/peer_connect_flow.dart';
 import 'package:whisper/state/connection_models.dart';
 import 'package:whisper/state/pairing_invite.dart';
 import 'package:whisper/state/pairing_request.dart';
@@ -112,7 +112,6 @@ import 'package:whisper/remote_files/fs_placement.dart';
 import 'package:whisper/remote_files/mount/remote_mounts.dart';
 import 'package:whisper/widget/server_start_failure_dialog.dart';
 import 'package:whisper/widget/quick_send_chooser.dart';
-import 'package:whisper/widget/glass_dialog.dart';
 import 'package:whisper/widget/pairing_dialog.dart';
 import 'package:window_manager/window_manager.dart';
 import '../helper/local.dart';
@@ -260,13 +259,10 @@ class _DeviceListScreen extends State<DeviceListScreen>
     apply: (asset) => trayManager.setIcon(asset, iconSize: 18),
   );
   final AppShutdownCoordinator _shutdownCoordinator = AppShutdownCoordinator();
-  final ConnectionAttemptTracker _connectionAttempts =
-      ConnectionAttemptTracker();
   List<ChatSessionItem> _sessionItems = const [];
   bool _isDesktopSearchExpanded = false;
 
   String? _selectedDesktopPeerId;
-  String? _pendingAutoConnectPeerId;
   Future<void>? _desktopShutdownFuture;
   bool _isDestroyingWindow = false;
   bool _androidSystemShareTargetsLoaded = false;
@@ -579,7 +575,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
     _webRequests.detach();
     // 在这里执行一些清理操作，比如取消订阅、关闭流、释放资源等
     WidgetsBinding.instance.removeObserver(this);
-    _connectionAttempts.cancelAll();
+    PeerConnectFlow.shared.cancelAll();
     unawaited(_lanDiscovery.stopAll());
     _windowsTrayIcon.stop();
     trayManager.removeListener(this);
@@ -2882,10 +2878,9 @@ class _DeviceListScreen extends State<DeviceListScreen>
       }
       final invite = result.invite;
       if (invite != null) {
-        await _connectServerInternal(
+        await _connectTo(
           invite.host,
           invite.port,
-          manual: true,
           peerId: invite.peerId,
           publicKeyHash: invite.publicKeyHash,
         );
@@ -2894,7 +2889,8 @@ class _DeviceListScreen extends State<DeviceListScreen>
       }
     } on PairingInviteFormatException catch (error) {
       if (mounted) {
-        _showConnectionDiagnosticStage(
+        showConnectionFailure(
+          context,
           error.reason == PairingInviteError.invalidHost
               ? ConnectionDiagnosticStage.wifi
               : ConnectionDiagnosticStage.address,
@@ -2902,7 +2898,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
       }
     } on Object {
       if (mounted) {
-        _showConnectionDiagnosticStage(ConnectionDiagnosticStage.service);
+        showConnectionFailure(context, ConnectionDiagnosticStage.service);
       }
     } finally {
       if (identical(_activePairingQrController, qrController)) {
@@ -2946,7 +2942,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
   }
 
   Future<void> _removeDevice(String uid) async {
-    _connectionAttempts.cancel('peer:$uid');
+    PeerConnectFlow.shared.cancel(uid);
     ComposerDrafts.shared.forget(uid);
     await socketManager.deletePeer(uid);
     if (!mounted) {
@@ -2964,230 +2960,42 @@ class _DeviceListScreen extends State<DeviceListScreen>
     await _refreshDevice();
   }
 
-  String _connectionDiagnosticDescription(ConnectionDiagnosticStage stage) =>
-      connectionDiagnosticText(AppLocalizations.of(context)!, stage);
-
-  void _showConnectionDiagnosticStage(
-    ConnectionDiagnosticStage stage, {
-    Future<void> Function()? onRetry,
-    String? description,
-  }) {
-    final l10n = AppLocalizations.of(context)!;
-    showWhisperDialog<void>(
-      context,
-      builder: (dialogContext) => WhisperGlassDialog(
-        constraints: const BoxConstraints(
-          minWidth: 300,
-          maxWidth: 440,
-          maxHeight: 620,
-        ),
-        title: Row(
-          children: <Widget>[
-            Icon(
-              stage == ConnectionDiagnosticStage.identity
-                  ? Icons.shield_outlined
-                  : Icons.wifi_find_rounded,
-              color: Theme.of(dialogContext).colorScheme.error,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                l10n.connectionDiagnosticTitle,
-                style: Theme.of(
-                  dialogContext,
-                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-        content: Text(description ?? _connectionDiagnosticDescription(stage)),
-        actions: <Widget>[
-          WhisperDialogButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            label: l10n.cancel,
-          ),
-          if (onRetry != null)
-            WhisperDialogButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-                unawaited(onRetry());
-              },
-              label: l10n.retry,
-              prominent: true,
-            ),
-        ],
-      ),
-    );
-  }
-
   void _connectServer(
     String host,
     int port, {
-    String? peerId,
-    String? publicKeyHash,
-  }) async {
-    await _connectServerInternal(
-      host,
-      port,
-      manual: true,
-      peerId: peerId,
-      publicKeyHash: publicKeyHash,
-    );
-  }
+    String peerId = '',
+    String publicKeyHash = '',
+  }) => unawaited(
+    _connectTo(host, port, peerId: peerId, publicKeyHash: publicKeyHash),
+  );
 
-  Future<void> _connectServerInternal(
+  Future<void> _connectTo(
     String host,
     int port, {
-    required bool manual,
-    String? peerId,
-    String? publicKeyHash,
+    String peerId = '',
+    String publicKeyHash = '',
   }) async {
     if (await isLocalhost(host)) {
-      if (publicKeyHash?.isNotEmpty == true) {
-        if (mounted) {
-          _showConnectionDiagnosticStage(ConnectionDiagnosticStage.address);
-        }
-        return;
-      }
-      await _openSelfNotes();
-      return;
-    }
-    if (manual && peerId != null) {
-      await ConnectionCoordinator().markManualSelection(peerId);
-    }
-    if (!manual && peerId != null) {
-      // Its row says 正在连接 while an attempt is running: see the socket manager.
-      _pendingAutoConnectPeerId = peerId;
-      try {
-        socketManager.scheduleReconnect(peerId, host, port);
-      } on ArgumentError {
-        ConnectionCoordinator().markDisconnected(peerId: peerId);
-        _pendingAutoConnectPeerId = null;
+      if (publicKeyHash.isEmpty) {
+        await _openSelfNotes();
+      } else if (mounted) {
+        showConnectionFailure(context, ConnectionDiagnosticStage.address);
       }
       return;
     }
-    if (peerId != null) {
-      ConnectionCoordinator().markConnecting(peerId);
-      _pendingAutoConnectPeerId = peerId;
-    }
-    final targetKey = peerId?.isNotEmpty == true
-        ? 'peer:$peerId'
-        : 'endpoint:${host.trim()}:$port';
-    final attemptGeneration = _connectionAttempts.begin(targetKey);
-    try {
-      ConnectionAttemptResult result;
-      try {
-        final endpoint = PeerEndpoint(host: host, port: port);
-        final candidates = peerId != null && peerId.isNotEmpty
-            ? _lanDiscovery.candidateEndpointsFor(peerId, primary: endpoint)
-            : <PeerEndpoint>[endpoint];
-        result = await socketManager.connectToServer(
-          ConnectionAttemptRequest(
-            requestId: '$targetKey:$attemptGeneration',
-            endpoint: candidates.first,
-            fallbackEndpoints: candidates.skip(1).toList(growable: false),
-            expectedPeerId: peerId ?? '',
-            expectedPublicKeyHash: publicKeyHash ?? '',
-            mode: ConnectionAttemptMode.interactive,
-          ),
-        );
-      } on ArgumentError {
-        result = ConnectionAttemptResult.networkFailure(
-          requestId: '$targetKey:$attemptGeneration',
-          reason: ConnectionAttemptReason.invalidEndpoint,
-        );
-      }
-      if (!mounted ||
-          !_connectionAttempts.isCurrent(targetKey, attemptGeneration)) {
-        return;
-      }
-      if (result.isAuthenticated &&
-          socketManager.isCurrentConnectionGeneration(
-            result.peerId,
-            result.generation,
-          )) {
-        final connectedDevice = await db.fetchDevice(result.peerId);
-        if (!mounted ||
-            !_connectionAttempts.isCurrent(targetKey, attemptGeneration) ||
-            connectedDevice == null ||
-            !socketManager.isCurrentConnectionGeneration(
-              result.peerId,
-              result.generation,
-            )) {
-          return;
-        }
-        try {
-          final working = PeerEndpoint(
-            host: connectedDevice.host,
-            port: connectedDevice.port,
-          );
-          _lanDiscovery.rememberWorkingEndpoint(result.peerId, working);
-          ConnectionCoordinator().rememberWorkingEndpoint(result.peerId, working);
-        } on ArgumentError {
-          // Ignore non-routable stored endpoints.
-        }
-        ConnectionCoordinator().markConnected(connectedDevice);
-        _pendingAutoConnectPeerId = null;
-        await _refreshDevice();
-        if (!mounted ||
-            !_connectionAttempts.isCurrent(targetKey, attemptGeneration)) {
-          return;
-        }
-        _shellShowDevice(connectedDevice.uid);
-        return;
-      }
-      final localizations = AppLocalizations.of(context);
-      if (result.reason == ConnectionAttemptReason.duplicateRequest) {
-        // 同 peer 已有连接尝试在途:复位方法开头预置的 connecting 状态——
-        // 挡路的在途尝试若以 cancelled/networkFailure 收场,不会有任何
-        // 路径清理该状态,设备行会永久转圈。随后仅轻提示,不弹失败对话框;
-        // 在途尝试成功时 markConnected 会自行恢复状态。
-        if (peerId != null) {
-          ConnectionCoordinator().markDisconnected(peerId: peerId);
-        }
-        if (_pendingAutoConnectPeerId == peerId) {
-          _pendingAutoConnectPeerId = null;
-        }
-        if (manual) {
-          showAppToast(
-            localizations?.connectAlreadyInProgress ??
-                'Connection already in progress',
-          );
-        }
-        return;
-      }
-      final diagnostic = ConnectionDiagnostic.fromReason(result.reason);
-      final displayMessage = connectionFailureText(
-        localizations!,
-        result.reason,
-      );
-      ConnectionCoordinator().markDisconnected(
-        peerId: peerId,
-        error: displayMessage,
-      );
-      if (_pendingAutoConnectPeerId == peerId) {
-        _pendingAutoConnectPeerId = null;
-      }
-      if (manual && result.status != ConnectionAttemptStatus.cancelled) {
-        _showConnectionDiagnosticStage(
-          diagnostic.stage,
-          description: displayMessage,
-          onRetry:
-              diagnostic.stage == ConnectionDiagnosticStage.identity ||
-                  diagnostic.stage == ConnectionDiagnosticStage.version
-              ? null
-              : () => _connectServerInternal(
-                  host,
-                  port,
-                  manual: true,
-                  peerId: peerId,
-                  publicKeyHash: publicKeyHash,
-                ),
-        );
-      }
-    } finally {
-      _connectionAttempts.complete(targetKey, attemptGeneration);
-    }
+    if (!mounted) return;
+    final connected = await connectWithFeedback(
+      context,
+      host: host,
+      port: port,
+      peerId: peerId,
+      publicKeyHash: publicKeyHash,
+      onRetry: () =>
+          _connectTo(host, port, peerId: peerId, publicKeyHash: publicKeyHash),
+    );
+    if (connected == null || !mounted) return;
+    await _refreshDevice();
+    if (mounted) _shellShowDevice(connected.uid);
   }
 
   Future<void> _attemptAutoConnect() async {
@@ -3196,12 +3004,18 @@ class _DeviceListScreen extends State<DeviceListScreen>
     if (candidate == null) {
       return;
     }
-    await _connectServerInternal(
-      candidate.host,
-      candidate.port,
-      manual: false,
-      peerId: candidate.peerId,
-    );
+    if (await isLocalhost(candidate.host)) return;
+    try {
+      // Its row says 正在连接 while an attempt is running: see the socket
+      // manager.
+      socketManager.scheduleReconnect(
+        candidate.peerId,
+        candidate.host,
+        candidate.port,
+      );
+    } on ArgumentError {
+      ConnectionCoordinator().markDisconnected(peerId: candidate.peerId);
+    }
   }
 
   Future<void> _startServer({port}) async {
@@ -3340,7 +3154,6 @@ class _DeviceListScreen extends State<DeviceListScreen>
     }
     await db.upsertDevice(deviceData);
     ConnectionCoordinator().markConnected(deviceData);
-    _pendingAutoConnectPeerId = null;
     await _refreshDevice();
     if (!mounted) {
       return;
@@ -3372,13 +3185,11 @@ class _DeviceListScreen extends State<DeviceListScreen>
     if (previouslyConnected.isEmpty && stillConnected.isEmpty) {
       coordinator.markDisconnected();
     }
-    _pendingAutoConnectPeerId = null;
     _refreshDevice();
   }
 
   @override
   void onConnect() {
-    _pendingAutoConnectPeerId = null;
     _refreshDevice();
   }
 

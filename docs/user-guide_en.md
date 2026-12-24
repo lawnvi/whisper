@@ -30,6 +30,8 @@ If the other device is not listed, connect with a QR code or an address:
 
 The QR code carries both the LAN address and the device identity, so there is no extra password. The default service port is `10002` and can be changed under "Server Port" in Settings. The keyboard, mouse and sound also use the ports next to it; for firewalls that open ports one by one, see [Can't find or connect to a device](troubleshooting_en.md#cant-find-or-connect-to-a-device) in troubleshooting.
 
+When a connection fails, Whisper says why, for example that the other device isn't running Whisper or a firewall is in the way; where trying again can help, select "Retry". Connecting from the device list and from a conversation works the same: both try each address the device was last seen at.
+
 On Linux, discovery depends on Avahi. On networks that block mDNS / Bonjour, connecting by IP is more reliable.
 
 When a firewall, a VPN or a hotspot stops other devices from connecting in to one device, connect from that device instead. Once connected, sound, keyboard and mouse, and window flow work too: when Whisper can't get in, that device connects out instead.
