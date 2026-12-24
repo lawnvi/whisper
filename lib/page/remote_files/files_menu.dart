@@ -640,7 +640,7 @@ class _Row extends StatelessWidget {
                   item.shortcut!,
                   style: TextStyle(
                     color: highlighted ? Radix.whiteA10 : secondary,
-                    fontSize: 12.5,
+                    fontSize: const WhisperType(touch: false).note,
                   ),
                 ),
               if (item.children != null)
@@ -719,7 +719,10 @@ class _TouchRowState extends State<_TouchRow> {
                 item.label,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: widget.fg, fontSize: 16.5),
+                style: TextStyle(
+                  color: widget.fg,
+                  fontSize: const WhisperType(touch: true).body,
+                ),
               ),
             ),
             if (item.icon != null)

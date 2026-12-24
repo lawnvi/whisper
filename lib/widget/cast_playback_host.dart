@@ -1,4 +1,3 @@
-import 'package:whisper/theme/radix_colors.dart';
 import 'package:whisper/new_ui/shell/shell_requests.dart';
 import 'dart:async';
 
@@ -12,6 +11,8 @@ import 'package:whisper/cast_receiver/upnp.dart' show timeText;
 import 'package:whisper/helper/toast.dart';
 import 'package:whisper/l10n/app_localizations.dart';
 import 'package:whisper/theme/app_theme.dart';
+import 'package:whisper/helper/helper.dart' show isDesktop;
+import 'package:whisper/theme/whisper_ui.dart';
 
 /// Keeps the main navigation mounted while playback is shown in a child window.
 class CastPlaybackHost extends StatelessWidget {
@@ -306,8 +307,10 @@ class _CastPlaybackViewState extends State<CastPlaybackView>
                                       : l10n.castReceiverTitle,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 14,
+                                  style: TextStyle(
+                                    fontSize: WhisperType(
+                                      touch: !isDesktop(),
+                                    ).body,
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
@@ -348,10 +351,10 @@ class _CastPlaybackViewState extends State<CastPlaybackView>
     final volume = (state['volume'] as num).toDouble();
     final failed = state['error'] != '';
     final controller = player.videoController;
-    const numbers = TextStyle(
-      fontSize: 12,
+    final numbers = TextStyle(
+      fontSize: WhisperType(touch: !isDesktop()).note,
       color: Radix.whiteA9,
-      fontFeatures: [FontFeature.tabularFigures()],
+      fontFeatures: const [FontFeature.tabularFigures()],
     );
     return Container(
       decoration: const BoxDecoration(

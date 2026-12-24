@@ -8,10 +8,10 @@
 1769 lib/new_ui/files/phone_files.dart
 2773 lib/page/conversation.dart
 2181 lib/page/deviceList.dart
-2211 lib/page/remote_files/files_desktop.dart
+2214 lib/page/remote_files/files_desktop.dart
 1495 lib/page/remote_files/files_model.dart
-1363 lib/page/settings.dart
-1257 lib/page/window_stream/flow_window_viewer_page.dart
+1369 lib/page/settings.dart
+1258 lib/page/window_stream/flow_window_viewer_page.dart
 1188 lib/remote_files/mount/cloud_files_windows.dart
 1270 lib/remote_files/mount/mount_tree.dart
 1475 lib/remote_input/mobile_control_screen.dart
@@ -24,7 +24,7 @@
 1811 lib/socket/svrmanager.dart
 1303 lib/state/desktop_quick_send_inbox.dart
 2199 lib/theme/whisper_ui.dart
-2002 lib/widget/media_message_preview.dart
+2009 lib/widget/media_message_preview.dart
 1355 lib/window_stream/remote/remote_peer_source.dart
 1378 lib/window_stream/remote/window_stream_host.dart
 1355 lib/window_stream/window_stream_coordinator.dart

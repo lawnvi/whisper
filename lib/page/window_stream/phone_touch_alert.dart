@@ -1,4 +1,3 @@
-import 'package:whisper/theme/radix_colors.dart';
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
@@ -10,6 +9,8 @@ import '../../l10n/app_localizations.dart';
 import '../../window_stream/android/agent/android_agent_source.dart';
 import '../../window_stream/window_stream_coordinator.dart';
 import 'flow_space_theme.dart';
+import 'package:whisper/helper/helper.dart' show isDesktop;
+import 'package:whisper/theme/whisper_ui.dart';
 
 /// Tells the desktop user when a phone's own screen stopped taking touches
 /// because of a page streaming left behind, and offers to close that page.
@@ -114,6 +115,7 @@ class _PhoneTouchAlertHostState extends State<PhoneTouchAlertHost> {
   }
 
   Widget _card(BuildContext context, PhoneTouchAlert alert) {
+    final type = WhisperType(touch: !isDesktop());
     final l10n = AppLocalizations.of(context)!;
     final colors = FlowSpaceColors.of(context);
     return ConstrainedBox(
@@ -138,7 +140,7 @@ class _PhoneTouchAlertHostState extends State<PhoneTouchAlertHost> {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: colors.label,
-                  fontSize: 18,
+                  fontSize: type.head,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -148,7 +150,7 @@ class _PhoneTouchAlertHostState extends State<PhoneTouchAlertHost> {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: colors.secondaryLabel,
-                  fontSize: 14,
+                  fontSize: type.note,
                   height: 1.4,
                 ),
               ),

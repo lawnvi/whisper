@@ -1,4 +1,3 @@
-import 'package:whisper/theme/radix_colors.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -26,6 +25,8 @@ import 'viewer/viewer_keyboard.dart';
 import 'viewer/viewer_loading.dart';
 import 'viewer/viewer_pointer_input.dart';
 import 'viewer/viewer_settle.dart';
+import 'package:whisper/helper/helper.dart' show isDesktop;
+import 'package:whisper/theme/whisper_ui.dart';
 
 /// Shows one streamed window full screen on a phone or tablet (iPhone and
 /// iPad; Android shows Mac windows in an activity of its own with the same
@@ -1091,9 +1092,9 @@ class _FlowWindowViewerPageState extends State<FlowWindowViewerPage>
                     Text(
                       text,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: Colors.white,
-                        fontSize: 16,
+                        fontSize: WhisperType(touch: !isDesktop()).head,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

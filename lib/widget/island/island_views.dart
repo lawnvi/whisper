@@ -1,4 +1,3 @@
-import 'package:whisper/theme/radix_colors.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -6,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../page/window_stream/flow_space_theme.dart';
+import 'package:whisper/theme/whisper_ui.dart';
 
 /// The island's colours: it is black in light and dark alike.
 abstract final class IslandColors {
@@ -22,43 +22,48 @@ abstract final class IslandColors {
 }
 
 abstract final class IslandText {
-  static const compactTitle = TextStyle(
+  static const _type = WhisperType(touch: true);
+
+  static final compactTitle = TextStyle(
     color: IslandColors.white,
-    fontSize: 13,
+    fontSize: _type.note,
     fontWeight: FontWeight.w600,
   );
 
   static TextStyle compactFigure(Color color) => TextStyle(
     color: color,
-    fontSize: 12.5,
+    fontSize: _type.note,
     fontWeight: FontWeight.w600,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 
-  static const title = TextStyle(
+  static final title = TextStyle(
     color: IslandColors.white,
-    fontSize: 15,
+    fontSize: _type.note,
     fontWeight: FontWeight.w600,
     letterSpacing: -0.2,
   );
 
-  static final subtitle = TextStyle(color: IslandColors.dim, fontSize: 12.5);
+  static final subtitle = TextStyle(
+    color: IslandColors.dim,
+    fontSize: _type.tiny,
+  );
 
   static final figures = TextStyle(
     color: IslandColors.dim,
-    fontSize: 12,
+    fontSize: _type.tiny,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 
-  static const rowTitle = TextStyle(
+  static final rowTitle = TextStyle(
     color: IslandColors.white,
-    fontSize: 13,
+    fontSize: _type.note,
     fontWeight: FontWeight.w600,
   );
 
   static final rowStatus = TextStyle(
     color: IslandColors.dim,
-    fontSize: 12,
+    fontSize: _type.tiny,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 }
@@ -603,7 +608,7 @@ class IslandCapsuleButton extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: foreground,
-              fontSize: 15,
+              fontSize: const WhisperType(touch: true).note,
               fontWeight: FontWeight.w600,
             ),
           ),

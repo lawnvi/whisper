@@ -1,4 +1,3 @@
-import 'package:whisper/theme/radix_colors.dart';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
@@ -7,6 +6,8 @@ import 'package:flutter/services.dart';
 
 import '../../../window_stream/remote/remote_peer_source.dart';
 import '../flow_space_theme.dart';
+import 'package:whisper/helper/helper.dart' show isDesktop;
+import 'package:whisper/theme/whisper_ui.dart';
 
 /// One button of the viewer's floating capsule.
 class ViewerChromeButton extends StatelessWidget {
@@ -190,9 +191,9 @@ class ViewerComposingChip extends StatelessWidget {
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Colors.white,
-                    fontSize: 16,
+                    fontSize: WhisperType(touch: !isDesktop()).body,
                     decoration: TextDecoration.underline,
                     decorationColor: Radix.whiteA9,
                   ),
@@ -247,13 +248,17 @@ class _ViewerTextScaleRulerState extends State<ViewerTextScaleRuler> {
 
   @override
   Widget build(BuildContext context) {
+    final type = WhisperType(touch: !isDesktop());
     const steps = RemoteViewport.steps;
     return ViewerGlass(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('A', style: TextStyle(color: Colors.white, fontSize: 13)),
+          Text(
+            'A',
+            style: TextStyle(color: Colors.white, fontSize: type.note),
+          ),
           const SizedBox(width: 12),
           SizedBox(
             width: 180,
@@ -311,11 +316,11 @@ class _ViewerTextScaleRulerState extends State<ViewerTextScaleRuler> {
             ),
           ),
           const SizedBox(width: 12),
-          const Text(
+          Text(
             'A',
             style: TextStyle(
               color: Colors.white,
-              fontSize: 20,
+              fontSize: type.title,
               fontWeight: FontWeight.w600,
             ),
           ),

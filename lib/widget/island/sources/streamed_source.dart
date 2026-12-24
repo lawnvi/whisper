@@ -9,6 +9,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../device_glyph.dart';
 import '../island_activity.dart';
 import '../island_views.dart';
+import 'package:whisper/theme/whisper_ui.dart';
 
 /// This phone's apps shown, and usable, on another device (a desktop
 /// streaming them over adb). The window-stream agent reports to the app's
@@ -302,7 +303,9 @@ class _Count extends StatelessWidget {
       child: Text(
         '$windows',
         textAlign: TextAlign.center,
-        style: IslandText.compactFigure(tint).copyWith(fontSize: 12),
+        style: IslandText.compactFigure(
+          tint,
+        ).copyWith(fontSize: const WhisperType(touch: true).tiny),
       ),
     );
   }

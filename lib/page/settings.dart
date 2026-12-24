@@ -1252,7 +1252,13 @@ class _ClientSettingsScreenState extends State<ClientSettingsScreen> {
         icon: Icon(feature.icon, color: palette.ink2),
         trailing: reason == null
             ? Icon(Icons.chevron_right_rounded, color: palette.ink2)
-            : Text(reason, style: TextStyle(fontSize: 13, color: palette.ink2)),
+            : Text(
+                reason,
+                style: TextStyle(
+                  fontSize: WhisperType(touch: !isDesktop()).note,
+                  color: palette.ink2,
+                ),
+              ),
         onTap: reason == null ? feature.onOpen : null,
       ),
     );
@@ -1336,7 +1342,7 @@ class _DeviceSettingTile extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontSize: 16,
+                      fontSize: WhisperType(touch: !isDesktop()).body,
                       height: 1.5,
                       letterSpacing: 0,
                       color: colorScheme.onSurface,

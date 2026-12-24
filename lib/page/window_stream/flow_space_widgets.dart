@@ -3,6 +3,8 @@ import 'package:flutter/cupertino.dart';
 import '../../widget/device_glyph.dart';
 import '../../window_stream/core/window_stream_models.dart';
 import 'flow_space_theme.dart';
+import 'package:whisper/helper/helper.dart' show isDesktop;
+import 'package:whisper/theme/whisper_ui.dart';
 
 /// [tablet]: the device said it is one (`DeviceFormFactors`); show it with
 /// [DeviceGlyph], which stands the tablet upright.
@@ -36,6 +38,7 @@ class FlowEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final type = WhisperType(touch: !isDesktop());
     final colors = FlowSpaceColors.of(context);
     return Center(
       child: Padding(
@@ -55,7 +58,7 @@ class FlowEmptyState extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: colors.label,
-                  fontSize: 17,
+                  fontSize: type.head,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -66,7 +69,7 @@ class FlowEmptyState extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: colors.secondaryLabel,
-                    fontSize: 13,
+                    fontSize: type.note,
                     height: 1.45,
                   ),
                 ),
@@ -81,8 +84,8 @@ class FlowEmptyState extends StatelessWidget {
                   onPressed: onAction,
                   child: Text(
                     actionLabel!,
-                    style: const TextStyle(
-                      fontSize: 14,
+                    style: TextStyle(
+                      fontSize: type.body,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

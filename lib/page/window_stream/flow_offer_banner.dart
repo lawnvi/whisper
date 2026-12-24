@@ -1,4 +1,3 @@
-import 'package:whisper/theme/radix_colors.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -21,6 +20,8 @@ import '../../window_stream/window_stream_coordinator.dart';
 import 'flow_open.dart';
 import 'flow_space_theme.dart';
 import 'flow_space_widgets.dart';
+import 'package:whisper/helper/helper.dart' show isDesktop;
+import 'package:whisper/theme/whisper_ui.dart';
 
 export '../../widget/island/island_host.dart' show IslandHost;
 
@@ -292,6 +293,7 @@ class OfferPresenter extends IslandPresenter {
 
   @override
   Widget featured(BuildContext context, IslandControls controls) {
+    final type = WhisperType(touch: !isDesktop());
     final l10n = AppLocalizations.of(context)!;
     final picture = offer.thumbnail;
     const dim = Radix.whiteA8;
@@ -325,7 +327,7 @@ class OfferPresenter extends IslandPresenter {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: dim,
-                                fontSize: 12.5,
+                                fontSize: type.note,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -337,9 +339,9 @@ class OfferPresenter extends IslandPresenter {
                         _title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: Colors.white,
-                          fontSize: 16.5,
+                          fontSize: type.head,
                           fontWeight: FontWeight.w600,
                           letterSpacing: -0.2,
                         ),

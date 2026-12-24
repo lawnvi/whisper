@@ -761,13 +761,17 @@ class _FlowSpacePageState extends State<FlowSpacePage> {
   };
 
   Widget _buildSearchField(BuildContext context) {
+    final type = WhisperType(touch: !isDesktop());
     final colors = FlowSpaceColors.of(context);
     return CupertinoSearchTextField(
       controller: _searchController,
       placeholder: l10n.windowStreamSearchApps,
       onChanged: (value) => setState(() => _query = value),
-      style: TextStyle(color: colors.label, fontSize: 14.5),
-      placeholderStyle: TextStyle(color: colors.secondaryLabel, fontSize: 14.5),
+      style: TextStyle(color: colors.label, fontSize: type.body),
+      placeholderStyle: TextStyle(
+        color: colors.secondaryLabel,
+        fontSize: type.body,
+      ),
       backgroundColor: colors.dark ? Radix.whiteA2 : Radix.blackA1,
       borderRadius: BorderRadius.circular(19),
       padding: const EdgeInsetsDirectional.fromSTEB(6, 9, 12, 9),

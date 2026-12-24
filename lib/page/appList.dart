@@ -405,6 +405,7 @@ class AppListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final type = WhisperType(touch: !isDesktop());
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Semantics(
       container: true,
@@ -429,7 +430,7 @@ class AppListTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: type.body,
                         color: isDark ? Radix.whiteA9 : Radix.blackA11,
                         decoration: TextDecoration.none,
                       ),
@@ -439,8 +440,8 @@ class AppListTile extends StatelessWidget {
                       _appSubtitle(app),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
+                      style: TextStyle(
+                        fontSize: type.note,
                         color: Radix.slate9,
                         decoration: TextDecoration.none,
                       ),

@@ -611,7 +611,11 @@ Future<void> showShellLinkDetail(
               ),
               child: SelectableText(
                 url,
-                style: TextStyle(fontSize: 12, height: 1.4, color: c.ink),
+                style: TextStyle(
+                  fontSize: WhisperSizes.code,
+                  height: 1.4,
+                  color: c.ink,
+                ),
               ),
             ),
             const SizedBox(height: 14),

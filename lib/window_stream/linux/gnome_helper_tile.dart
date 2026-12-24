@@ -129,7 +129,9 @@ class _GnomeHelperTileState extends State<GnomeHelperTile>
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.titleMedium?.copyWith(
-                                    fontSize: 16,
+                                    fontSize: const WhisperType(
+                                      touch: false,
+                                    ).body,
                                     height: 1.5,
                                     letterSpacing: 0,
                                     color: theme.colorScheme.onSurface,
@@ -142,7 +144,9 @@ class _GnomeHelperTileState extends State<GnomeHelperTile>
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.bodySmall?.copyWith(
-                                    fontSize: 13,
+                                    fontSize: const WhisperType(
+                                      touch: false,
+                                    ).note,
                                     height: 1.5,
                                     letterSpacing: 0,
                                     color: palette.ink2,
@@ -223,7 +227,7 @@ class GnomeHelperStatus extends StatelessWidget {
             controller.checked ? _stateLabel(context, state) : '',
             key: ValueKey<GnomeShellHelperState>(state),
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontSize: 14,
+              fontSize: const WhisperType(touch: false).note,
               letterSpacing: 0,
               color: palette.ink2,
             ),

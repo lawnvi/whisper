@@ -164,6 +164,7 @@ class _ConnectionCheckSheetState extends State<ConnectionCheckSheet> {
                   label: labels[step]!,
                   trailing: _StepMark(
                     state: report?.states[step] ?? ConnectionCheckState.waiting,
+                    type: type,
                     detail: switch (step) {
                       ConnectionCheckStep.service when report?.reach != null =>
                         '${report!.reach!.inMilliseconds} ms',
@@ -224,8 +225,9 @@ class _ConnectionCheckSheetState extends State<ConnectionCheckSheet> {
 }
 
 class _StepMark extends StatelessWidget {
-  const _StepMark({required this.state, this.detail});
+  const _StepMark({required this.type, required this.state, this.detail});
 
+  final WhisperType type;
   final ConnectionCheckState state;
   final String? detail;
 
@@ -250,7 +252,7 @@ class _StepMark extends StatelessWidget {
       ),
       ConnectionCheckState.idle || ConnectionCheckState.waiting => Text(
         '—',
-        style: TextStyle(fontSize: 13, color: c.ink3),
+        style: TextStyle(fontSize: type.note, color: c.ink3),
       ),
     };
     return Row(
@@ -260,7 +262,7 @@ class _StepMark extends StatelessWidget {
           Text(
             text,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: type.note,
               color: c.ink2,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),

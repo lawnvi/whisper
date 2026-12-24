@@ -8,6 +8,7 @@ import '../../../remote_files/fs_copies.dart';
 import '../island_activity.dart';
 import '../island_home.dart';
 import '../island_views.dart';
+import 'package:whisper/theme/whisper_ui.dart';
 
 /// Where the file manager can show more about a copy, while it is open:
 /// the list of transfers and the folder a finished copy went to. The page
@@ -242,9 +243,9 @@ class CopyPresenter extends IslandPresenter {
                     children: [
                       Text(
                         l10n.remoteFilesCopyShowAll,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: IslandColors.blue,
-                          fontSize: 12.5,
+                          fontSize: const WhisperType(touch: true).note,
                           fontWeight: FontWeight.w600,
                         ),
                       ),

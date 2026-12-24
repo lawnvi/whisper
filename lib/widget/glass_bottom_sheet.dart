@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:whisper/widget/frosted_modal_route.dart';
 import 'package:whisper/widget/glass_dialog.dart';
+import 'package:whisper/helper/helper.dart' show isDesktop;
 
 const Duration whisperBottomSheetEnterDuration = Duration(milliseconds: 280);
 const Duration whisperBottomSheetExitDuration = Duration(milliseconds: 200);
@@ -184,7 +185,9 @@ class WhisperGlassActionSheet extends StatelessWidget {
                                   textAlign: TextAlign.center,
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: palette.ink2,
-                                    fontSize: 13,
+                                    fontSize: WhisperType(
+                                      touch: !isDesktop(),
+                                    ).note,
                                     fontWeight: FontWeight.w600,
                                   ),
                                   child: Center(child: title),

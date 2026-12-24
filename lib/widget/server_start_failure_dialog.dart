@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:whisper/l10n/app_localizations.dart';
 import 'package:whisper/state/server_start_failure.dart';
 import 'package:whisper/widget/glass_dialog.dart';
+import 'package:whisper/helper/helper.dart' show isDesktop;
 
 enum ServerStartRecovery { retry, settings }
 
@@ -35,7 +36,7 @@ Future<ServerStartRecovery?> showServerStartFailureDialog(
         actionsOverflowButtonSpacing: 4,
         titleTextStyle: theme.textTheme.titleMedium?.copyWith(
           color: theme.colorScheme.onSurface,
-          fontSize: 18,
+          fontSize: WhisperType(touch: !isDesktop()).head,
           fontWeight: FontWeight.w600,
         ),
         contentTextStyle: theme.textTheme.bodyMedium?.copyWith(

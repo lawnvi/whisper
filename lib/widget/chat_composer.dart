@@ -529,6 +529,7 @@ class ChatComposer extends StatelessWidget {
   }
 
   Widget _buildClipboardFilesPreview(BuildContext context) {
+    final type = WhisperType(touch: !isDesktop());
     final colorScheme = Theme.of(context).colorScheme;
     final palette = context.wc;
     final files = pendingClipboardFiles;
@@ -577,14 +578,14 @@ class ChatComposer extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: colorScheme.onSurface,
-                    fontSize: 13,
+                    fontSize: type.body,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   '$countLabel · ${formatSize(totalSize)}',
-                  style: TextStyle(color: palette.ink2, fontSize: 12),
+                  style: TextStyle(color: palette.ink2, fontSize: type.note),
                 ),
               ],
             ),

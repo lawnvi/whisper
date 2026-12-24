@@ -597,11 +597,11 @@ class _SizeLabel extends StatelessWidget {
       widthFactor: 1,
       child: Text(
         '${size.width.round()} × ${size.height.round()}',
-        style: const TextStyle(
+        style: TextStyle(
           color: Radix.white,
-          fontSize: 12,
+          fontSize: const WhisperType(touch: false).note,
           fontWeight: FontWeight.w500,
-          fontFeatures: [ui.FontFeature.tabularFigures()],
+          fontFeatures: const [ui.FontFeature.tabularFigures()],
         ),
       ),
     ),

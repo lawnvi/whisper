@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'glass_dialog.dart';
+import 'package:whisper/helper/helper.dart' show isDesktop;
 
 class InputDialogField {
   const InputDialogField({
@@ -211,6 +212,7 @@ class _ValidatedInputDialogState extends State<_ValidatedInputDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final type = WhisperType(touch: !isDesktop());
     final colorScheme = Theme.of(context).colorScheme;
     final palette = context.wc;
     return CallbackShortcuts(
@@ -231,7 +233,7 @@ class _ValidatedInputDialogState extends State<_ValidatedInputDialog> {
           widget.title,
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontSize: 20,
+            fontSize: type.title,
             height: 1.3,
             fontWeight: FontWeight.w600,
           ),
@@ -273,7 +275,7 @@ class _ValidatedInputDialogState extends State<_ValidatedInputDialog> {
                   ),
                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                     color: colorScheme.onSurface,
-                    fontSize: 17,
+                    fontSize: type.body,
                     height: 1.4,
                   ),
                   placeholderStyle: TextStyle(color: palette.ink2),
@@ -297,7 +299,7 @@ class _ValidatedInputDialogState extends State<_ValidatedInputDialog> {
                   const SizedBox(height: 8),
                   Text(
                     error,
-                    style: TextStyle(color: palette.bad, fontSize: 12),
+                    style: TextStyle(color: palette.bad, fontSize: type.note),
                   ),
                 ],
               ],

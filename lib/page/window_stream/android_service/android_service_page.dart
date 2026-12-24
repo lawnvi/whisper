@@ -16,6 +16,9 @@ import 'android_service_controller.dart';
 /// that pairs with the phone's own Wireless debugging, and start/stop. Lets
 /// this phone's apps flow to trusted computers even when none of them has
 /// adb. Built from the settings page's own grouped rows.
+/// Only Android has this page.
+const _type = WhisperType(touch: true);
+
 class AndroidWindowServicePage extends StatefulWidget {
   const AndroidWindowServicePage({super.key, this.controller});
 
@@ -169,7 +172,7 @@ class _AndroidWindowServicePageState extends State<AndroidWindowServicePage>
   Widget _section(String? title, List<Widget> rows, {String? footer}) {
     final palette = context.wc;
     final caption = Theme.of(context).textTheme.labelMedium?.copyWith(
-      fontSize: 13,
+      fontSize: _type.note,
       height: 1.4,
       letterSpacing: 0,
       color: palette.ink2,
@@ -264,7 +267,7 @@ class _AndroidWindowServicePageState extends State<AndroidWindowServicePage>
                 label,
                 style: TextStyle(
                   color: color,
-                  fontSize: 16,
+                  fontSize: _type.body,
                   height: 1.5,
                   fontWeight: FontWeight.w600,
                 ),
@@ -331,7 +334,7 @@ class _AndroidWindowServicePageState extends State<AndroidWindowServicePage>
         '$number',
         style: TextStyle(
           color: palette.ink2,
-          fontSize: 12,
+          fontSize: _type.tiny,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -372,7 +375,7 @@ class _AndroidWindowServicePageState extends State<AndroidWindowServicePage>
                   : _s.androidWindowServicePair,
               style: TextStyle(
                 color: ready ? palette.accentText : palette.ink2,
-                fontSize: 15,
+                fontSize: _type.body,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -435,7 +438,7 @@ class _AndroidWindowServicePageState extends State<AndroidWindowServicePage>
                           Text(
                             title,
                             style: textTheme.titleMedium?.copyWith(
-                              fontSize: 16,
+                              fontSize: _type.body,
                               height: 1.5,
                               letterSpacing: 0,
                               color: colors.onSurface,
@@ -448,7 +451,7 @@ class _AndroidWindowServicePageState extends State<AndroidWindowServicePage>
                             maxLines: lines,
                             overflow: TextOverflow.ellipsis,
                             style: textTheme.bodySmall?.copyWith(
-                              fontSize: 13,
+                              fontSize: _type.note,
                               height: 1.5,
                               letterSpacing: 0,
                               color: palette.ink2,

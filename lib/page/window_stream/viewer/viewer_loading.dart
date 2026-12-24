@@ -1,10 +1,11 @@
-import 'package:whisper/theme/radix_colors.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../flow_space_theme.dart';
+import 'package:whisper/helper/helper.dart' show isDesktop;
+import 'package:whisper/theme/whisper_ui.dart';
 
 /// How long the placeholder and the live picture take to swap.
 const viewerCrossfade = Duration(milliseconds: 180);
@@ -118,11 +119,13 @@ class ViewerLoadingStage extends StatelessWidget {
                               child: Text(
                                 slowText!,
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   color: Colors.white,
-                                  fontSize: 15,
+                                  fontSize: WhisperType(
+                                    touch: !isDesktop(),
+                                  ).body,
                                   fontWeight: FontWeight.w500,
-                                  shadows: [
+                                  shadows: const [
                                     Shadow(color: Radix.blackA8, blurRadius: 8),
                                   ],
                                 ),

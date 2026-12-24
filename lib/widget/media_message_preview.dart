@@ -526,9 +526,7 @@ class _AdaptiveVisualMediaFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final room = constraints.hasBoundedWidth
-            ? constraints.maxWidth
-            : 300.0;
+        final room = constraints.hasBoundedWidth ? constraints.maxWidth : 300.0;
         final limit = maxWidth;
         final size = mediaPreviewSizeFor(
           maxWidth: limit == null ? room : math.min(room, limit),
@@ -640,7 +638,7 @@ class _TransferStateOverlay extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: failed ? palette.bad : Colors.white,
-                      fontSize: 13,
+                      fontSize: WhisperType(touch: !isDesktop()).note,
                       fontWeight: FontWeight.w600,
                       fontFeatures: const [FontFeature.tabularFigures()],
                       shadows: const [
@@ -871,16 +869,19 @@ class _VideoAttachmentPreviewState extends State<_VideoAttachmentPreview> {
                 widget.status,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 11),
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: WhisperType(touch: !isDesktop()).tiny,
+                ),
               ),
             ),
             if (thumbnail != null && thumbnail.duration > Duration.zero)
               Text(
                 _formatDuration(thumbnail.duration),
-                style: const TextStyle(
+                style: TextStyle(
                   color: Colors.white,
-                  fontSize: 11,
-                  fontFeatures: [FontFeature.tabularFigures()],
+                  fontSize: WhisperType(touch: !isDesktop()).tiny,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
           ],
@@ -911,6 +912,7 @@ class _AudioTransferPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final type = WhisperType(touch: !isDesktop());
     final colorScheme = Theme.of(context).colorScheme;
     final palette = context.wc;
     final unavailable =
@@ -963,10 +965,10 @@ class _AudioTransferPreview extends StatelessWidget {
               ),
       ),
     );
-    return SizedBox(
+    return Container(
       key: const ValueKey<String>('audio-message-card'),
       width: 240,
-      height: 72,
+      constraints: const BoxConstraints(minHeight: 72),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
         child: Row(
@@ -985,7 +987,7 @@ class _AudioTransferPreview extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: colorScheme.onSurface,
-                      fontSize: 14,
+                      fontSize: type.body,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -999,7 +1001,7 @@ class _AudioTransferPreview extends StatelessWidget {
                       color: failed
                           ? palette.bad
                           : colorScheme.onSurfaceVariant,
-                      fontSize: 12,
+                      fontSize: type.note,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
@@ -1243,6 +1245,7 @@ class _AudioMessagePlayerState extends State<AudioMessagePlayer> {
   }
 
   Widget _buildCompactAudioCard(BuildContext context) {
+    final type = WhisperType(touch: !isDesktop());
     final colorScheme = Theme.of(context).colorScheme;
     final metadata = audioMessageMetaFor(
       status: widget.status,
@@ -1267,10 +1270,10 @@ class _AudioMessagePlayerState extends State<AudioMessagePlayer> {
             color: colorScheme.primary,
             size: 26,
           );
-    return SizedBox(
+    return Container(
       key: const ValueKey<String>('audio-message-card'),
       width: 240,
-      height: 72,
+      constraints: const BoxConstraints(minHeight: 72),
       child: Tooltip(
         message: _playbackTooltip(context),
         child: Material(
@@ -1309,7 +1312,7 @@ class _AudioMessagePlayerState extends State<AudioMessagePlayer> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: colorScheme.onSurface,
-                              fontSize: 14,
+                              fontSize: type.body,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -1321,7 +1324,7 @@ class _AudioMessagePlayerState extends State<AudioMessagePlayer> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: colorScheme.onSurfaceVariant,
-                              fontSize: 12,
+                              fontSize: type.note,
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
                               ],
@@ -1341,6 +1344,7 @@ class _AudioMessagePlayerState extends State<AudioMessagePlayer> {
   }
 
   Widget _buildDetailedPlayer(BuildContext context) {
+    final type = WhisperType(touch: !isDesktop());
     final colorScheme = Theme.of(context).colorScheme;
     final palette = context.wc;
     final progress = _duration.inMilliseconds == 0
@@ -1400,7 +1404,7 @@ class _AudioMessagePlayerState extends State<AudioMessagePlayer> {
                         timeline,
                         style: TextStyle(
                           color: palette.ink2,
-                          fontSize: 11,
+                          fontSize: type.tiny,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
@@ -1412,7 +1416,10 @@ class _AudioMessagePlayerState extends State<AudioMessagePlayer> {
                           widget.status,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: palette.ink2, fontSize: 11),
+                          style: TextStyle(
+                            color: palette.ink2,
+                            fontSize: type.tiny,
+                          ),
                         ),
                       ),
                   ],

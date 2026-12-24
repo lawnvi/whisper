@@ -1,4 +1,3 @@
-import 'package:whisper/theme/radix_colors.dart';
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
@@ -6,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../clipboard/clipboard_ledger.dart';
-import '../../helper/helper.dart' show copyToClipboard;
+import '../../helper/helper.dart' show copyToClipboard, isDesktop;
 import '../../l10n/app_localizations.dart';
 import '../../remote_files/fs_host_files.dart' show FsEntry;
 import '../../share_links/share_link_store.dart';
@@ -17,6 +16,7 @@ import 'files_confirm.dart';
 import 'files_icons.dart';
 import 'files_menu.dart';
 import 'files_share_sheet.dart';
+import 'package:whisper/theme/whisper_ui.dart';
 
 /// The share links on this device and the file server behind them, laid
 /// out like an iOS settings page: the server's switch and addresses in
@@ -176,7 +176,7 @@ class _Header extends StatelessWidget {
         title,
         style: TextStyle(
           color: FlowSpaceColors.of(context).secondaryLabel,
-          fontSize: 13,
+          fontSize: WhisperType(touch: !isDesktop()).note,
           fontWeight: FontWeight.w500,
         ),
       ),
@@ -259,6 +259,7 @@ class _ServiceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final type = WhisperType(touch: !isDesktop());
     final text = AppLocalizations.of(context)!;
     final colors = FlowSpaceColors.of(context);
     final state = store.serverState;
@@ -300,7 +301,7 @@ class _ServiceRow extends StatelessWidget {
                 children: [
                   Text(
                     text.shareLinksService,
-                    style: TextStyle(color: colors.label, fontSize: 15.5),
+                    style: TextStyle(color: colors.label, fontSize: type.body),
                   ),
                   const SizedBox(height: 2),
                   Row(
@@ -316,7 +317,7 @@ class _ServiceRow extends StatelessWidget {
                           status,
                           style: TextStyle(
                             color: colors.secondaryLabel,
-                            fontSize: 12.5,
+                            fontSize: type.note,
                           ),
                         ),
                       ),
@@ -330,7 +331,7 @@ class _ServiceRow extends StatelessWidget {
                               text.retry,
                               style: TextStyle(
                                 color: _accent(colors),
-                                fontSize: 12.5,
+                                fontSize: type.note,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -376,7 +377,13 @@ class _AddressRow extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(62, 12, 16, 12),
       child: Row(
         children: [
-          Text(label, style: TextStyle(color: colors.label, fontSize: 15)),
+          Text(
+            label,
+            style: TextStyle(
+              color: colors.label,
+              fontSize: WhisperType(touch: !isDesktop()).body,
+            ),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: SelectableText(
@@ -385,7 +392,7 @@ class _AddressRow extends StatelessWidget {
               textAlign: TextAlign.end,
               style: _mono.copyWith(
                 color: colors.secondaryLabel,
-                fontSize: 13.5,
+                fontSize: WhisperSizes.code,
               ),
             ),
           ),
@@ -498,6 +505,7 @@ class _LinkRowState extends State<_LinkRow> {
 
   @override
   Widget build(BuildContext context) {
+    final type = WhisperType(touch: !isDesktop());
     final text = AppLocalizations.of(context)!;
     final colors = FlowSpaceColors.of(context);
     final (dot, status) = shareLinkStatus(text, store, link);
@@ -555,7 +563,7 @@ class _LinkRowState extends State<_LinkRow> {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: colors.label,
-                                  fontSize: 15.5,
+                                  fontSize: type.body,
                                 ),
                               ),
                             ),
@@ -577,7 +585,7 @@ class _LinkRowState extends State<_LinkRow> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: colors.secondaryLabel,
-                            fontSize: 12.5,
+                            fontSize: type.note,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
@@ -596,7 +604,7 @@ class _LinkRowState extends State<_LinkRow> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: colors.secondaryLabel,
-                      fontSize: 14,
+                      fontSize: type.note,
                     ),
                   ),
                 ),

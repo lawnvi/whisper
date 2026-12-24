@@ -1141,7 +1141,10 @@ class _FinderViewState extends State<FinderView> {
                 controller.query.isEmpty
                     ? l10n.remoteFilesEmptyFolder
                     : l10n.remoteFilesNoResults(controller.query),
-                style: TextStyle(color: colors.tertiaryLabel, fontSize: 13),
+                style: TextStyle(
+                  color: colors.tertiaryLabel,
+                  fontSize: WhisperType(touch: !isDesktop()).body,
+                ),
               ),
             );
     } else {
@@ -1803,7 +1806,7 @@ class _IconTileState extends State<_IconTile> {
             width: 100,
             child: _RenameField(
               entry: entry,
-              fontSize: 12,
+              fontSize: WhisperType(touch: !isDesktop()).note,
               center: true,
               onDone: (name) => widget.onRenamed(entry, name),
             ),
@@ -1825,7 +1828,7 @@ class _IconTileState extends State<_IconTile> {
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: active ? Colors.white : colors.label,
-                fontSize: 12,
+                fontSize: WhisperType(touch: !isDesktop()).note,
                 height: 1.25,
               ),
             ),
@@ -2154,9 +2157,9 @@ class _DragFeedback extends StatelessWidget {
                     ),
                     child: Text(
                       '$count',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: Colors.white,
-                        fontSize: 12,
+                        fontSize: WhisperType(touch: !isDesktop()).tiny,
                         fontWeight: FontWeight.w700,
                       ),
                     ),

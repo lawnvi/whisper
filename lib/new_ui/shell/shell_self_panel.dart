@@ -98,7 +98,7 @@ class _ShellSelfPanelState extends State<ShellSelfPanel> {
         value,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 12, color: c.ink2),
+        style: TextStyle(fontSize: WhisperSizes.code, color: c.ink2),
       ),
     );
     if (_web) {
