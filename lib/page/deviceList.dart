@@ -40,8 +40,10 @@ import 'package:whisper/new_ui/paste_island/paste_island_host.dart';
 import 'package:whisper/new_ui/shell/shell_connect.dart';
 import 'package:whisper/new_ui/shell/shell_connection_check.dart';
 import 'package:whisper/page/conversation_drafts.dart';
+import 'package:whisper/page/device_list/desktop_quick_send_flow.dart';
 import 'package:whisper/page/device_list/device_tray.dart';
 import 'package:whisper/page/device_list/device_tray_view.dart';
+import 'package:whisper/page/device_list/quick_send_targets.dart';
 import 'package:whisper/theme/whisper_icons.dart';
 import 'package:whisper/theme/whisper_ui.dart'
     show WhisperPageRoute, WhisperTheme;
@@ -54,7 +56,6 @@ import 'package:whisper/helper/transfer_failure_message.dart';
 import 'package:flutter_notification_listener_plus/flutter_notification_listener_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:whisper/clipboard/clipboard_sync_coordinator.dart';
-import 'package:whisper/helper/desktop_quick_send_hotkey.dart';
 import 'package:whisper/helper/remote_input_lock_hotkey.dart';
 import 'package:whisper/helper/desktop_window_attention.dart';
 import 'package:whisper/helper/file.dart';
@@ -80,7 +81,6 @@ import 'package:whisper/state/connection_diagnostic.dart';
 import 'package:whisper/state/connection_coordinator.dart';
 import 'package:whisper/state/discovery_identity.dart';
 import 'package:whisper/state/lan_discovery_service.dart';
-import 'package:whisper/state/desktop_quick_send_inbox.dart';
 
 export 'package:whisper/state/lan_discovery_service.dart'
     show
@@ -98,7 +98,6 @@ import 'package:whisper/socket/peer_socket_session.dart';
 import 'package:whisper/widget/app_dialogs.dart' as app_dialogs;
 import 'package:whisper/widget/socket_error_dialog.dart';
 import 'package:whisper/widget/context_menu_region.dart';
-import 'package:whisper/widget/desktop_quick_send_dialog.dart';
 import 'package:whisper/remote_files/fs_placement.dart';
 import 'package:whisper/remote_files/mount/remote_mounts.dart';
 import 'package:whisper/widget/server_start_failure_dialog.dart';
@@ -210,10 +209,16 @@ class _DeviceListScreen extends State<DeviceListScreen>
       RemoteInputWorkspaceCoordinator.shared;
   final AndroidSystemShareInbox _androidSystemShareInbox =
       AndroidSystemShareInbox.shared;
-  final DesktopQuickSendInbox _desktopQuickSendInbox =
-      DesktopQuickSendInbox.shared;
   late final AndroidSystemShareRouter _androidSystemShareRouter;
-  late final DesktopQuickSendHotKeyController _desktopQuickSendHotKey;
+  late final QuickSendTargets _quickSendTargets = QuickSendTargets(
+    devices: () => devices,
+    isTrusted: _isTrustedDevice,
+  );
+  late final DesktopQuickSendFlow _quickSend = DesktopQuickSendFlow(
+    context: () => mounted ? context : null,
+    targets: _quickSendTargets,
+    selectedPeerId: () => _selectedDesktopPeerId,
+  );
   DeviceData? device;
 
   final DeviceListServerStart _serverStart = DeviceListServerStart();
@@ -247,14 +252,9 @@ class _DeviceListScreen extends State<DeviceListScreen>
   late final DeviceTray _tray = DeviceTray(
     view: _trayView,
     actions: () => _shellActions,
-    sendClipboard: () => _desktopQuickSendHotKey.captureClipboard(
-      revealWindow: revealDesktopWindowForAttention,
-    ),
-    sendClipboardTo: _traySendClipboard,
-    sendFiles: (paths) async {
-      await _desktopQuickSendInbox.addSystemShare(filePaths: paths);
-      await revealDesktopWindowForAttention();
-    },
+    sendClipboard: _quickSend.sendClipboard,
+    sendClipboardTo: _quickSend.sendClipboardTo,
+    sendFiles: _quickSend.sendFiles,
     quit: _shutdownAndDestroyWindow,
   );
   final AppShutdownCoordinator _shutdownCoordinator = AppShutdownCoordinator();
@@ -264,18 +264,10 @@ class _DeviceListScreen extends State<DeviceListScreen>
   String? _selectedDesktopPeerId;
   Future<void>? _desktopShutdownFuture;
   bool _isDestroyingWindow = false;
-  bool _androidSystemShareTargetsLoaded = false;
   bool _androidSystemShareSheetVisible = false;
   bool _androidSystemSharePresentationScheduled = false;
   bool _androidSystemShareRetrying = false;
   final Set<String> _deferredAndroidSystemShareEventIds = <String>{};
-  bool _desktopQuickSendTargetsLoaded = false;
-  // Connected, trusted devices; open quick send pickers follow it live.
-  final ValueNotifier<List<QuickSendTarget>> _quickSendTargets =
-      ValueNotifier<List<QuickSendTarget>>(const <QuickSendTarget>[]);
-  bool _desktopQuickSendDialogVisible = false;
-  bool _desktopQuickSendPresentationScheduled = false;
-  String? _lastPresentedDesktopQuickSendDraftId;
   PairingQrDialogController? _activePairingQrController;
 
   @override
@@ -315,7 +307,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
       _androidSystemShareRouter = AndroidSystemShareRouter(
         inbox: _androidSystemShareInbox,
         isConnected: socketManager.isConnectedTo,
-        trustedIdentityHashFor: _trustedDeviceIdentityHash,
+        trustedIdentityHashFor: _quickSendTargets.identityHashFor,
         sendText: _sendAndroidSystemShareText,
         sendItem: _sendAndroidSystemShareItem,
       );
@@ -337,19 +329,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
       _remoteInputCoordinator.platform.configureLocalPasteHandler(
         _prepareLocalWorkspaceClipboardPaste,
       );
-      _desktopQuickSendHotKey = DesktopQuickSendHotKeyController(
-        inbox: _desktopQuickSendInbox,
-      );
-      unawaited(
-        _desktopQuickSendInbox.setClipboardCaptureHandler((nativeEntryId) {
-          return _desktopQuickSendHotKey.captureClipboard(
-            revealWindow: revealDesktopWindowForAttention,
-            nativeEntryId: nativeEntryId,
-          );
-        }),
-      );
-      _desktopQuickSendInbox.addListener(_handleDesktopQuickSendChanged);
-      unawaited(_initializeDesktopQuickSend());
+      _quickSend.start();
       RemoteInputLockHotKey.shared.start();
     }
     _clipboardChanges = ClipboardSyncCoordinator.shared.changes.listen(
@@ -532,9 +512,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
       _androidSystemShareInbox.removeListener(_handleAndroidSystemShareChanged);
     }
     if (isDesktop()) {
-      _desktopQuickSendInbox.removeListener(_handleDesktopQuickSendChanged);
-      unawaited(_desktopQuickSendInbox.setClipboardCaptureHandler(null));
-      unawaited(_desktopQuickSendHotKey.unregister());
+      _quickSend.stop();
       unawaited(RemoteInputLockHotKey.shared.stop());
     }
     _desktopSearchController.dispose();
@@ -613,211 +591,10 @@ class _DeviceListScreen extends State<DeviceListScreen>
     }
   }
 
-  Future<void> _initializeDesktopQuickSend() async {
-    await _desktopQuickSendInbox.initialize();
-    final shouldPresent = _desktopQuickSendInbox.takePresentationRequest();
-    if (!shouldPresent && _desktopQuickSendInbox.hasPendingDrafts) {
-      _lastPresentedDesktopQuickSendDraftId =
-          _desktopQuickSendInbox.drafts.last.id;
-    }
-    _showPendingDesktopQuickSendRejection();
-    final registered = await _desktopQuickSendHotKey.register(
-      revealWindow: revealDesktopWindowForAttention,
-    );
-    if (mounted) {
-      if (!registered) {
-        showAppToast(
-          AppLocalizations.of(context)!.desktopQuickSendShortcutUnavailable,
-          tone: AppToastTone.warning,
-        );
-      }
-      _scheduleDesktopQuickSendPresentation();
-    }
-  }
-
-  void _handleDesktopQuickSendChanged() {
-    if (!mounted) {
-      return;
-    }
-    _showPendingDesktopQuickSendRejection();
-    setState(() {});
-    _scheduleDesktopQuickSendPresentation();
-  }
-
-  void _showPendingDesktopQuickSendRejection() {
-    if (!mounted) {
-      return;
-    }
-    final rejection = _desktopQuickSendInbox.takePendingRejection();
-    if (rejection == null) {
-      return;
-    }
-    final l10n = AppLocalizations.of(context)!;
-    final message = switch (rejection.reason) {
-      DesktopQuickSendRejectionReason.draftLimitExceeded =>
-        l10n.desktopQuickSendDraftLimit,
-      DesktopQuickSendRejectionReason.fileLimitExceeded =>
-        l10n.desktopQuickSendFileLimit,
-      DesktopQuickSendRejectionReason.textLimitExceeded =>
-        l10n.desktopQuickSendTextLimit,
-      DesktopQuickSendRejectionReason.pathLimitExceeded ||
-      DesktopQuickSendRejectionReason.invalidPath =>
-        l10n.desktopQuickSendInvalidPath,
-      DesktopQuickSendRejectionReason.clipboardSnapshotUnavailable =>
-        l10n.desktopQuickSendClipboardSnapshotUnavailable,
-    };
-    showAppToast(message, tone: AppToastTone.warning);
-    unawaited(_desktopQuickSendInbox.acknowledgePresentedRejection());
-  }
-
-  void _scheduleDesktopQuickSendPresentation({bool force = false}) {
-    // Sending from the tray panel: the device is chosen already.
-    if (_traySending) return;
-    if (!isDesktop() ||
-        !mounted ||
-        !_desktopQuickSendTargetsLoaded ||
-        _desktopQuickSendPresentationScheduled ||
-        _desktopQuickSendDialogVisible ||
-        _desktopQuickSendInbox.isSending ||
-        !_desktopQuickSendInbox.hasPendingDrafts) {
-      return;
-    }
-    final latestId = _desktopQuickSendInbox.drafts.last.id;
-    if (!force && latestId == _lastPresentedDesktopQuickSendDraftId) {
-      return;
-    }
-    _desktopQuickSendPresentationScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _desktopQuickSendPresentationScheduled = false;
-      if (mounted) {
-        unawaited(_presentDesktopQuickSend(force: force));
-      }
-    });
-  }
-
   bool _isTrustedDevice(DeviceData candidate) {
     return ConnectionCoordinator().peer(candidate.uid)?.locallyTrusted ??
         (candidate.auth && candidate.identityPublicKey.isNotEmpty);
   }
-
-  String? _trustedDeviceIdentityHash(String peerId) =>
-      trustedDeviceIdentityHash(
-        devices: devices,
-        peerId: peerId,
-        isLocallyTrusted: _isTrustedDevice,
-      );
-
-  List<QuickSendTarget> _connectedQuickSendTargets() =>
-      connectedQuickSendTargets(
-        devices: devices,
-        isConnected: socketManager.isConnectedTo,
-        trustedIdentityHashFor: _trustedDeviceIdentityHash,
-      );
-
-  Future<void> _presentDesktopQuickSend({bool force = false}) async {
-    if (!mounted ||
-        _desktopQuickSendDialogVisible ||
-        _desktopQuickSendInbox.isSending ||
-        !_desktopQuickSendInbox.hasPendingDrafts) {
-      return;
-    }
-    final latestId = _desktopQuickSendInbox.drafts.last.id;
-    if (!force && latestId == _lastPresentedDesktopQuickSendDraftId) {
-      return;
-    }
-    _lastPresentedDesktopQuickSendDraftId = latestId;
-    _desktopQuickSendDialogVisible = true;
-    String? peerId;
-    try {
-      _quickSendTargets.value = _connectedQuickSendTargets();
-      peerId = await showDesktopQuickSendDialog(
-        context,
-        drafts: _desktopQuickSendInbox.drafts,
-        targets: _quickSendTargets,
-        initialPeerId:
-            _desktopQuickSendInbox.drafts.first.preferredTargetPeerId ??
-            _selectedDesktopPeerId,
-      );
-    } finally {
-      _desktopQuickSendDialogVisible = false;
-    }
-    if (!mounted || peerId == null) {
-      _scheduleDesktopQuickSendPresentation();
-      return;
-    }
-    await _sendDesktopQuickSend(peerId);
-    _scheduleDesktopQuickSendPresentation();
-  }
-
-  Future<void> _sendDesktopQuickSend(String peerId) async {
-    final l10n = AppLocalizations.of(context)!;
-    if (!_connectedQuickSendTargets().any(
-      (candidate) => candidate.id == peerId,
-    )) {
-      showAppToast(
-        l10n.desktopQuickSendFailedRetained,
-        tone: AppToastTone.error,
-      );
-      return;
-    }
-    try {
-      final result = await _desktopQuickSendInbox.sendPendingTo(
-        peerId: peerId,
-        trustedIdentityHashFor: _trustedDeviceIdentityHash,
-        sendText: (targetPeerId, draftId, pinnedHash, text) =>
-            socketManager.sendQuickTextToAcknowledged(
-              targetPeerId,
-              text,
-              source: 'desktop-quick-send',
-              intentId: jsonEncode(<String>[draftId, pinnedHash]),
-              expectedPublicKeyHash: pinnedHash,
-            ),
-        sendFile: _sendDesktopQuickSendFile,
-      );
-      if (!mounted) {
-        return;
-      }
-      final (message, tone) = switch (result.outcome) {
-        DesktopQuickSendOutcome.completed => (
-          l10n.desktopQuickSendSent,
-          AppToastTone.success,
-        ),
-        DesktopQuickSendOutcome.targetConflict => (
-          l10n.desktopQuickSendTargetConflict,
-          AppToastTone.warning,
-        ),
-        DesktopQuickSendOutcome.targetIdentityInvalid => (
-          l10n.desktopQuickSendTargetNeedsReselection,
-          AppToastTone.warning,
-        ),
-        DesktopQuickSendOutcome.retained => (
-          l10n.desktopQuickSendFailedRetained,
-          AppToastTone.error,
-        ),
-      };
-      showAppToast(message, tone: tone);
-    } on Object {
-      if (mounted) {
-        showAppToast(
-          l10n.desktopQuickSendFailedRetained,
-          tone: AppToastTone.error,
-        );
-      }
-    }
-  }
-
-  Future<bool> _sendDesktopQuickSendFile(
-    String peerId,
-    String fileIntentId,
-    String pinnedPublicKeyHash,
-    String path,
-  ) => socketManager.sendQuickFileToDurably(
-    peerId,
-    path,
-    source: 'desktop-quick-send-file',
-    intentId: fileIntentId,
-    expectedPublicKeyHash: pinnedPublicKeyHash,
-  );
 
   void _handleAndroidSystemShareChanged() {
     if (mounted) {
@@ -863,7 +640,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
         ?.targetPublicKeyHash;
     if (pinnedHash == null ||
         pinnedHash.isEmpty ||
-        _trustedDeviceIdentityHash(peerId) != pinnedHash) {
+        _quickSendTargets.identityHashFor(peerId) != pinnedHash) {
       return false;
     }
     var size = item.size;
@@ -905,7 +682,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
         ?.targetPublicKeyHash;
     if (pinnedHash == null ||
         pinnedHash.isEmpty ||
-        _trustedDeviceIdentityHash(peerId) != pinnedHash) {
+        _quickSendTargets.identityHashFor(peerId) != pinnedHash) {
       return false;
     }
     return socketManager.sendQuickTextToAcknowledged(
@@ -920,7 +697,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
   void _scheduleAndroidSystemSharePresentation() {
     if (!Platform.isAndroid ||
         !mounted ||
-        !_androidSystemShareTargetsLoaded ||
+        !_quickSendTargets.loaded ||
         _androidSystemSharePresentationScheduled) {
       return;
     }
@@ -1002,7 +779,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
   Future<String?> _showAndroidSystemShareTargetSheet(
     AndroidSystemShareEvent event,
   ) {
-    _quickSendTargets.value = _connectedQuickSendTargets();
+    _quickSendTargets.refresh();
     return showQuickSendSheet(
       context,
       items: <QuickSendItem>[
@@ -1421,17 +1198,15 @@ class _DeviceListScreen extends State<DeviceListScreen>
       devices = newArr;
       _sessionItems = sessions;
       _selectedDesktopPeerId = selectedPeerId;
-      _androidSystemShareTargetsLoaded = true;
-      _desktopQuickSendTargetsLoaded = true;
     });
-    _quickSendTargets.value = _connectedQuickSendTargets();
+    _quickSendTargets.refresh();
 
     if (Platform.isAndroid) {
       _scheduleAndroidSystemSharePresentation();
       unawaited(_retryConnectedAndroidSystemShares());
     }
     if (isDesktop()) {
-      _scheduleDesktopQuickSendPresentation();
+      _quickSend.present();
     }
 
     if (localProfileUpdate) {
@@ -1490,7 +1265,6 @@ class _DeviceListScreen extends State<DeviceListScreen>
     return '';
   }
 
-  bool _traySending = false;
 
   DeviceTrayView? _trayView() => !mounted
       ? null
@@ -1502,19 +1276,6 @@ class _DeviceListScreen extends State<DeviceListScreen>
           sessions: _sessionItems,
           transfers: _shellTransfers.values,
         );
-
-  /// One click sends: no chooser, the device has been picked.
-  Future<void> _traySendClipboard(String peerId) async {
-    _traySending = true;
-    try {
-      final result = await _desktopQuickSendHotKey.captureClipboard(
-        revealWindow: () async {},
-      );
-      if (result.isAccepted) await _sendDesktopQuickSend(peerId);
-    } finally {
-      _traySending = false;
-    }
-  }
 
   // ---- The redesigned shell. Everything it does comes from here. ----
 
