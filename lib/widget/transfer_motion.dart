@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:whisper/helper/byte_size.dart';
 import 'package:whisper/model/file_transfer.dart';
 import 'package:whisper/state/transfer_progress.dart';
 import 'package:whisper/state/transfer_speed_meter.dart';
@@ -278,40 +277,6 @@ class TransferMotionScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(TransferMotionScope old) => values != old.values;
-}
-
-/// Speed over whole percent, right-aligned, as a page header shows the
-/// transfer under way: text that changes once a second and with the whole
-/// number, not on every frame.
-class TransferFigures extends StatelessWidget {
-  const TransferFigures({super.key, required this.style});
-
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context) {
-    final motion = TransferMotionScope.maybeOf(context);
-    if (motion == null) return const SizedBox.shrink();
-    return ListenableBuilder(
-      listenable: Listenable.merge([motion.percent, motion.speed]),
-      builder: (context, _) {
-        final speed = motion.speed.value;
-        return Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              speed == null || speed <= 0
-                  ? ''
-                  : '${formatSize(speed.round())}/s',
-              style: style,
-            ),
-            Text('${motion.percent.value}%', style: style),
-          ],
-        );
-      },
-    );
-  }
 }
 
 /// [value] as it moves under a [TransferMotion], or as given: for an

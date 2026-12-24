@@ -347,12 +347,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get trust => '自动接受连接';
 
   @override
-  String get writeClipboard => '写入剪贴板';
-
-  @override
-  String get deleteDevice => '删除设备';
-
-  @override
   String get serverPortTitle => '服务端口';
 
   @override
@@ -667,25 +661,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get audioSharePlaybackPreparing => '播放端：正在准备播放共享声音';
 
   @override
-  String get audioShareCaptureActiveStop => '采集端：正在共享本机声音，点击停止';
-
-  @override
-  String get audioSharePlaybackActiveStop => '播放端：正在作为扬声器播放，点击停止';
-
-  @override
-  String get audioShareStart => '把本机声音共享给对方';
-
-  @override
   String get remoteInputScrollMultiplierTitle => '滚轮速度';
 
   @override
   String get audioShareUnsupportedCapture => '当前设备不支持系统音频采集';
-
-  @override
-  String get audioGroupSelectSinks => '选择播放设备';
-
-  @override
-  String get audioGroupStart => '开始同步播放';
 
   @override
   String get audioGroupRoleStereo => '立体声';
@@ -698,9 +677,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get audioGroupRoleMono => '单声道';
-
-  @override
-  String get audioGroupSelectAtLeastOne => '至少选择一台播放设备';
 
   @override
   String get audioGroupSyncCalibrating => '正在估算同步';
@@ -720,48 +696,13 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get remoteInputSourceConnecting => '键鼠共享：正在连接对方';
-
-  @override
-  String get remoteInputSinkConnecting => '键鼠共享：正在准备接收控制';
-
-  @override
-  String get remoteInputEdgeActiveStop => '键鼠共享：边缘穿越已启用，点击停止';
-
-  @override
-  String get remoteInputSourceActiveStop => '键鼠共享：正在控制对方，点击停止';
-
-  @override
-  String get remoteInputSinkActiveStop => '键鼠共享：正在接收控制，点击停止';
-
-  @override
-  String get remoteInputStart => '启用键鼠共享';
-
-  @override
   String get remoteInputStopCurrentFirst => '请先停止当前键鼠共享会话';
-
-  @override
-  String get remoteInputLocalUnsupported => '当前设备不支持键鼠共享';
 
   @override
   String get remoteInputPeerUnsupported => '当前连接设备不支持键鼠共享';
 
   @override
   String get remoteInputRequiresMutualTrust => '键鼠共享需要两台设备已配对';
-
-  @override
-  String get remoteInputPeerMustTrustThisDevice => '对方还没有信任本机，请先在对方设备上信任本机';
-
-  @override
-  String get remoteInputLayoutRequired => '请先把对方屏幕拖到本机屏幕边缘';
-
-  @override
-  String get remoteInputEnabledMoveToEdge => '键鼠共享已开启，移到屏幕边缘开始控制对方';
-
-  @override
-  String remoteInputFailed(String error) {
-    return '键鼠共享失败：$error';
-  }
 
   @override
   String get remoteInputWorkspaceStop => '停止';
@@ -834,12 +775,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get validationNicknameTooLong => '昵称不能超过 64 个字符';
 
   @override
-  String get settingsSectionPermissionsSharing => '权限与共享';
-
-  @override
-  String get settingsSectionPermissionsSharingDesc => '剪贴板、信任、音频和键鼠权限';
-
-  @override
   String currentVersion(String version) {
     return '当前版本 $version';
   }
@@ -901,9 +836,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get notificationForwardingUpdateFailed => '无法更新通知转发，请重试';
-
-  @override
-  String get dangerousActions => '危险操作';
 
   @override
   String get pairingNewDeviceTitle => '配对新设备';
@@ -975,12 +907,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pairingEncryptionNotice => '配对后，文本、文件、剪贴板和控制数据均端到端加密';
-
-  @override
-  String get e2eeTrustedConnection => '端到端加密 · 可信设备';
-
-  @override
-  String get e2eeEncryptedConnection => '端到端加密连接';
 
   @override
   String get transferAssistantTitle => '搜索聊天记录';
@@ -1533,9 +1459,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get windowStreamNoApps => '未读取到应用';
 
   @override
-  String get windowStreamSpaceTitle => '流转';
-
-  @override
   String get windowStreamPause => '暂停';
 
   @override
@@ -1914,9 +1837,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get deviceDetailsTitle => '设备详情';
-
-  @override
-  String get deviceFeaturesSection => '功能';
 
   @override
   String get deviceFeatureNeedsConnection => '连接后可用';
@@ -2466,9 +2386,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get windowStreamShareSetting => '允许查看和操作本机窗口';
 
   @override
-  String get deviceFilesAlwaysAllowed => '始终允许浏览我共享的目录';
-
-  @override
   String deviceMountHere(String device) {
     return '挂载 $device 共享的目录';
   }
@@ -2614,9 +2531,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String remoteFilesNotAsked(String device) {
     return '浏览 $device 共享的目录需要对方允许';
   }
-
-  @override
-  String get deviceFilesAllowChanges => '允许修改我共享的目录';
 
   @override
   String remoteFilesReadOnlyHost(String device) {

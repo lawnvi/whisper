@@ -169,18 +169,3 @@ class _WhisperAnimatedRevealState extends State<WhisperAnimatedReveal>
     ),
   );
 }
-
-class ConnectionStatusDot extends StatelessWidget {
-  const ConnectionStatusDot({super.key, required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => AnimatedContainer(
-    duration: whisperMotionDuration(context),
-    curve: Curves.easeOutCubic,
-    width: 8,
-    height: 8,
-    decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-  );
-}

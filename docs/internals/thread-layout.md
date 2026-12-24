@@ -40,7 +40,7 @@
 
 - `WsSvrManager.dispatchTransfer` 先把每个 `TransferSnapshot` 交给 `TransferProgress`（`lib/state/transfer_progress.dart`），再发给各页面。页面用 `changesShape` 判断：只有状态、最终路径、大小或错误变了才 `setState`，字节数的变化不重建页面。
 - 显示进度的地方套一个 `TransferMotion`（`lib/widget/transfer_motion.dart`），它听 `TransferProgress`，算出平滑的进度（`ProgressMotion`），经 `TransferMotionScope` 交给下面的进度条、进度环和文字。它不按屏幕刷新率走，每走 0.3% 更新一次，最多每秒 25 次：按刷新率走时每帧都要重画整个窗口，绘制线程从 17% 涨到 50%。
-- 用到它的：会话页的文件卡片、图片视频和音频卡片上的进度环、会话顶部的速度和百分比（`TransferFigures`）、浮岛的进度环；侧栏那一行的百分比直接听 `TransferProgress.percentOf`。浮岛只在状态、名字或整数百分比变了时更新。托盘开着时，外壳在每次报告后推一次托盘状态，没开就不推。
+- 用到它的：会话页的文件卡片、图片视频和音频卡片上的进度环、浮岛的进度环；侧栏那一行的百分比直接听 `TransferProgress.percentOf`。浮岛只在状态、名字或整数百分比变了时更新。托盘开着时，外壳在每次报告后推一次托盘状态，没开就不推。
 - 进度条（`WhisperProgressBar.following`）跟着值重画，不重建；传输的进度条不用扫过的高光，改成不动的光泽。
 
 实测见[记录](../records/2026-12-16-transfer-cpu-pointer.md)「改了进度刷新之后」。接收端（iMac）还没有用新版本测过。

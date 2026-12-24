@@ -427,8 +427,3 @@ class FilesActions {
     }, tone: AppToastTone.error);
   }
 }
-
-/// Whether file browsing makes sense with this device's platform at all:
-/// everywhere now (an iPhone or iPad offers its Whisper folder, the one
-/// the Files app shows).
-bool canOfferRemoteFiles() => true;

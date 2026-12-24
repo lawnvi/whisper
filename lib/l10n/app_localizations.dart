@@ -730,18 +730,6 @@ abstract class AppLocalizations {
   /// **'自动接受连接'**
   String get trust;
 
-  /// No description provided for @writeClipboard.
-  ///
-  /// In zh, this message translates to:
-  /// **'写入剪贴板'**
-  String get writeClipboard;
-
-  /// No description provided for @deleteDevice.
-  ///
-  /// In zh, this message translates to:
-  /// **'删除设备'**
-  String get deleteDevice;
-
   /// No description provided for @serverPortTitle.
   ///
   /// In zh, this message translates to:
@@ -1324,24 +1312,6 @@ abstract class AppLocalizations {
   /// **'播放端：正在准备播放共享声音'**
   String get audioSharePlaybackPreparing;
 
-  /// No description provided for @audioShareCaptureActiveStop.
-  ///
-  /// In zh, this message translates to:
-  /// **'采集端：正在共享本机声音，点击停止'**
-  String get audioShareCaptureActiveStop;
-
-  /// No description provided for @audioSharePlaybackActiveStop.
-  ///
-  /// In zh, this message translates to:
-  /// **'播放端：正在作为扬声器播放，点击停止'**
-  String get audioSharePlaybackActiveStop;
-
-  /// No description provided for @audioShareStart.
-  ///
-  /// In zh, this message translates to:
-  /// **'把本机声音共享给对方'**
-  String get audioShareStart;
-
   /// No description provided for @remoteInputScrollMultiplierTitle.
   ///
   /// In zh, this message translates to:
@@ -1353,18 +1323,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'当前设备不支持系统音频采集'**
   String get audioShareUnsupportedCapture;
-
-  /// No description provided for @audioGroupSelectSinks.
-  ///
-  /// In zh, this message translates to:
-  /// **'选择播放设备'**
-  String get audioGroupSelectSinks;
-
-  /// No description provided for @audioGroupStart.
-  ///
-  /// In zh, this message translates to:
-  /// **'开始同步播放'**
-  String get audioGroupStart;
 
   /// No description provided for @audioGroupRoleStereo.
   ///
@@ -1389,12 +1347,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'单声道'**
   String get audioGroupRoleMono;
-
-  /// No description provided for @audioGroupSelectAtLeastOne.
-  ///
-  /// In zh, this message translates to:
-  /// **'至少选择一台播放设备'**
-  String get audioGroupSelectAtLeastOne;
 
   /// No description provided for @audioGroupSyncCalibrating.
   ///
@@ -1426,53 +1378,11 @@ abstract class AppLocalizations {
   /// **'共享声音失败：{error}'**
   String audioShareFailed(String error);
 
-  /// No description provided for @remoteInputSourceConnecting.
-  ///
-  /// In zh, this message translates to:
-  /// **'键鼠共享：正在连接对方'**
-  String get remoteInputSourceConnecting;
-
-  /// No description provided for @remoteInputSinkConnecting.
-  ///
-  /// In zh, this message translates to:
-  /// **'键鼠共享：正在准备接收控制'**
-  String get remoteInputSinkConnecting;
-
-  /// No description provided for @remoteInputEdgeActiveStop.
-  ///
-  /// In zh, this message translates to:
-  /// **'键鼠共享：边缘穿越已启用，点击停止'**
-  String get remoteInputEdgeActiveStop;
-
-  /// No description provided for @remoteInputSourceActiveStop.
-  ///
-  /// In zh, this message translates to:
-  /// **'键鼠共享：正在控制对方，点击停止'**
-  String get remoteInputSourceActiveStop;
-
-  /// No description provided for @remoteInputSinkActiveStop.
-  ///
-  /// In zh, this message translates to:
-  /// **'键鼠共享：正在接收控制，点击停止'**
-  String get remoteInputSinkActiveStop;
-
-  /// No description provided for @remoteInputStart.
-  ///
-  /// In zh, this message translates to:
-  /// **'启用键鼠共享'**
-  String get remoteInputStart;
-
   /// No description provided for @remoteInputStopCurrentFirst.
   ///
   /// In zh, this message translates to:
   /// **'请先停止当前键鼠共享会话'**
   String get remoteInputStopCurrentFirst;
-
-  /// No description provided for @remoteInputLocalUnsupported.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前设备不支持键鼠共享'**
-  String get remoteInputLocalUnsupported;
 
   /// No description provided for @remoteInputPeerUnsupported.
   ///
@@ -1485,30 +1395,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'键鼠共享需要两台设备已配对'**
   String get remoteInputRequiresMutualTrust;
-
-  /// No description provided for @remoteInputPeerMustTrustThisDevice.
-  ///
-  /// In zh, this message translates to:
-  /// **'对方还没有信任本机，请先在对方设备上信任本机'**
-  String get remoteInputPeerMustTrustThisDevice;
-
-  /// No description provided for @remoteInputLayoutRequired.
-  ///
-  /// In zh, this message translates to:
-  /// **'请先把对方屏幕拖到本机屏幕边缘'**
-  String get remoteInputLayoutRequired;
-
-  /// No description provided for @remoteInputEnabledMoveToEdge.
-  ///
-  /// In zh, this message translates to:
-  /// **'键鼠共享已开启，移到屏幕边缘开始控制对方'**
-  String get remoteInputEnabledMoveToEdge;
-
-  /// No description provided for @remoteInputFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'键鼠共享失败：{error}'**
-  String remoteInputFailed(String error);
 
   /// No description provided for @remoteInputWorkspaceStop.
   ///
@@ -1642,18 +1528,6 @@ abstract class AppLocalizations {
   /// **'昵称不能超过 64 个字符'**
   String get validationNicknameTooLong;
 
-  /// No description provided for @settingsSectionPermissionsSharing.
-  ///
-  /// In zh, this message translates to:
-  /// **'权限与共享'**
-  String get settingsSectionPermissionsSharing;
-
-  /// No description provided for @settingsSectionPermissionsSharingDesc.
-  ///
-  /// In zh, this message translates to:
-  /// **'剪贴板、信任、音频和键鼠权限'**
-  String get settingsSectionPermissionsSharingDesc;
-
   /// No description provided for @currentVersion.
   ///
   /// In zh, this message translates to:
@@ -1768,12 +1642,6 @@ abstract class AppLocalizations {
   /// **'无法更新通知转发，请重试'**
   String get notificationForwardingUpdateFailed;
 
-  /// No description provided for @dangerousActions.
-  ///
-  /// In zh, this message translates to:
-  /// **'危险操作'**
-  String get dangerousActions;
-
   /// No description provided for @pairingNewDeviceTitle.
   ///
   /// In zh, this message translates to:
@@ -1887,18 +1755,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'配对后，文本、文件、剪贴板和控制数据均端到端加密'**
   String get pairingEncryptionNotice;
-
-  /// No description provided for @e2eeTrustedConnection.
-  ///
-  /// In zh, this message translates to:
-  /// **'端到端加密 · 可信设备'**
-  String get e2eeTrustedConnection;
-
-  /// No description provided for @e2eeEncryptedConnection.
-  ///
-  /// In zh, this message translates to:
-  /// **'端到端加密连接'**
-  String get e2eeEncryptedConnection;
 
   /// No description provided for @transferAssistantTitle.
   ///
@@ -2860,12 +2716,6 @@ abstract class AppLocalizations {
   /// **'未读取到应用'**
   String get windowStreamNoApps;
 
-  /// No description provided for @windowStreamSpaceTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'流转'**
-  String get windowStreamSpaceTitle;
-
   /// No description provided for @windowStreamPause.
   ///
   /// In zh, this message translates to:
@@ -3543,12 +3393,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'设备详情'**
   String get deviceDetailsTitle;
-
-  /// No description provided for @deviceFeaturesSection.
-  ///
-  /// In zh, this message translates to:
-  /// **'功能'**
-  String get deviceFeaturesSection;
 
   /// No description provided for @deviceFeatureNeedsConnection.
   ///
@@ -4450,12 +4294,6 @@ abstract class AppLocalizations {
   /// **'允许查看和操作本机窗口'**
   String get windowStreamShareSetting;
 
-  /// Device page switch: this device may browse my files without asking each time. Turning it off takes back an earlier "Always allow".
-  ///
-  /// In zh, this message translates to:
-  /// **'始终允许浏览我共享的目录'**
-  String get deviceFilesAlwaysAllowed;
-
   /// No description provided for @deviceMountHere.
   ///
   /// In zh, this message translates to:
@@ -4713,12 +4551,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'浏览 {device} 共享的目录需要对方允许'**
   String remoteFilesNotAsked(String device);
-
-  /// Device page switch under 'Always allow browsing my files'. Off, this device may open and copy my files but not create, rename, delete or change them, in its file browser or where it mounts them.
-  ///
-  /// In zh, this message translates to:
-  /// **'允许修改我共享的目录'**
-  String get deviceFilesAllowChanges;
 
   /// Toast when trying to change files on a device whose user allows reading only.
   ///

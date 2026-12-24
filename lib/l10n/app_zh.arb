@@ -173,8 +173,6 @@
   "retry": "重试",
   "setting": "设置",
   "trust": "自动接受连接",
-  "writeClipboard": "写入剪贴板",
-  "deleteDevice": "删除设备",
   "serverPortTitle": "服务端口",
   "clipboardAutoSync": "自动同步剪贴板",
   "close2tray": "关闭时隐藏到托盘",
@@ -325,18 +323,12 @@
   },
   "audioShareCaptureConnecting": "采集端：正在连接远端扬声器",
   "audioSharePlaybackPreparing": "播放端：正在准备播放共享声音",
-  "audioShareCaptureActiveStop": "采集端：正在共享本机声音，点击停止",
-  "audioSharePlaybackActiveStop": "播放端：正在作为扬声器播放，点击停止",
-  "audioShareStart": "把本机声音共享给对方",
   "remoteInputScrollMultiplierTitle": "滚轮速度",
   "audioShareUnsupportedCapture": "当前设备不支持系统音频采集",
-  "audioGroupSelectSinks": "选择播放设备",
-  "audioGroupStart": "开始同步播放",
   "audioGroupRoleStereo": "立体声",
   "audioGroupRoleLeft": "左声道",
   "audioGroupRoleRight": "右声道",
   "audioGroupRoleMono": "单声道",
-  "audioGroupSelectAtLeastOne": "至少选择一台播放设备",
   "audioGroupSyncCalibrating": "正在估算同步",
   "audioGroupSyncGood": "同步良好",
   "audioGroupSyncFair": "同步一般",
@@ -349,27 +341,9 @@
       }
     }
   },
-  "remoteInputSourceConnecting": "键鼠共享：正在连接对方",
-  "remoteInputSinkConnecting": "键鼠共享：正在准备接收控制",
-  "remoteInputEdgeActiveStop": "键鼠共享：边缘穿越已启用，点击停止",
-  "remoteInputSourceActiveStop": "键鼠共享：正在控制对方，点击停止",
-  "remoteInputSinkActiveStop": "键鼠共享：正在接收控制，点击停止",
-  "remoteInputStart": "启用键鼠共享",
   "remoteInputStopCurrentFirst": "请先停止当前键鼠共享会话",
-  "remoteInputLocalUnsupported": "当前设备不支持键鼠共享",
   "remoteInputPeerUnsupported": "当前连接设备不支持键鼠共享",
   "remoteInputRequiresMutualTrust": "键鼠共享需要两台设备已配对",
-  "remoteInputPeerMustTrustThisDevice": "对方还没有信任本机，请先在对方设备上信任本机",
-  "remoteInputLayoutRequired": "请先把对方屏幕拖到本机屏幕边缘",
-  "remoteInputEnabledMoveToEdge": "键鼠共享已开启，移到屏幕边缘开始控制对方",
-  "remoteInputFailed": "键鼠共享失败：{error}",
-  "@remoteInputFailed": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
   "remoteInputWorkspaceStop": "停止",
   "remoteInputWorkspaceNoTargets": "没有可用的桌面被控设备",
   "remoteInputWorkspaceCanvasTitle": "屏幕排列",
@@ -409,8 +383,6 @@
   "fileDropRejected": "无法发送这些文件",
   "validationNicknameRequired": "请输入昵称",
   "validationNicknameTooLong": "昵称不能超过 64 个字符",
-  "settingsSectionPermissionsSharing": "权限与共享",
-  "settingsSectionPermissionsSharingDesc": "剪贴板、信任、音频和键鼠权限",
   "currentVersion": "当前版本 {version}",
   "@currentVersion": {
     "placeholders": {
@@ -454,7 +426,6 @@
   "appListSaveFailed": "无法保存通知应用选择",
   "notificationApps": "通知应用",
   "notificationForwardingUpdateFailed": "无法更新通知转发，请重试",
-  "dangerousActions": "危险操作",
   "pairingNewDeviceTitle": "配对新设备",
   "pairingNewDeviceCompareCode": "{device} 请求连接，请确认数字一致",
   "@pairingNewDeviceCompareCode": {
@@ -532,8 +503,6 @@
   "pairingExpired": "配对请求已过期",
   "pairingRejectedByPeer": "对方拒绝了连接请求",
   "pairingEncryptionNotice": "配对后，文本、文件、剪贴板和控制数据均端到端加密",
-  "e2eeTrustedConnection": "端到端加密 · 可信设备",
-  "e2eeEncryptedConnection": "端到端加密连接",
   "transferAssistantTitle": "搜索聊天记录",
   "transferAssistantSearchHint": "搜索文本消息",
   "transferAssistantClearSearch": "清除搜索",
@@ -794,7 +763,6 @@
   "windowStreamAndroidTooOld": "需要 Android 10 或更新的系统",
   "windowStreamOpenFailed": "无法打开此应用",
   "windowStreamNoApps": "未读取到应用",
-  "windowStreamSpaceTitle": "流转",
   "windowStreamPause": "暂停",
   "windowStreamResume": "继续",
   "windowStreamClose": "关闭",
@@ -1044,7 +1012,6 @@
   "windowStreamCloseFailed": "无法关闭此窗口",
   "windowStreamOfferIgnore": "忽略",
   "deviceDetailsTitle": "设备详情",
-  "deviceFeaturesSection": "功能",
   "deviceFeatureNeedsConnection": "连接后可用",
   "windowStreamSwitcherRotate": "旋转",
   "remoteFilesCopyStarting": "正在准备…",
@@ -1773,10 +1740,6 @@
   "@windowStreamShareSetting": {
     "description": "Settings switch: whether trusted devices may open and control this computer's windows (window flow source)"
   },
-  "deviceFilesAlwaysAllowed": "始终允许浏览我共享的目录",
-  "@deviceFilesAlwaysAllowed": {
-    "description": "Device page switch: this device may browse my files without asking each time. Turning it off takes back an earlier \"Always allow\"."
-  },
   "deviceMountHere": "挂载 {device} 共享的目录",
   "@deviceMountHere": {
     "placeholders": {
@@ -1982,10 +1945,6 @@
         "type": "String"
       }
     }
-  },
-  "deviceFilesAllowChanges": "允许修改我共享的目录",
-  "@deviceFilesAllowChanges": {
-    "description": "Device page switch under 'Always allow browsing my files'. Off, this device may open and copy my files but not create, rename, delete or change them, in its file browser or where it mounts them."
   },
   "remoteFilesReadOnlyHost": "{device} 不允许修改它共享的目录",
   "@remoteFilesReadOnlyHost": {

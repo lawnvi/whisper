@@ -369,12 +369,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get trust => 'Confiar en este dispositivo';
 
   @override
-  String get writeClipboard => 'Permitir escribir en el portapapeles';
-
-  @override
-  String get deleteDevice => 'Eliminar dispositivo';
-
-  @override
   String get serverPortTitle => 'Puerto del servidor';
 
   @override
@@ -708,30 +702,11 @@ class AppLocalizationsEs extends AppLocalizations {
       'Reproduccion: preparando audio compartido';
 
   @override
-  String get audioShareCaptureActiveStop =>
-      'Captura: compartiendo el audio de este dispositivo, clic para detener';
-
-  @override
-  String get audioSharePlaybackActiveStop =>
-      'Reproduccion: reproduciendo audio compartido, clic para detener';
-
-  @override
-  String get audioShareStart =>
-      'Compartir el audio de este dispositivo con el otro';
-
-  @override
   String get remoteInputScrollMultiplierTitle => 'Velocidad de desplazamiento';
 
   @override
   String get audioShareUnsupportedCapture =>
       'Este dispositivo no admite captura de audio del sistema';
-
-  @override
-  String get audioGroupSelectSinks =>
-      'Seleccionar dispositivos de reproduccion';
-
-  @override
-  String get audioGroupStart => 'Iniciar reproduccion sincronizada';
 
   @override
   String get audioGroupRoleStereo => 'Estereo';
@@ -744,10 +719,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get audioGroupRoleMono => 'Mono';
-
-  @override
-  String get audioGroupSelectAtLeastOne =>
-      'Selecciona al menos un dispositivo de reproduccion';
 
   @override
   String get audioGroupSyncCalibrating => 'Estimando sincronizacion';
@@ -767,35 +738,8 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get remoteInputSourceConnecting =>
-      'Compartir teclado y mouse: conectando al otro dispositivo';
-
-  @override
-  String get remoteInputSinkConnecting =>
-      'Compartir teclado y mouse: preparando recepcion de control';
-
-  @override
-  String get remoteInputEdgeActiveStop =>
-      'Compartir teclado y mouse: cruce de borde activado, clic para detener';
-
-  @override
-  String get remoteInputSourceActiveStop =>
-      'Compartir teclado y mouse: controlando al otro, clic para detener';
-
-  @override
-  String get remoteInputSinkActiveStop =>
-      'Compartir teclado y mouse: recibiendo control, clic para detener';
-
-  @override
-  String get remoteInputStart => 'Activar compartir teclado y mouse';
-
-  @override
   String get remoteInputStopCurrentFirst =>
       'Deten primero la sesion actual de teclado y mouse compartidos';
-
-  @override
-  String get remoteInputLocalUnsupported =>
-      'Este dispositivo no admite compartir teclado y mouse';
 
   @override
   String get remoteInputPeerUnsupported =>
@@ -804,23 +748,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get remoteInputRequiresMutualTrust =>
       'Compartir teclado y mouse requiere confianza mutua';
-
-  @override
-  String get remoteInputPeerMustTrustThisDevice =>
-      'El otro dispositivo aun no confia en este. Confia en este dispositivo desde el otro antes de compartir teclado y mouse';
-
-  @override
-  String get remoteInputLayoutRequired =>
-      'Primero coloca la pantalla del otro dispositivo contra el borde en el espacio de teclado y mouse';
-
-  @override
-  String get remoteInputEnabledMoveToEdge =>
-      'Compartir teclado y mouse esta activado. Mueve al borde de la pantalla para controlar el otro dispositivo';
-
-  @override
-  String remoteInputFailed(String error) {
-    return 'Error al compartir teclado y mouse: $error';
-  }
 
   @override
   String get remoteInputWorkspaceStop => 'Detener';
@@ -898,13 +825,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'El apodo no puede superar los 64 caracteres';
 
   @override
-  String get settingsSectionPermissionsSharing => 'Permisos y uso compartido';
-
-  @override
-  String get settingsSectionPermissionsSharingDesc =>
-      'Acceso al portapapeles, confianza, audio, teclado y ratón';
-
-  @override
   String currentVersion(String version) {
     return 'Versión actual $version';
   }
@@ -972,9 +892,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get notificationForwardingUpdateFailed =>
       'No se pudo actualizar el reenvío de notificaciones';
-
-  @override
-  String get dangerousActions => 'Acciones peligrosas';
 
   @override
   String get pairingNewDeviceTitle => 'Emparejar un dispositivo nuevo';
@@ -1053,13 +970,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get pairingEncryptionNotice =>
       'Tras emparejar, el texto, los archivos, el portapapeles y los datos de control se cifran de extremo a extremo';
-
-  @override
-  String get e2eeTrustedConnection =>
-      'Cifrado de extremo a extremo · Dispositivo de confianza';
-
-  @override
-  String get e2eeEncryptedConnection => 'Conexión cifrada de extremo a extremo';
 
   @override
   String get transferAssistantTitle => 'Buscar en el historial';
@@ -1670,9 +1580,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get windowStreamNoApps => 'No se encontraron apps';
 
   @override
-  String get windowStreamSpaceTitle => 'Flujo';
-
-  @override
   String get windowStreamPause => 'Pausar';
 
   @override
@@ -2063,9 +1970,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get deviceDetailsTitle => 'Detalles del dispositivo';
-
-  @override
-  String get deviceFeaturesSection => 'Funciones';
 
   @override
   String get deviceFeatureNeedsConnection => 'Disponible al conectar';
@@ -2653,10 +2557,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'Compartir las ventanas de este ordenador';
 
   @override
-  String get deviceFilesAlwaysAllowed =>
-      'Permitir siempre explorar mis carpetas compartidas';
-
-  @override
   String deviceMountHere(String device) {
     return 'Montar las carpetas compartidas de $device';
   }
@@ -2813,10 +2713,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String remoteFilesNotAsked(String device) {
     return '$device debe permitir explorar sus carpetas compartidas';
   }
-
-  @override
-  String get deviceFilesAllowChanges =>
-      'Permitir cambios en mis carpetas compartidas';
 
   @override
   String remoteFilesReadOnlyHost(String device) {

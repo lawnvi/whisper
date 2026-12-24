@@ -173,8 +173,6 @@
   "retry": "Retry",
   "setting": "Settings",
   "trust": "Trust Device",
-  "writeClipboard": "Write to Clipboard",
-  "deleteDevice": "Delete Device",
   "serverPortTitle": "Server Port",
   "clipboardAutoSync": "Automatically Sync Clipboard",
   "close2tray": "Hide to Tray When Closing",
@@ -302,37 +300,20 @@
   },
   "audioShareCaptureConnecting": "Capture side: connecting to remote speaker",
   "audioSharePlaybackPreparing": "Playback side: preparing shared audio",
-  "audioShareCaptureActiveStop": "Capture side: sharing this device's audio, click to stop",
-  "audioSharePlaybackActiveStop": "Playback side: playing shared audio, click to stop",
-  "audioShareStart": "Share this device's audio",
   "remoteInputScrollMultiplierTitle": "Scroll speed",
   "audioShareUnsupportedCapture": "This device does not support system audio capture",
-  "audioGroupSelectSinks": "Select playback devices",
-  "audioGroupStart": "Start synced playback",
   "audioGroupRoleStereo": "Stereo",
   "audioGroupRoleLeft": "Left channel",
   "audioGroupRoleRight": "Right channel",
   "audioGroupRoleMono": "Mono",
-  "audioGroupSelectAtLeastOne": "Select at least one playback device",
   "audioGroupSyncCalibrating": "Estimating sync",
   "audioGroupSyncGood": "Sync good",
   "audioGroupSyncFair": "Sync fair",
   "audioGroupSyncUnstable": "Sync unstable",
   "audioShareFailed": "Audio sharing failed: {error}",
-  "remoteInputSourceConnecting": "Keyboard and mouse sharing: connecting",
-  "remoteInputSinkConnecting": "Keyboard and mouse sharing: preparing to receive control",
-  "remoteInputEdgeActiveStop": "Keyboard and mouse sharing: edge crossing is enabled, click to stop",
-  "remoteInputSourceActiveStop": "Keyboard and mouse sharing: in control, click to stop",
-  "remoteInputSinkActiveStop": "Keyboard and mouse sharing: receiving control, click to stop",
-  "remoteInputStart": "Enable keyboard and mouse sharing",
   "remoteInputStopCurrentFirst": "Stop the current keyboard and mouse sharing session first",
-  "remoteInputLocalUnsupported": "This device does not support keyboard and mouse sharing",
   "remoteInputPeerUnsupported": "Connected device does not support keyboard and mouse sharing",
   "remoteInputRequiresMutualTrust": "Keyboard and mouse sharing requires both devices to be paired",
-  "remoteInputPeerMustTrustThisDevice": "The other device hasn't trusted this one yet",
-  "remoteInputLayoutRequired": "Drag the other screen to this device's screen edge first",
-  "remoteInputEnabledMoveToEdge": "Sharing is on. Move to the screen edge to start",
-  "remoteInputFailed": "Keyboard and mouse sharing failed: {error}",
   "remoteInputWorkspaceStop": "Stop",
   "remoteInputWorkspaceNoTargets": "No available desktop control targets",
   "remoteInputWorkspaceCanvasTitle": "Screen arrangement",
@@ -355,8 +336,6 @@
   "fileDropRejected": "These files cannot be sent",
   "validationNicknameRequired": "Enter a nickname",
   "validationNicknameTooLong": "Nickname must be 64 characters or fewer",
-  "settingsSectionPermissionsSharing": "Permissions and sharing",
-  "settingsSectionPermissionsSharingDesc": "Clipboard, trust, audio, and keyboard or mouse access",
   "currentVersion": "Current version {version}",
   "@currentVersion": {
     "placeholders": {
@@ -400,7 +379,6 @@
   "appListSaveFailed": "Could not save the notification app selection",
   "notificationApps": "Notification apps",
   "notificationForwardingUpdateFailed": "Notification forwarding could not be updated",
-  "dangerousActions": "Dangerous actions",
   "pairingNewDeviceTitle": "Pair a new device",
   "pairingNewDeviceCompareCode": "{device} wants to connect. Confirm the numbers match",
   "@pairingNewDeviceCompareCode": {
@@ -478,8 +456,6 @@
   "pairingExpired": "The pairing request expired",
   "pairingRejectedByPeer": "The other device declined the connection request",
   "pairingEncryptionNotice": "After pairing, text, files, clipboard, and control data are end-to-end encrypted",
-  "e2eeTrustedConnection": "End-to-end encrypted · Trusted device",
-  "e2eeEncryptedConnection": "End-to-end encrypted connection",
   "transferAssistantTitle": "Search chat history",
   "transferAssistantSearchHint": "Search text messages",
   "transferAssistantClearSearch": "Clear search",
@@ -696,7 +672,6 @@
   "windowStreamAndroidTooOld": "Requires Android 10 or later",
   "windowStreamOpenFailed": "Couldn't open this app",
   "windowStreamNoApps": "No apps found",
-  "windowStreamSpaceTitle": "Flow",
   "windowStreamPause": "Pause",
   "windowStreamResume": "Resume",
   "windowStreamClose": "Close",
@@ -946,7 +921,6 @@
   "windowStreamCloseFailed": "Couldn’t close this window",
   "windowStreamOfferIgnore": "Dismiss",
   "deviceDetailsTitle": "Device Details",
-  "deviceFeaturesSection": "Features",
   "deviceFeatureNeedsConnection": "Available when connected",
   "windowStreamSwitcherRotate": "Rotate",
   "remoteFilesCopyStarting": "Getting ready…",
@@ -1664,10 +1638,6 @@
   "@windowStreamShareSetting": {
     "description": "Settings switch: whether trusted devices may open and control this computer's windows (window flow source)"
   },
-  "deviceFilesAlwaysAllowed": "Always Allow Browsing My Shared Folders",
-  "@deviceFilesAlwaysAllowed": {
-    "description": "Device page switch: this device may browse my files without asking each time. Turning it off takes back an earlier \"Always allow\"."
-  },
   "deviceMountHere": "Mount {device}'s shared folders",
   "@deviceMountHere": {
     "description": "Keeps the device's shared folders in this computer's file manager whenever it is connected",
@@ -1874,10 +1844,6 @@
         "type": "String"
       }
     }
-  },
-  "deviceFilesAllowChanges": "Allow Changes to My Shared Folders",
-  "@deviceFilesAllowChanges": {
-    "description": "Device page switch under 'Always allow browsing my files'. Off, this device may open and copy my files but not create, rename, delete or change them, in its file browser or where it mounts them."
   },
   "remoteFilesReadOnlyHost": "{device} doesn't allow changes to its shared folders",
   "@remoteFilesReadOnlyHost": {

@@ -258,7 +258,7 @@
 **连接诊断**（`showConnectionCheck`，弹层）：真的去查一遍，结果按步骤写出来，不是一段固定的话。四行：这台的网络、对方的地址、对方的 Whisper（真的连一下它的端口，不发任何协议内容，写耗时）、加密连接。每行右边依次是转圈、`ok` 的勾或 `bad` 的警告，没走到或不适用写「—」。下面一句结论：连着就是「连接正常」，**连着的设备永远不说服务没响应**；连着但端口连不到，说明现在的连接是对方发起的；没连上时用现有的 `connectionDiagnostic*` 解释原因。按钮：重新检查，加上连接（没连时）或关闭。
 7. **移除这台设备**（离线时，`bad` 文字，现有确认框 `deleteDeviceTitle`）。
 
-现有入口：`lib/page/settings.dart` 的 `ClientSettingsScreen`，功能入口列表是 `DeviceFeature`。
+代码：`lib/new_ui/shell/shell_device_card.dart` 的 `ShellDeviceCard`；手机上是 `ShellPhoneDevicePage`，里面是同一张卡片，功能入口列表是 `ShellDeviceEntry`。
 
 ## 声音
 
@@ -761,7 +761,7 @@ log.txt · 发到 iMac · 57%          传输中才有，灰的，不能点
 
 **灵动岛**：传输和请求照常。放着别的设备的声音时，从岛上可以停止。
 
-**控制页**（`phone-control.jpg`，原型只是示意）：现有的手机控制页（`lib/remote_input/mobile_control_screen.dart`）不重做，已确认的设计不改：纯图标顶栏、左右键对称、中间滚轮、竖屏键盘、字母键高至少 52（窄列，是触控规则的例外）。入口是 `DeviceFeature`（`supportsManualRemoteInputSource`）。
+**控制页**（`phone-control.jpg`，原型只是示意）：现有的手机控制页（`lib/remote_input/mobile_control_screen.dart`）不重做，已确认的设计不改：纯图标顶栏、左右键对称、中间滚轮、竖屏键盘、字母键高至少 52（窄列，是触控规则的例外）。入口是 `ShellDeviceEntry`（`supportsManualRemoteInputSource`）。
 
 ## 平板和折叠屏
 

@@ -367,12 +367,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get trust => 'Trust Device';
 
   @override
-  String get writeClipboard => 'Write to Clipboard';
-
-  @override
-  String get deleteDevice => 'Delete Device';
-
-  @override
   String get serverPortTitle => 'Server Port';
 
   @override
@@ -699,28 +693,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Playback side: preparing shared audio';
 
   @override
-  String get audioShareCaptureActiveStop =>
-      'Capture side: sharing this device\'s audio, click to stop';
-
-  @override
-  String get audioSharePlaybackActiveStop =>
-      'Playback side: playing shared audio, click to stop';
-
-  @override
-  String get audioShareStart => 'Share this device\'s audio';
-
-  @override
   String get remoteInputScrollMultiplierTitle => 'Scroll speed';
 
   @override
   String get audioShareUnsupportedCapture =>
       'This device does not support system audio capture';
-
-  @override
-  String get audioGroupSelectSinks => 'Select playback devices';
-
-  @override
-  String get audioGroupStart => 'Start synced playback';
 
   @override
   String get audioGroupRoleStereo => 'Stereo';
@@ -733,10 +710,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get audioGroupRoleMono => 'Mono';
-
-  @override
-  String get audioGroupSelectAtLeastOne =>
-      'Select at least one playback device';
 
   @override
   String get audioGroupSyncCalibrating => 'Estimating sync';
@@ -756,35 +729,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get remoteInputSourceConnecting =>
-      'Keyboard and mouse sharing: connecting';
-
-  @override
-  String get remoteInputSinkConnecting =>
-      'Keyboard and mouse sharing: preparing to receive control';
-
-  @override
-  String get remoteInputEdgeActiveStop =>
-      'Keyboard and mouse sharing: edge crossing is enabled, click to stop';
-
-  @override
-  String get remoteInputSourceActiveStop =>
-      'Keyboard and mouse sharing: in control, click to stop';
-
-  @override
-  String get remoteInputSinkActiveStop =>
-      'Keyboard and mouse sharing: receiving control, click to stop';
-
-  @override
-  String get remoteInputStart => 'Enable keyboard and mouse sharing';
-
-  @override
   String get remoteInputStopCurrentFirst =>
       'Stop the current keyboard and mouse sharing session first';
-
-  @override
-  String get remoteInputLocalUnsupported =>
-      'This device does not support keyboard and mouse sharing';
 
   @override
   String get remoteInputPeerUnsupported =>
@@ -793,23 +739,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get remoteInputRequiresMutualTrust =>
       'Keyboard and mouse sharing requires both devices to be paired';
-
-  @override
-  String get remoteInputPeerMustTrustThisDevice =>
-      'The other device hasn\'t trusted this one yet';
-
-  @override
-  String get remoteInputLayoutRequired =>
-      'Drag the other screen to this device\'s screen edge first';
-
-  @override
-  String get remoteInputEnabledMoveToEdge =>
-      'Sharing is on. Move to the screen edge to start';
-
-  @override
-  String remoteInputFailed(String error) {
-    return 'Keyboard and mouse sharing failed: $error';
-  }
 
   @override
   String get remoteInputWorkspaceStop => 'Stop';
@@ -885,13 +814,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Nickname must be 64 characters or fewer';
 
   @override
-  String get settingsSectionPermissionsSharing => 'Permissions and sharing';
-
-  @override
-  String get settingsSectionPermissionsSharingDesc =>
-      'Clipboard, trust, audio, and keyboard or mouse access';
-
-  @override
   String currentVersion(String version) {
     return 'Current version $version';
   }
@@ -959,9 +881,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get notificationForwardingUpdateFailed =>
       'Notification forwarding could not be updated';
-
-  @override
-  String get dangerousActions => 'Dangerous actions';
 
   @override
   String get pairingNewDeviceTitle => 'Pair a new device';
@@ -1038,12 +957,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pairingEncryptionNotice =>
       'After pairing, text, files, clipboard, and control data are end-to-end encrypted';
-
-  @override
-  String get e2eeTrustedConnection => 'End-to-end encrypted · Trusted device';
-
-  @override
-  String get e2eeEncryptedConnection => 'End-to-end encrypted connection';
 
   @override
   String get transferAssistantTitle => 'Search chat history';
@@ -1647,9 +1560,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get windowStreamNoApps => 'No apps found';
 
   @override
-  String get windowStreamSpaceTitle => 'Flow';
-
-  @override
   String get windowStreamPause => 'Pause';
 
   @override
@@ -2038,9 +1948,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deviceDetailsTitle => 'Device Details';
-
-  @override
-  String get deviceFeaturesSection => 'Features';
 
   @override
   String get deviceFeatureNeedsConnection => 'Available when connected';
@@ -2622,10 +2529,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get windowStreamShareSetting => 'Share This Computer\'s Windows';
 
   @override
-  String get deviceFilesAlwaysAllowed =>
-      'Always Allow Browsing My Shared Folders';
-
-  @override
   String deviceMountHere(String device) {
     return 'Mount $device\'s shared folders';
   }
@@ -2778,9 +2681,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String remoteFilesNotAsked(String device) {
     return '$device Needs to Allow Browsing Its Shared Folders';
   }
-
-  @override
-  String get deviceFilesAllowChanges => 'Allow Changes to My Shared Folders';
 
   @override
   String remoteFilesReadOnlyHost(String device) {

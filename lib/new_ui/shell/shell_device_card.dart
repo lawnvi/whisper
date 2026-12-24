@@ -40,7 +40,7 @@ class ShellDeviceEntry {
 }
 
 /// docs/design/surfaces.md「设备卡片」, the prototype's `inspHtml`: everything
-/// about one device. It replaces ClientSettingsScreen, one to one.
+/// about one device.
 class ShellDeviceCard extends StatefulWidget {
   const ShellDeviceCard({
     super.key,
