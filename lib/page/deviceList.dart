@@ -1336,7 +1336,6 @@ class _DeviceListScreen extends State<DeviceListScreen>
       device: target,
       onMessagesChanged: () => unawaited(_refreshDevice()),
       embedded: true,
-      chromeless: true,
       onDeviceDeleted: _removeDevice,
     ),
     buildFiles: (context, target) => RemoteFilesPage(

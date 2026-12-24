@@ -2,17 +2,13 @@ import 'dart:math' as math;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:super_drag_and_drop/super_drag_and_drop.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:whisper/audio/audio_failure_reason.dart';
 import 'package:whisper/audio/audio_group_coordinator.dart';
-import 'package:whisper/audio/audio_protocol.dart';
 import 'package:whisper/helper/toast.dart';
 import 'package:whisper/helper/transfer_failure_message.dart';
 import 'package:whisper/new_ui/capture/capture_flow.dart';
@@ -35,23 +31,17 @@ import 'package:whisper/page/conversation_peer.dart';
 import 'package:whisper/widget/socket_error_dialog.dart';
 import 'package:whisper/page/remote_files/remote_files_page.dart';
 import 'package:whisper/remote_files/fs_placement.dart';
-import 'package:whisper/page/settings.dart' as app_settings;
 import 'package:whisper/page/window_stream/flow_space_page.dart';
 import 'package:whisper/page/transfer_assistant.dart';
 import 'package:whisper/remote_input/remote_input_coordinator.dart';
-import 'package:whisper/remote_input/remote_input_failure_reason.dart';
-import 'package:whisper/remote_input/remote_input_layout.dart';
-import 'package:whisper/remote_input/remote_input_protocol.dart';
 import 'package:whisper/socket/file_transfer_engine.dart'
     show FolderSendOutcome;
 import 'package:whisper/socket/svrmanager.dart';
 import 'package:whisper/state/folder_message.dart';
 import 'package:whisper/state/transfer_progress.dart';
 import 'package:whisper/state/pairing_request.dart';
-import 'package:whisper/state/peer_connect_flow.dart';
 import 'package:whisper/theme/whisper_ui.dart';
 import 'package:whisper/new_ui/shell/shell_connect.dart';
-import 'package:whisper/new_ui/sound/sound_rules.dart';
 import 'package:whisper/new_ui/shell/shell_device_drop.dart';
 import 'package:whisper/new_ui/shell/shell_device_card.dart';
 import 'package:whisper/new_ui/shell/shell_drop_frame.dart';
@@ -66,7 +56,6 @@ import 'package:whisper/widget/chat_message_list.dart';
 import 'package:whisper/widget/desktop_file_drag_source.dart';
 import 'package:whisper/widget/file_message_card.dart';
 import 'package:whisper/widget/folder_skipped_dialog.dart';
-import 'package:whisper/widget/glass_bottom_sheet.dart';
 import 'package:whisper/widget/media_message_preview.dart';
 import 'package:whisper/widget/message_link_text.dart';
 import 'package:whisper/widget/pairing_dialog.dart';
@@ -79,7 +68,6 @@ import '../helper/helper.dart';
 import '../helper/notification.dart';
 
 import '../l10n/app_localizations.dart';
-import 'package:whisper/widget/subtle_motion.dart';
 import 'package:whisper/widget/transfer_motion.dart';
 
 enum ConversationOperationKind {
@@ -107,10 +95,9 @@ void _logConversationFailure(ConversationOperationKind kind, Object error) {
 
 class SendMessageScreen extends StatefulWidget {
   final DeviceData device;
-  final bool embedded;
 
-  /// In the redesigned shell, whose toolbar replaces this page's own header.
-  final bool chromeless;
+  /// In the shell, whose toolbar is this page's header.
+  final bool embedded;
   final VoidCallback? onBack;
   final Future<void> Function(String uid)? onDeviceDeleted;
 
@@ -121,7 +108,6 @@ class SendMessageScreen extends StatefulWidget {
     super.key,
     required this.device,
     this.embedded = false,
-    this.chromeless = false,
     this.onBack,
     this.onDeviceDeleted,
     this.onMessagesChanged,
@@ -224,21 +210,6 @@ class _SendMessageScreen extends State<SendMessageScreen>
   }
 
   _SendMessageScreen(this.device);
-
-  void _traceRemoteInputStart({
-    required bool trusted,
-    required int mappingCount,
-  }) {
-    if (kReleaseMode &&
-        Platform.environment['WHISPER_REMOTE_INPUT_TRACE'] != '1') {
-      return;
-    }
-    privacyLog.event(PrivacyEvent.remoteInputDiagnostic, <PrivacyField, Object>{
-      PrivacyField.kind: ConversationRemoteInputDiagnostic.toggleStarted,
-      PrivacyField.allowed: trusted,
-      PrivacyField.count: mappingCount,
-    });
-  }
 
   @override
   void initState() {
@@ -505,11 +476,6 @@ class _SendMessageScreen extends State<SendMessageScreen>
         state == FileTransferState.canceled;
   }
 
-  TransferSnapshot? get _activeTransferSnapshot {
-    final transferId = _activeTransferId;
-    return transferId == null ? null : _transferSnapshots[transferId];
-  }
-
   bool _canDragFileMessage(MessageData message, TransferSnapshot? transfer) {
     final path = _effectiveMessagePath(message, transfer);
     if (!isDesktop() || !_localEntityExists(path)) {
@@ -712,7 +678,6 @@ class _SendMessageScreen extends State<SendMessageScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final content = Column(
       children: [
-        if (embedded && !widget.chromeless) _buildEmbeddedHeader(isDark),
         if (_history.loading)
           const SizedBox(
             height: 28,
@@ -1132,295 +1097,6 @@ class _SendMessageScreen extends State<SendMessageScreen>
     await _refreshCurrentDeviceState();
   }
 
-  Widget _buildEmbeddedHeader(bool isDark) {
-    final palette = context.wc;
-    return Container(
-      height: 72,
-      padding: const EdgeInsets.fromLTRB(18, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: Colors.transparent,
-        border: Border(bottom: BorderSide(color: palette.sep)),
-      ),
-      child: Row(
-        children: [
-          Expanded(child: _buildConversationTitle(isDark)),
-          ..._buildHeaderActions(isDark),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildConversationTitle(bool isDark) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final palette = context.wc;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          device.label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: colorScheme.onSurface,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Row(
-          children: [
-            SizedBox.square(
-              dimension: 14,
-              child: WhisperAnimatedSwitcher(
-                value: (_isConnectedSession, device.around),
-                child: _isConnectedSession
-                    ? Icon(Icons.lock_rounded, size: 14, color: palette.ok)
-                    : Center(
-                        child: ConnectionStatusDot(
-                          color: device.around == true
-                              ? context.wc.ok
-                              : context.wc.ink3,
-                        ),
-                      ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: WhisperAnimatedSwitcher(
-                value: _connectionDetailText(),
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  _connectionDetailText(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: palette.ink2),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  List<Widget> _buildHeaderActions(bool isDark) {
-    final palette = context.wc;
-    final compactActions = !isDesktop();
-    final actionPadding = compactActions ? EdgeInsets.zero : null;
-    final actionConstraints = compactActions
-        ? const BoxConstraints.tightFor(width: 36, height: 48)
-        : null;
-    final actionVisualDensity = compactActions ? VisualDensity.compact : null;
-    final actions = <Widget>[];
-    final activeTransfer = _activeTransferSnapshot;
-    if (activeTransfer?.state == FileTransferState.verifying &&
-        _isConnectedSession) {
-      actions.add(
-        Padding(
-          padding: const EdgeInsets.only(right: 10),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(
-                  value: null,
-                  strokeWidth: 2,
-                  color: palette.ink2,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                l10n.fileTransferVerifying,
-                style: TextStyle(fontSize: 12, color: palette.ink2),
-              ),
-            ],
-          ),
-        ),
-      );
-    } else if (activeTransfer?.state == FileTransferState.transferring &&
-        _isConnectedSession) {
-      actions.add(
-        Padding(
-          padding: const EdgeInsets.only(right: 10),
-          child: _moving(
-            activeTransfer,
-            TransferFigures(
-              style: TextStyle(fontSize: 12, color: palette.ink2),
-            ),
-          ),
-        ),
-      );
-    }
-    if (_shouldShowAudioShareAction) {
-      final audioGroupSession = _audioGroupCoordinator.session;
-      final isActive =
-          _audioGroupCoordinator.isForPeer(device.uid) &&
-          audioGroupSession?.isLive == true;
-      final playing = isActive && _audioGroupCoordinator.isPlaybackActive;
-      actions.add(
-        IconButton(
-          padding: actionPadding,
-          constraints: actionConstraints,
-          visualDensity: actionVisualDensity,
-          onPressed: _toggleAudioShare,
-          tooltip: _audioShareTooltip(playing: playing, isActive: isActive),
-          icon: Icon(
-            playing ? Icons.volume_up_rounded : Icons.volume_up_outlined,
-          ),
-          color: isActive ? context.wc.accentText : context.wc.ink2,
-        ),
-      );
-    }
-    if (_shouldShowRemoteInputAction) {
-      final inputState = _remoteInputCoordinator.state;
-      final isCurrentInputSession = inputState.isForPeer(device.uid);
-      final isActive = isCurrentInputSession && inputState.isActive;
-      final isBusy = isCurrentInputSession && inputState.isBusy;
-      actions.add(
-        IconButton(
-          padding: actionPadding,
-          constraints: actionConstraints,
-          visualDensity: actionVisualDensity,
-          onPressed: isBusy ? null : () => _toggleRemoteInput(),
-          tooltip: _remoteInputTooltip(
-            inputState.role,
-            isActive: isActive,
-            isBusy: isBusy,
-            isArmed:
-                isCurrentInputSession &&
-                inputState.status == RemoteInputRuntimeStatus.armed,
-          ),
-          icon: const Icon(Icons.keyboard_option_key_rounded),
-          color: _remoteInputIconColor(
-            isActive: isActive,
-            isBusy: isBusy,
-            isArmed:
-                isCurrentInputSession &&
-                inputState.status == RemoteInputRuntimeStatus.armed,
-          ),
-        ),
-      );
-    }
-    actions.add(
-      IconButton(
-        padding: actionPadding,
-        constraints: actionConstraints,
-        visualDensity: actionVisualDensity,
-        onPressed: _canToggleConnection && !_isConnecting
-            ? _toggleConnection
-            : null,
-        tooltip: _isConnecting
-            ? l10n.connectAlreadyInProgress
-            : _isConnectedSession
-            ? (AppLocalizations.of(context)?.disconnect ?? '断开')
-            : (AppLocalizations.of(context)?.connect ?? '连接'),
-        icon: WhisperAnimatedSwitcher(
-          value: (_isConnectedSession, _canToggleConnection, _isConnecting),
-          child: _isConnecting
-              ? const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Icon(
-                  _isConnectedSession
-                      ? Icons.wifi_rounded
-                      : (_canToggleConnection
-                            ? Icons.wifi_find_rounded
-                            : Icons.wifi_off_rounded),
-                  color: _isConnectedSession
-                      ? context.wc.accentText
-                      : (_canToggleConnection ? palette.ink2 : context.wc.ink3),
-                ),
-        ),
-      ),
-    );
-    actions.add(
-      IconButton(
-        padding: actionPadding,
-        constraints: actionConstraints,
-        visualDensity: actionVisualDensity,
-        // This device's page: what it can do (流转, 文件, 设备控制, 搜索)
-        // and how it is shared with.
-        tooltip: l10n.deviceDetailsTitle,
-        icon: Icon(CupertinoIcons.ellipsis_circle, color: palette.ink2),
-        onPressed: () async {
-          await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => app_settings.ClientSettingsScreen(
-                device: device,
-                deleteDevice: widget.onDeviceDeleted,
-                onSearchHistory: _openTransferAssistant,
-                features: _deviceFeatures(),
-              ),
-            ),
-          );
-          await _refreshCurrentDeviceState();
-        },
-      ),
-    );
-    return actions;
-  }
-
-  /// What this device can do from here, for its page. Rows show while it
-  /// is offline too, dimmed, so where to find them stays the same.
-  List<app_settings.DeviceFeature> _deviceFeatures() {
-    if (_isWeb) return const [];
-    final capabilities = socketManager
-        .remoteProfileFor(device.uid)
-        ?.capabilities;
-    final connected = _isConnectedSession;
-    final offline = connected ? null : l10n.deviceFeatureNeedsConnection;
-    bool offers(bool? capability) => !connected || capability == true;
-    return [
-      if (!_isLocalhost &&
-          offers(
-            capabilities == null
-                ? null
-                : capabilities.windowStreamSourceV1 ||
-                      capabilities.windowStreamSinkV1,
-          ))
-        app_settings.DeviceFeature(
-          icon: CupertinoIcons.rectangle_stack,
-          title: l10n.windowStreamSpaceTitle,
-          unavailable: offline,
-          onOpen: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => FlowSpacePage(focusPeerId: device.uid),
-            ),
-          ),
-        ),
-      if (!_isLocalhost &&
-          canOfferRemoteFiles() &&
-          offers(capabilities?.remoteFilesV1))
-        app_settings.DeviceFeature(
-          icon: CupertinoIcons.folder,
-          title: l10n.remoteFilesTitle,
-          unavailable: offline,
-          onOpen: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) =>
-                  RemoteFilesPage(peerId: device.uid, deviceName: device.label),
-            ),
-          ),
-        ),
-      if (supportsManualRemoteInputSource() &&
-          !_isLocalhost &&
-          (!connected || socketManager.supportsManualInputFor(device.uid)))
-        app_settings.DeviceFeature(
-          icon: CupertinoIcons.device_laptop,
-          title: l10n.mobileControlTitle,
-          unavailable: offline,
-          onOpen: () => unawaited(_openMobileControl()),
-        ),
-    ];
-  }
-
   Future<void> _openMobileControl() => Navigator.push<void>(
     context,
     MaterialPageRoute<void>(
@@ -1435,77 +1111,6 @@ class _SendMessageScreen extends State<SendMessageScreen>
         builder: (context) => TransferAssistantScreen(peerId: device.uid),
       ),
     );
-  }
-
-  bool get _shouldShowAudioShareAction {
-    final audioGroupSession = _audioGroupCoordinator.session;
-    final isCurrentAudioGroup =
-        _audioGroupCoordinator.isForPeer(device.uid) &&
-        audioGroupSession?.isLive == true;
-    return !_isLocalhost &&
-        _isConnectedSession &&
-        !isDesktop() &&
-        isCurrentAudioGroup;
-  }
-
-  bool get _shouldShowRemoteInputAction {
-    return !_isLocalhost &&
-        _isConnectedSession &&
-        !widget.embedded &&
-        isDesktop() &&
-        supportsNativeRemoteInput() &&
-        socketManager.supportsRemoteInputFor(device.uid);
-  }
-
-  String _audioShareTooltip({required bool playing, required bool isActive}) {
-    if (isActive) {
-      return playing
-          ? l10n.audioSharePlaybackActiveStop
-          : l10n.audioShareCaptureActiveStop;
-    }
-    return l10n.audioShareStart;
-  }
-
-  Color _remoteInputIconColor({
-    required bool isActive,
-    required bool isBusy,
-    required bool isArmed,
-  }) {
-    if (!isActive && !isBusy && !isArmed) {
-      return context.wc.ink2;
-    }
-    return context.wc.accentText;
-  }
-
-  String _remoteInputTooltip(
-    RemoteInputRuntimeRole role, {
-    required bool isActive,
-    required bool isBusy,
-    required bool isArmed,
-  }) {
-    if (isBusy) {
-      return role == RemoteInputRuntimeRole.source
-          ? l10n.remoteInputSourceConnecting
-          : l10n.remoteInputSinkConnecting;
-    }
-    if (isArmed) {
-      return l10n.remoteInputEdgeActiveStop;
-    }
-    if (isActive) {
-      return role == RemoteInputRuntimeRole.source
-          ? l10n.remoteInputSourceActiveStop
-          : l10n.remoteInputSinkActiveStop;
-    }
-    return l10n.remoteInputStart;
-  }
-
-  String _connectionDetailText() {
-    if (_isConnectedSession) {
-      return device.auth && device.identityPublicKey.isNotEmpty
-          ? l10n.e2eeTrustedConnection
-          : l10n.e2eeEncryptedConnection;
-    }
-    return '${device.host}:${device.port}';
   }
 
   Widget _buildComposer(bool isDark) {
@@ -1858,17 +1463,6 @@ class _SendMessageScreen extends State<SendMessageScreen>
     }
   }
 
-  void _toggleConnection() {
-    if (_isConnectedSession) {
-      PeerConnectFlow.shared.cancel(device.uid);
-      unawaited(socketManager.disconnectPeer(device.uid));
-      return;
-    }
-    if (_canToggleConnection) {
-      unawaited(_connectServer());
-    }
-  }
-
   /// [chosen] is false when a connection that dropped is only being restored.
   Future<bool> _connectServer({bool chosen = true}) async {
     if (!mounted || _isConnecting) return false;
@@ -1907,358 +1501,6 @@ class _SendMessageScreen extends State<SendMessageScreen>
       return false;
     }
     return _connectServer(chosen: false);
-  }
-
-  Future<void> _toggleAudioShare() async {
-    if (!_isConnectedSession || _isLocalhost) {
-      return;
-    }
-    final l10n = this.l10n;
-    final audioGroupSession = _audioGroupCoordinator.session;
-    final isCurrentAudioGroup =
-        _audioGroupCoordinator.isForPeer(device.uid) &&
-        audioGroupSession?.isLive == true;
-    try {
-      if (isCurrentAudioGroup) {
-        await _audioGroupCoordinator.stopGroup(
-          sendControl: socketManager.sendAudioGroupControlTo,
-        );
-        return;
-      }
-      if (!supportsNativeSystemAudio()) {
-        showAppToast(
-          l10n.audioShareUnsupportedCapture,
-          tone: AppToastTone.warning,
-        );
-        return;
-      }
-      final self = this.self ?? await LocalSetting().instance();
-      final groupCandidates = socketManager.connectedAudioGroupSinkDevices(
-        preferredPeerId: device.uid,
-      );
-      if (groupCandidates.isNotEmpty) {
-        final Map<String, AudioChannelRole> sinks;
-        if (groupCandidates.length == 1) {
-          sinks = <String, AudioChannelRole>{
-            device.uid: AudioChannelRole.stereo,
-          };
-        } else {
-          final selectedSinks = await _showAudioGroupSetupSheet(
-            groupCandidates,
-          );
-          if (selectedSinks == null) {
-            return;
-          }
-          if (selectedSinks.isEmpty) {
-            showAppToast(l10n.audioGroupSelectAtLeastOne);
-            return;
-          }
-          sinks = selectedSinks;
-        }
-        _audioGroupCoordinator.startGroup(
-          sourcePeerId: self.uid,
-          sinks: sinks,
-          format: AudioStreamFormat.group,
-          sendControl: socketManager.sendAudioGroupControlTo,
-        );
-        return;
-      }
-    } catch (error) {
-      final reason = audioFailureReasonFor(
-        error,
-        context: AudioFailureContext.protocol,
-      );
-      _logConversationFailure(ConversationOperationKind.audioToggle, error);
-      if (mounted) {
-        showAppToast(
-          l10n.audioShareFailed(_audioFailureDetail(reason)),
-          tone: AppToastTone.error,
-        );
-      }
-    }
-  }
-
-  Future<Map<String, AudioChannelRole>?> _showAudioGroupSetupSheet(
-    List<DeviceData> candidates,
-  ) {
-    final selected = <String, bool>{
-      for (final candidate in candidates)
-        candidate.uid: candidate.uid == device.uid,
-    };
-    final roles = <String, AudioChannelRole>{
-      for (var index = 0; index < candidates.length; index++)
-        candidates[index].uid: index == 0
-            ? AudioChannelRole.left
-            : (index == 1 ? AudioChannelRole.right : AudioChannelRole.stereo),
-    };
-    return showWhisperModalBottomSheet<Map<String, AudioChannelRole>>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            final selectedCount = selected.values
-                .where((value) => value)
-                .length;
-            return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      l10n.audioGroupSelectSinks,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 12),
-                    Flexible(
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: candidates.length,
-                        itemBuilder: (context, index) {
-                          final candidate = candidates[index];
-                          final isSelected = selected[candidate.uid] ?? false;
-                          return CheckboxListTile(
-                            value: isSelected,
-                            onChanged: (value) {
-                              setSheetState(() {
-                                selected[candidate.uid] = value ?? false;
-                              });
-                            },
-                            title: Text(candidate.label),
-                            subtitle: Text(candidate.platform),
-                            secondary: WhisperGlassMenuButton<AudioChannelRole>(
-                              value:
-                                  roles[candidate.uid] ??
-                                  AudioChannelRole.stereo,
-                              enabled: isSelected,
-                              options:
-                                  <WhisperGlassMenuOption<AudioChannelRole>>[
-                                    for (final role in AudioChannelRole.values)
-                                      WhisperGlassMenuOption<AudioChannelRole>(
-                                        value: role,
-                                        label: audioChannelRoleLabel(l10n, role),
-                                      ),
-                                  ],
-                              onChanged: (role) {
-                                setSheetState(() {
-                                  roles[candidate.uid] = role;
-                                });
-                              },
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      onPressed: selectedCount == 0
-                          ? null
-                          : () {
-                              Navigator.of(
-                                context,
-                              ).pop(<String, AudioChannelRole>{
-                                for (final candidate in candidates)
-                                  if (selected[candidate.uid] == true)
-                                    candidate.uid:
-                                        roles[candidate.uid] ??
-                                        AudioChannelRole.stereo,
-                              });
-                            },
-                      icon: const Icon(Icons.spatial_audio_off_rounded),
-                      label: Text(
-                        selectedCount > 1
-                            ? l10n.audioGroupStart
-                            : l10n.audioShareStart,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  String _audioFailureDetail(AudioFailureReason reason) {
-    return switch (reason) {
-      AudioFailureReason.unsupported => l10n.audioShareUnsupportedCapture,
-      _ => l10n.connectFailed,
-    };
-  }
-
-  String _remoteInputFailureDetail(RemoteInputFailureReason reason) {
-    return switch (reason) {
-      RemoteInputFailureReason.trustRequired =>
-        l10n.remoteInputRequiresMutualTrust,
-      RemoteInputFailureReason.unsupported => l10n.remoteInputLocalUnsupported,
-      RemoteInputFailureReason.busy => l10n.remoteInputStopCurrentFirst,
-      _ => l10n.connectFailed,
-    };
-  }
-
-  Future<void> _toggleRemoteInput({bool showToast = true}) async {
-    if (!_isConnectedSession || _isLocalhost) {
-      return;
-    }
-    final l10n = this.l10n;
-    final inputState = _remoteInputCoordinator.state;
-    final isCurrentInputSession = inputState.isForPeer(device.uid);
-    try {
-      if (isCurrentInputSession) {
-        await _remoteInputCoordinator.stopSharing(
-          sendControl: (c) => socketManager.sendRemoteInputControlTo(device.uid, c),
-        );
-        return;
-      }
-      if (inputState.status != RemoteInputRuntimeStatus.idle &&
-          inputState.status != RemoteInputRuntimeStatus.failed) {
-        if (showToast) {
-          showAppToast(l10n.remoteInputStopCurrentFirst);
-        }
-        return;
-      }
-      if (!isDesktop()) {
-        if (showToast) {
-          showAppToast(
-            l10n.remoteInputLocalUnsupported,
-            tone: AppToastTone.warning,
-          );
-        }
-        return;
-      }
-      final self = this.self ?? await LocalSetting().instance();
-      final storedDevice = await LocalDatabase().fetchDevice(device.uid);
-      final localTrustsRemote = storedDevice?.auth == true;
-      final remoteTrustsLocal = socketManager.remotePeerTrustsPeer(
-        device.uid,
-        self.uid,
-      );
-      final isMutuallyTrusted = localTrustsRemote && remoteTrustsLocal;
-      if (!localTrustsRemote) {
-        if (showToast) {
-          showAppToast(l10n.remoteInputRequiresMutualTrust);
-        }
-        return;
-      }
-      if (!remoteTrustsLocal) {
-        if (showToast) {
-          showAppToast(l10n.remoteInputPeerMustTrustThisDevice);
-        }
-        return;
-      }
-      if (!socketManager.supportsRemoteInputFor(device.uid)) {
-        if (showToast) {
-          showAppToast(
-            l10n.remoteInputPeerUnsupported,
-            tone: AppToastTone.warning,
-          );
-        }
-        return;
-      }
-      final layout = await remoteInputLayoutFor(device);
-      final topologyLayout = layout.savedLayout;
-      RemoteInputResolvedLayout? resolvedTopologyLayout;
-      if (topologyLayout != null &&
-          socketManager.supportsRemoteInputTopologyFor(device.uid)) {
-        final remoteTopology = socketManager.remoteDisplayTopologyFor(
-          device.uid,
-        );
-        if (remoteTopology != null) {
-          final localTopology = await RemoteInputCoordinator.shared
-              .displayTopology();
-          resolvedTopologyLayout = RemoteInputLayoutGeometry.resolveSavedLayout(
-            savedLayout: topologyLayout,
-            sourceTopology: localTopology,
-            sinkTopology: remoteTopology,
-            edgeTolerance: layout.edgeThresholdPx,
-          );
-        }
-      }
-      final legacyEdge = RemoteInputLayoutGeometry.adjacentEdge(
-        local: const RemoteInputScreenRect(
-          x: 0,
-          y: 0,
-          width: 1000,
-          height: 800,
-        ),
-        peer: RemoteInputScreenRect(
-          x: layout.x,
-          y: layout.y,
-          width: layout.width,
-          height: layout.height,
-        ),
-      );
-      final edge =
-          resolvedTopologyLayout?.sharedSegment.sourceEdge ?? legacyEdge;
-      if (edge == null) {
-        if (showToast) {
-          showAppToast(l10n.remoteInputLayoutRequired);
-        }
-        return;
-      }
-      final topologyMappings =
-          resolvedTopologyLayout?.edgeMappings ??
-          const <RemoteInputEdgeMapping>[];
-      final sourceSegmentStart = topologyMappings.isEmpty
-          ? resolvedTopologyLayout?.sharedSegment.start ?? 0
-          : topologyMappings
-                .map((mapping) => mapping.sourceSegmentStart)
-                .reduce(min);
-      final sourceSegmentEnd = topologyMappings.isEmpty
-          ? resolvedTopologyLayout?.sharedSegment.end ?? 0
-          : topologyMappings
-                .map((mapping) => mapping.sourceSegmentEnd)
-                .reduce(max);
-      _traceRemoteInputStart(
-        trusted: isMutuallyTrusted,
-        mappingCount: topologyMappings.length,
-      );
-      await _remoteInputCoordinator.startSharingToConnectedPeer(
-        sourcePeerId: self.uid,
-        sinkPeerId: device.uid,
-        sinkHost: device.host,
-        sinkPort: device.port,
-        layoutEdge: resolvedTopologyLayout?.sharedSegment.sourceEdge ?? edge,
-        releaseHotkey: layout.releaseHotkey,
-        isMutuallyTrusted: isMutuallyTrusted,
-        remoteCanInject: socketManager.supportsRemoteInputFor(device.uid),
-        sendControl: (c) => socketManager.sendRemoteInputControlTo(device.uid, c),
-        sourceDisplayId: resolvedTopologyLayout?.sourceDisplay.displayId ?? '',
-        sourceEdge: resolvedTopologyLayout?.sharedSegment.sourceEdge,
-        sourceSegmentStart: sourceSegmentStart,
-        sourceSegmentEnd: sourceSegmentEnd,
-        sinkDisplayId: resolvedTopologyLayout?.sinkDisplay.displayId ?? '',
-        sinkEdge: resolvedTopologyLayout?.sharedSegment.sinkEdge,
-        sinkSegmentStart: resolvedTopologyLayout?.sinkSegmentStart ?? 0,
-        sinkSegmentEnd: resolvedTopologyLayout?.sinkSegmentEnd ?? 0,
-        edgeMappings: topologyMappings,
-      );
-      if (mounted && showToast) {
-        showAppToast(
-          l10n.remoteInputEnabledMoveToEdge,
-          tone: AppToastTone.success,
-        );
-      }
-    } catch (error) {
-      final reason = remoteInputFailureReasonFor(
-        error,
-        context: RemoteInputFailureContext.protocol,
-      );
-      _logConversationFailure(
-        ConversationOperationKind.remoteInputToggle,
-        error,
-      );
-      if (mounted && showToast) {
-        showAppToast(
-          l10n.remoteInputFailed(_remoteInputFailureDetail(reason)),
-          tone: AppToastTone.error,
-        );
-      }
-    }
   }
 
   Future<bool> _sendText(String content, {isClipboard = false}) async {
