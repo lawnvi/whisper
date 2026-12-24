@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:ui';
@@ -40,6 +39,7 @@ import 'package:whisper/new_ui/paste_island/paste_island_host.dart';
 import 'package:whisper/new_ui/shell/shell_connect.dart';
 import 'package:whisper/new_ui/shell/shell_connection_check.dart';
 import 'package:whisper/page/conversation_drafts.dart';
+import 'package:whisper/page/device_list/android_share_flow.dart';
 import 'package:whisper/page/device_list/desktop_quick_send_flow.dart';
 import 'package:whisper/page/device_list/device_tray.dart';
 import 'package:whisper/page/device_list/device_tray_view.dart';
@@ -49,7 +49,6 @@ import 'package:whisper/theme/whisper_ui.dart'
     show WhisperPageRoute, WhisperTheme;
 import 'package:whisper/window_stream/remote/remote_peer_source.dart';
 import 'package:whisper/helper/android_background.dart';
-import 'package:whisper/helper/android_document_picker.dart';
 import 'package:whisper/helper/android_system_share.dart';
 import 'package:whisper/helper/toast.dart';
 import 'package:whisper/helper/transfer_failure_message.dart';
@@ -63,7 +62,6 @@ import 'package:whisper/helper/device_form_factor.dart';
 import 'package:whisper/helper/helper.dart';
 import 'package:whisper/helper/local_network_permission.dart';
 import 'package:whisper/helper/privacy_log.dart';
-import 'package:whisper/helper/whisper_file_picker.dart';
 import 'package:whisper/model/LocalDatabase.dart';
 import 'package:whisper/model/file_transfer.dart';
 import 'package:whisper/remote_input/remote_input_coordinator.dart';
@@ -73,8 +71,6 @@ import 'package:whisper/remote_input/remote_input_workspace_coordinator.dart';
 import 'package:whisper/state/app_health.dart';
 import 'package:whisper/new_ui/shell/shell_diagnostics.dart';
 import 'package:whisper/state/app_shutdown.dart';
-import 'package:whisper/state/android_system_share_inbox.dart';
-import 'package:whisper/state/android_system_share_router.dart';
 import 'package:whisper/state/chat_session_list.dart';
 import 'package:whisper/state/device_list_rules.dart';
 import 'package:whisper/state/connection_diagnostic.dart';
@@ -101,7 +97,6 @@ import 'package:whisper/widget/context_menu_region.dart';
 import 'package:whisper/remote_files/fs_placement.dart';
 import 'package:whisper/remote_files/mount/remote_mounts.dart';
 import 'package:whisper/widget/server_start_failure_dialog.dart';
-import 'package:whisper/widget/quick_send_chooser.dart';
 import 'package:whisper/widget/pairing_dialog.dart';
 import 'package:window_manager/window_manager.dart';
 import '../helper/local.dart';
@@ -207,12 +202,14 @@ class _DeviceListScreen extends State<DeviceListScreen>
       RemoteInputCoordinator.shared;
   final RemoteInputWorkspaceCoordinator _remoteInputWorkspaceCoordinator =
       RemoteInputWorkspaceCoordinator.shared;
-  final AndroidSystemShareInbox _androidSystemShareInbox =
-      AndroidSystemShareInbox.shared;
-  late final AndroidSystemShareRouter _androidSystemShareRouter;
   late final QuickSendTargets _quickSendTargets = QuickSendTargets(
     devices: () => devices,
     isTrusted: _isTrustedDevice,
+  );
+  late final AndroidShareFlow _androidShare = AndroidShareFlow(
+    context: () => mounted ? context : null,
+    targets: _quickSendTargets,
+    discardLeftovers: _discardAndroidShareLeftovers,
   );
   late final DesktopQuickSendFlow _quickSend = DesktopQuickSendFlow(
     context: () => mounted ? context : null,
@@ -264,10 +261,6 @@ class _DeviceListScreen extends State<DeviceListScreen>
   String? _selectedDesktopPeerId;
   Future<void>? _desktopShutdownFuture;
   bool _isDestroyingWindow = false;
-  bool _androidSystemShareSheetVisible = false;
-  bool _androidSystemSharePresentationScheduled = false;
-  bool _androidSystemShareRetrying = false;
-  final Set<String> _deferredAndroidSystemShareEventIds = <String>{};
   PairingQrDialogController? _activePairingQrController;
 
   @override
@@ -303,17 +296,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
     _remoteInputWorkspaceCoordinator.addListener(
       _handleDesktopRemoteInputWorkspaceChanged,
     );
-    if (Platform.isAndroid) {
-      _androidSystemShareRouter = AndroidSystemShareRouter(
-        inbox: _androidSystemShareInbox,
-        isConnected: socketManager.isConnectedTo,
-        trustedIdentityHashFor: _quickSendTargets.identityHashFor,
-        sendText: _sendAndroidSystemShareText,
-        sendItem: _sendAndroidSystemShareItem,
-      );
-      _androidSystemShareInbox.addListener(_handleAndroidSystemShareChanged);
-      unawaited(_initializeAndroidSystemShare());
-    }
+    if (Platform.isAndroid) _androidShare.start();
     if (isDesktop()) {
       _remoteInputCoordinator.configureRemoteClipboard(
         preparePaste: ({required peerId, required sessionId}) => socketManager
@@ -348,7 +331,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
     }
   }
 
-  Future<void> _initializeAndroidSystemShare() async {
+  Future<void> _discardAndroidShareLeftovers() async {
     try {
       await db.discardRecoverableOutgoingTransfersWithPathPrefix(
         'content://$androidSystemShareFileProviderAuthority/'
@@ -360,7 +343,6 @@ class _DeviceListScreen extends State<DeviceListScreen>
         error,
       );
     }
-    await _androidSystemShareInbox.initialize();
   }
 
   Future<bool> _prepareLocalWorkspaceClipboardPaste() =>
@@ -508,9 +490,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
     _remoteInputWorkspaceCoordinator.removeListener(
       _handleDesktopRemoteInputWorkspaceChanged,
     );
-    if (Platform.isAndroid) {
-      _androidSystemShareInbox.removeListener(_handleAndroidSystemShareChanged);
-    }
+    if (Platform.isAndroid) _androidShare.stop();
     if (isDesktop()) {
       _quickSend.stop();
       unawaited(RemoteInputLockHotKey.shared.stop());
@@ -594,318 +574,6 @@ class _DeviceListScreen extends State<DeviceListScreen>
   bool _isTrustedDevice(DeviceData candidate) {
     return ConnectionCoordinator().peer(candidate.uid)?.locallyTrusted ??
         (candidate.auth && candidate.identityPublicKey.isNotEmpty);
-  }
-
-  void _handleAndroidSystemShareChanged() {
-    if (mounted) {
-      AndroidSystemShareFailure? latestFailure;
-      while (true) {
-        final failure = _androidSystemShareInbox.takeFailure();
-        if (failure == null) {
-          break;
-        }
-        latestFailure = failure;
-      }
-      if (latestFailure != null) {
-        final failure = latestFailure;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) {
-            return;
-          }
-          final l10n = AppLocalizations.of(context)!;
-          _showAndroidSystemShareToast(
-            failure.reason == AndroidSystemShareFailureReason.queueFull
-                ? l10n.androidSystemShareQueueFull
-                : l10n.androidSystemShareRejected,
-            tone: AppToastTone.error,
-          );
-        });
-      }
-      final pendingIds = _androidSystemShareInbox.pendingEvents
-          .map((event) => event.id)
-          .toSet();
-      _deferredAndroidSystemShareEventIds.retainAll(pendingIds);
-      setState(() {});
-      _scheduleAndroidSystemSharePresentation();
-    }
-  }
-
-  Future<bool> _sendAndroidSystemShareItem(
-    String peerId,
-    AndroidSystemShareEvent event,
-    AndroidSystemShareItem item,
-  ) async {
-    final pinnedHash = _androidSystemShareInbox
-        .event(event.id)
-        ?.targetPublicKeyHash;
-    if (pinnedHash == null ||
-        pinnedHash.isEmpty ||
-        _quickSendTargets.identityHashFor(peerId) != pinnedHash) {
-      return false;
-    }
-    var size = item.size;
-    var name = item.displayName;
-    var lastModified = event.receivedAt;
-    if (size == null) {
-      final metadata = await AndroidDocumentPicker.shared.metadata(item.uri);
-      if (metadata == null || metadata.size < 0) {
-        return false;
-      }
-      size = metadata.size;
-      if (name.isEmpty) {
-        name = metadata.name;
-      }
-      if (metadata.lastModified > 0) {
-        lastModified = metadata.lastModified;
-      }
-    }
-    return socketManager.sendQuickPickedFileToDurably(
-      peerId,
-      PickedTransferFile(
-        name: name,
-        size: size,
-        lastModified: lastModified,
-        androidContentUri: item.uri,
-      ),
-      source: 'android-system-share-file',
-      intentId: jsonEncode(<String>[event.id, item.uri, pinnedHash]),
-      expectedPublicKeyHash: pinnedHash,
-    );
-  }
-
-  Future<bool> _sendAndroidSystemShareText(
-    String peerId,
-    AndroidSystemShareEvent event,
-  ) async {
-    final pinnedHash = _androidSystemShareInbox
-        .event(event.id)
-        ?.targetPublicKeyHash;
-    if (pinnedHash == null ||
-        pinnedHash.isEmpty ||
-        _quickSendTargets.identityHashFor(peerId) != pinnedHash) {
-      return false;
-    }
-    return socketManager.sendQuickTextToAcknowledged(
-      peerId,
-      event.text,
-      source: 'android-system-share',
-      intentId: jsonEncode(<String>[event.id, pinnedHash]),
-      expectedPublicKeyHash: pinnedHash,
-    );
-  }
-
-  void _scheduleAndroidSystemSharePresentation() {
-    if (!Platform.isAndroid ||
-        !mounted ||
-        !_quickSendTargets.loaded ||
-        _androidSystemSharePresentationScheduled) {
-      return;
-    }
-    _androidSystemSharePresentationScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _androidSystemSharePresentationScheduled = false;
-      if (mounted) {
-        unawaited(_presentNextAndroidSystemShare());
-      }
-    });
-  }
-
-  Future<void> _presentNextAndroidSystemShare() async {
-    if (!mounted || _androidSystemShareSheetVisible) {
-      return;
-    }
-    AndroidSystemShareEvent? event;
-    for (final candidate in _androidSystemShareInbox.pendingEvents) {
-      if (!_deferredAndroidSystemShareEventIds.contains(candidate.id) &&
-          _androidSystemShareRouter.targetPeerIdFor(candidate.id) == null) {
-        event = candidate;
-        break;
-      }
-    }
-    if (event == null) {
-      return;
-    }
-    await _presentAndroidSystemShare(event);
-  }
-
-  Future<void> _presentAndroidSystemShare(AndroidSystemShareEvent event) async {
-    if (!mounted ||
-        _androidSystemShareSheetVisible ||
-        _androidSystemShareInbox.event(event.id) == null) {
-      return;
-    }
-    _androidSystemShareSheetVisible = true;
-    String? targetPeerId;
-    try {
-      targetPeerId = await _showAndroidSystemShareTargetSheet(event);
-    } finally {
-      _androidSystemShareSheetVisible = false;
-    }
-    if (!mounted || _androidSystemShareInbox.event(event.id) == null) {
-      return;
-    }
-    if (targetPeerId == null) {
-      _deferredAndroidSystemShareEventIds.add(event.id);
-      _showAndroidSystemShareToast(
-        AppLocalizations.of(context)!.androidSystemShareStillPending,
-        actionLabel: AppLocalizations.of(
-          context,
-        )!.androidSystemShareChooseAction,
-        onAction: () {
-          _deferredAndroidSystemShareEventIds.remove(event.id);
-          unawaited(_presentAndroidSystemShare(event));
-        },
-      );
-      _scheduleAndroidSystemSharePresentation();
-      return;
-    }
-    _deferredAndroidSystemShareEventIds.remove(event.id);
-    final targetName = _androidSystemShareTargetName(targetPeerId);
-    if (socketManager.isConnectedTo(targetPeerId)) {
-      _showAndroidSystemShareToast(
-        AppLocalizations.of(context)!.androidSystemShareSendingTo(targetName),
-      );
-    }
-    final result = await _androidSystemShareRouter.sendTo(
-      event.id,
-      targetPeerId,
-    );
-    if (mounted) {
-      _handleAndroidSystemShareRouteResult(result, targetName: targetName);
-      _scheduleAndroidSystemSharePresentation();
-    }
-  }
-
-  Future<String?> _showAndroidSystemShareTargetSheet(
-    AndroidSystemShareEvent event,
-  ) {
-    _quickSendTargets.refresh();
-    return showQuickSendSheet(
-      context,
-      items: <QuickSendItem>[
-        if (event.text.trim().isNotEmpty) QuickSendItem.text(event.text),
-        for (final item in event.items)
-          QuickSendItem.file(
-            name: item.displayName,
-            source: item.uri,
-            mimeType: item.mimeType,
-            size: item.size,
-          ),
-      ],
-      targets: _quickSendTargets,
-    );
-  }
-
-  String _androidSystemShareTargetName(String peerId) {
-    for (final candidate in devices) {
-      if (candidate.uid == peerId) {
-        return candidate.label;
-      }
-    }
-    return peerId;
-  }
-
-  void _showAndroidSystemShareToast(
-    String message, {
-    AppToastTone tone = AppToastTone.info,
-    String? actionLabel,
-    VoidCallback? onAction,
-  }) {
-    showAppToast(
-      message,
-      tone: tone,
-      action: actionLabel == null || onAction == null
-          ? null
-          : AppToastAction(label: actionLabel, onPressed: onAction),
-    );
-  }
-
-  void _handleAndroidSystemShareRouteResult(
-    AndroidSystemShareRouteResult result, {
-    required String targetName,
-  }) {
-    final l10n = AppLocalizations.of(context)!;
-    switch (result.outcome) {
-      case AndroidSystemShareRouteOutcome.completed:
-        _showAndroidSystemShareToast(
-          l10n.androidSystemShareSentTo(targetName),
-          tone: AppToastTone.success,
-        );
-        break;
-      case AndroidSystemShareRouteOutcome.waitingForConnection:
-        _showAndroidSystemShareToast(
-          l10n.androidSystemShareWaitingForDevice(targetName),
-        );
-        break;
-      case AndroidSystemShareRouteOutcome.failed ||
-          AndroidSystemShareRouteOutcome.targetConflict:
-        _showAndroidSystemShareToast(
-          l10n.androidSystemShareFailedRetained,
-          tone: AppToastTone.error,
-          actionLabel: l10n.retry,
-          onAction: () => unawaited(_retryAndroidSystemShare(result.eventId)),
-        );
-        break;
-      case AndroidSystemShareRouteOutcome.targetIdentityInvalid:
-        _deferredAndroidSystemShareEventIds.add(result.eventId);
-        _showAndroidSystemShareToast(
-          l10n.androidSystemShareTargetNeedsReselection,
-          tone: AppToastTone.warning,
-          actionLabel: l10n.androidSystemShareChooseAction,
-          onAction: () {
-            _deferredAndroidSystemShareEventIds.remove(result.eventId);
-            final event = _androidSystemShareInbox.event(result.eventId);
-            if (event != null) {
-              unawaited(_presentAndroidSystemShare(event));
-            }
-          },
-        );
-        break;
-      case AndroidSystemShareRouteOutcome.missingEvent:
-        break;
-    }
-  }
-
-  Future<void> _retryAndroidSystemShare(String eventId) async {
-    if (!mounted || _androidSystemShareInbox.event(eventId) == null) {
-      return;
-    }
-    final peerId = _androidSystemShareRouter.targetPeerIdFor(eventId);
-    if (peerId == null) {
-      _scheduleAndroidSystemSharePresentation();
-      return;
-    }
-    final targetName = _androidSystemShareTargetName(peerId);
-    if (socketManager.isConnectedTo(peerId)) {
-      _showAndroidSystemShareToast(
-        AppLocalizations.of(context)!.androidSystemShareSendingTo(targetName),
-      );
-    }
-    final result = await _androidSystemShareRouter.retry(eventId);
-    if (mounted) {
-      _handleAndroidSystemShareRouteResult(result, targetName: targetName);
-    }
-  }
-
-  Future<void> _retryConnectedAndroidSystemShares() async {
-    if (!Platform.isAndroid || _androidSystemShareRetrying) {
-      return;
-    }
-    _androidSystemShareRetrying = true;
-    try {
-      final results = await _androidSystemShareRouter.retryConnected();
-      if (!mounted) {
-        return;
-      }
-      for (final result in results) {
-        _handleAndroidSystemShareRouteResult(
-          result,
-          targetName: _androidSystemShareTargetName(result.peerId),
-        );
-      }
-    } finally {
-      _androidSystemShareRetrying = false;
-    }
   }
 
   void _collapseDesktopSearchIfIdle() {
@@ -1201,13 +869,8 @@ class _DeviceListScreen extends State<DeviceListScreen>
     });
     _quickSendTargets.refresh();
 
-    if (Platform.isAndroid) {
-      _scheduleAndroidSystemSharePresentation();
-      unawaited(_retryConnectedAndroidSystemShares());
-    }
-    if (isDesktop()) {
-      _quickSend.present();
-    }
+    if (Platform.isAndroid) _androidShare.devicesChanged();
+    if (isDesktop()) _quickSend.present();
 
     if (localProfileUpdate) {
       unawaited(socketManager.broadcastLocalProfileUpdate());
