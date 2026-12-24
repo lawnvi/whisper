@@ -565,7 +565,7 @@ log.txt · 发到 iMac · 57%          传输中才有，灰的，不能点
 | 拖到托盘图标 | macOS 菜单栏项可以接收拖放，没有实测。Windows 确定不行，见上 |
 | 面板的亚克力 | Windows 用 `DWMWA_SYSTEMBACKDROP_TYPE = 3`。实测主窗口能用，但背后有深色窗口时偏灰，所以面板上面必须再叠 `panel` 的底色。面板窗口本身没有试过 |
 
-现有入口：`lib/page/deviceList.dart:528`（菜单）、`DesktopQuickSendHotKeyController`（`lib/helper/desktop_quick_send_hotkey.dart`，发送剪贴板）。
+现有入口：`lib/page/device_list/device_tray.dart`（图标、面板、右键菜单）、`lib/page/device_list/device_tray_linux.dart`（Linux 的菜单）、`DesktopQuickSendHotKeyController`（`lib/helper/desktop_quick_send_hotkey.dart`，发送剪贴板）。
 
 手机没有托盘，对应的是灵动岛和系统通知。
 

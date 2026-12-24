@@ -112,6 +112,28 @@ String formatTimestamp(int timestamp) {
   return DateFormat('yyyy/MM/dd HH:mm:ss').format(dateTime);
 }
 
+/// When something last happened, short: the time today, otherwise the date.
+String formatSessionTime(int timestamp) {
+  if (timestamp <= 0) {
+    return '';
+  }
+  final messageTime = DateTime.fromMillisecondsSinceEpoch(timestamp * 1000);
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final targetDay = DateTime(
+    messageTime.year,
+    messageTime.month,
+    messageTime.day,
+  );
+  if (targetDay == today) {
+    return DateFormat('HH:mm').format(messageTime);
+  }
+  if (messageTime.year == now.year) {
+    return DateFormat('MM/dd').format(messageTime);
+  }
+  return DateFormat('yyyy/MM/dd').format(messageTime);
+}
+
 Future<String> deviceName() async {
   final dp = DeviceInfoPlugin();
   try {

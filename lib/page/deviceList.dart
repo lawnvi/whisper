@@ -4,7 +4,6 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:ui';
 import 'package:whisper/state/peer_aliases.dart';
-import 'package:dbus/dbus.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -29,7 +28,6 @@ import 'package:whisper/widget/island/island_home.dart';
 import 'package:whisper/new_ui/shell/shell_requests.dart';
 import 'package:whisper/new_ui/shell/shell_self_panel.dart';
 import 'package:whisper/new_ui/shell/shell_share_links.dart';
-import 'package:whisper/helper/desktop_screenshot.dart';
 import 'package:whisper/helper/process_end.dart';
 import 'package:whisper/new_ui/input/input_controller.dart';
 import 'package:whisper/new_ui/input/shell_input_page.dart';
@@ -37,15 +35,13 @@ import 'package:whisper/new_ui/settings/whisper_settings.dart';
 import 'package:whisper/new_ui/sound/shell_sound_page.dart';
 import 'package:whisper/new_ui/sound/sound_controller.dart';
 import 'package:whisper/new_ui/shell/whisper_shell.dart';
-import 'package:whisper/new_ui/tray/clipboard_history.dart';
 import 'package:whisper/new_ui/paste_island/paste_island_app.dart';
 import 'package:whisper/new_ui/paste_island/paste_island_host.dart';
-import 'package:whisper/new_ui/tray/tray_host.dart';
-import 'package:whisper/new_ui/tray/tray_model.dart';
 import 'package:whisper/new_ui/shell/shell_connect.dart';
 import 'package:whisper/new_ui/shell/shell_connection_check.dart';
 import 'package:whisper/page/conversation_drafts.dart';
-import 'package:whisper/new_ui/tray/tray_panel.dart';
+import 'package:whisper/page/device_list/device_tray.dart';
+import 'package:whisper/page/device_list/device_tray_view.dart';
 import 'package:whisper/theme/whisper_icons.dart';
 import 'package:whisper/theme/whisper_ui.dart'
     show WhisperPageRoute, WhisperTheme;
@@ -54,15 +50,10 @@ import 'package:whisper/helper/android_background.dart';
 import 'package:whisper/helper/android_document_picker.dart';
 import 'package:whisper/helper/android_system_share.dart';
 import 'package:whisper/helper/toast.dart';
-import 'package:whisper/helper/windows_system_theme.dart';
 import 'package:whisper/helper/transfer_failure_message.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_notification_listener_plus/flutter_notification_listener_plus.dart';
-import 'package:intl/intl.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:tray_manager/tray_manager.dart';
 import 'package:whisper/clipboard/clipboard_sync_coordinator.dart';
-import 'package:whisper/helper/desktop_clipboard_image.dart';
 import 'package:whisper/helper/desktop_quick_send_hotkey.dart';
 import 'package:whisper/helper/remote_input_lock_hotkey.dart';
 import 'package:whisper/helper/desktop_window_attention.dart';
@@ -207,8 +198,8 @@ class DeviceListScreen extends StatefulWidget {
 }
 
 class _DeviceListScreen extends State<DeviceListScreen>
-    with WidgetsBindingObserver
-    implements ISocketEvent, TrayListener, WindowListener {
+    with WidgetsBindingObserver, WindowListener
+    implements ISocketEvent {
   final db = LocalDatabase();
   final socketManager = WsSvrManager();
   final AudioGroupCoordinator _audioGroupCoordinator =
@@ -248,15 +239,23 @@ class _DeviceListScreen extends State<DeviceListScreen>
   );
   bool _didBootstrapDiscovery = false;
   late final Future<void> _localNetworkPermissionBootstrap;
-  final DesktopClipboardFileReader _clipboardFileReader =
-      const DesktopClipboardFileReader();
   StreamSubscription<void>? _clipboardChanges;
   final TextEditingController _desktopSearchController =
       TextEditingController();
   final FocusNode _desktopSearchFocusNode = FocusNode();
 
-  final WindowsTrayIconWatch _windowsTrayIcon = WindowsTrayIconWatch(
-    apply: (asset) => trayManager.setIcon(asset, iconSize: 18),
+  late final DeviceTray _tray = DeviceTray(
+    view: _trayView,
+    actions: () => _shellActions,
+    sendClipboard: () => _desktopQuickSendHotKey.captureClipboard(
+      revealWindow: revealDesktopWindowForAttention,
+    ),
+    sendClipboardTo: _traySendClipboard,
+    sendFiles: (paths) async {
+      await _desktopQuickSendInbox.addSystemShare(filePaths: paths);
+      await revealDesktopWindowForAttention();
+    },
+    quit: _shutdownAndDestroyWindow,
   );
   final AppShutdownCoordinator _shutdownCoordinator = AppShutdownCoordinator();
   List<ChatSessionItem> _sessionItems = const [];
@@ -344,7 +343,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
       unawaited(
         _desktopQuickSendInbox.setClipboardCaptureHandler((nativeEntryId) {
           return _desktopQuickSendHotKey.captureClipboard(
-            revealWindow: _revealDesktopQuickSendWindow,
+            revealWindow: revealDesktopWindowForAttention,
             nativeEntryId: nativeEntryId,
           );
         }),
@@ -354,7 +353,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
       RemoteInputLockHotKey.shared.start();
     }
     _clipboardChanges = ClipboardSyncCoordinator.shared.changes.listen(
-      (_) => unawaited(_recordClipboard()),
+      (_) => unawaited(_tray.recordClipboard()),
     );
     unawaited(_startClipboardSync());
     super.initState();
@@ -486,65 +485,8 @@ class _DeviceListScreen extends State<DeviceListScreen>
       return;
     }
     await windowManager.setPreventClose(true);
-    await _showTrayIcon();
+    await _tray.start();
     if (!mounted) return;
-
-    Menu menu = Menu(
-      items: [
-        MenuItem(
-          key: 'show_window',
-          label: AppLocalizations.of(context)?.menuShow ?? "显示",
-          onClick: (MenuItem item) {
-            windowManager.show();
-          },
-        ),
-        MenuItem(
-          key: 'hide_window',
-          label: AppLocalizations.of(context)?.menuHide ?? "隐藏",
-          onClick: (MenuItem item) {
-            windowManager.hide();
-          },
-        ),
-        MenuItem(
-          key: 'clipboard',
-          label: AppLocalizations.of(context)?.menuClipboard ?? "发送剪贴板",
-          onClick: (MenuItem item) {
-            unawaited(
-              _desktopQuickSendHotKey.captureClipboard(
-                revealWindow: _revealDesktopQuickSendWindow,
-              ),
-            );
-          },
-        ),
-        MenuItem(
-          key: 'pick_file',
-          label: AppLocalizations.of(context)?.menuSendFile ?? "发送文件",
-          onClick: (MenuItem item) async {
-            FilePickerResult? result = await FilePicker.pickFiles(
-              allowMultiple: true,
-            );
-            if (result != null) {
-              await _desktopQuickSendInbox.addSystemShare(
-                filePaths: result.files
-                    .map((item) => item.path ?? '')
-                    .where((path) => path.isNotEmpty),
-              );
-              await _revealDesktopQuickSendWindow();
-            }
-          },
-        ),
-        MenuItem.separator(),
-        MenuItem(
-          key: 'exit_app',
-          label: AppLocalizations.of(context)?.exit ?? '退出',
-          onClick: (MenuItem menuItem) async {
-            await _shutdownAndDestroyWindow();
-          },
-        ),
-      ],
-    );
-    await trayManager.setContextMenu(menu);
-    trayManager.addListener(this);
     windowManager.addListener(this);
     if (pasteIslandSupported) {
       _pasteIsland ??= PasteIslandHost(
@@ -553,11 +495,6 @@ class _DeviceListScreen extends State<DeviceListScreen>
         locale: () =>
             mounted ? Localizations.localeOf(context).languageCode : 'zh',
       );
-    }
-    if (trayPanelSupported) {
-      _trayPanel = TrayPanelHost(onAction: _onTrayAction);
-      // The list lives in memory: start it from what is on the clipboard now.
-      unawaited(_recordClipboard());
     }
   }
 
@@ -577,8 +514,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
     WidgetsBinding.instance.removeObserver(this);
     PeerConnectFlow.shared.cancelAll();
     unawaited(_lanDiscovery.stopAll());
-    _windowsTrayIcon.stop();
-    trayManager.removeListener(this);
+    _tray.detach();
     windowManager.removeListener(this);
     unawaited(_clipboardChanges?.cancel());
     socketManager.unregisterEvent(this);
@@ -644,27 +580,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
   Future<void> _stopClipboardWatcher() =>
       ClipboardSyncCoordinator.shared.stop();
 
-  Future<void> _destroyTray() async {
-    _windowsTrayIcon.stop();
-    trayManager.removeListener(this);
-    await trayManager.destroy();
-  }
-
-  /// The tray icon is white, which a light Windows taskbar swallows; there
-  /// the icon follows the taskbar instead.
-  Future<void> _showTrayIcon() async {
-    if (Platform.isWindows) {
-      await _windowsTrayIcon.start();
-      return;
-    }
-    // Linux gives no way to tell what the panel is: GNOME's can be dark in light
-    // mode. So it gets the one in colour, which shows on either.
-    await trayManager.setIcon(
-      Platform.isLinux ? 'assets/tray_icon_linux.png' : 'assets/tray_icon.png',
-      isTemplate: Platform.isMacOS,
-      iconSize: 18,
-    );
-  }
+  Future<void> _destroyTray() => _tray.destroy();
 
   void _handleDesktopSearchFocusChanged() {
     if (!_desktopSearchFocusNode.hasFocus) {
@@ -706,7 +622,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
     }
     _showPendingDesktopQuickSendRejection();
     final registered = await _desktopQuickSendHotKey.register(
-      revealWindow: _revealDesktopQuickSendWindow,
+      revealWindow: revealDesktopWindowForAttention,
     );
     if (mounted) {
       if (!registered) {
@@ -717,11 +633,6 @@ class _DeviceListScreen extends State<DeviceListScreen>
       }
       _scheduleDesktopQuickSendPresentation();
     }
-  }
-
-  Future<void> _revealDesktopQuickSendWindow() async {
-    await windowManager.show();
-    await windowManager.focus();
   }
 
   void _handleDesktopQuickSendChanged() {
@@ -1562,8 +1473,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
       builder: (context, _) {
         _watchLan();
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          _pushTrayState();
-          unawaited(_refreshLinuxTrayMenu());
+          _tray.refresh();
           if (mounted) _updateStatusMoments(context);
         });
         return WhisperShell(data: _shellData(), actions: _shellActions);
@@ -1571,9 +1481,6 @@ class _DeviceListScreen extends State<DeviceListScreen>
     );
   }
 
-  // ---- The tray panel. Its own engine: all it knows crosses from here. ----
-
-  TrayPanelHost? _trayPanel;
   PasteIslandHost? _pasteIsland;
 
   String _deviceName(String uid) {
@@ -1584,436 +1491,17 @@ class _DeviceListScreen extends State<DeviceListScreen>
   }
 
   bool _traySending = false;
-  final ClipboardHistory _clipHistory = ClipboardHistory();
-  String _lastTrayState = '';
 
-  /// The platforms where the system's mark for passwords can be read. Elsewhere
-  /// there is no history at all: a password must not end up in it.
-  static const _windowTheme = MethodChannel('com.vireen.whisper/window_theme');
-
-  Future<void> _recordClipboard() async {
-    if (!trayPanelSupported) return;
-    bool sensitive;
-    try {
-      sensitive =
-          await _windowTheme.invokeMethod<bool>('clipboardIsSensitive') ?? true;
-    } on Object {
-      return;
-    }
-    // Text only. A file copied in Finder also puts its name on the clipboard
-    // as text, and that showed up in the history as if it were some.
-    try {
-      if ((await _clipboardFileReader.readFileDrafts()).isNotEmpty) return;
-    } on Object {
-      // Can't tell: record it as before.
-    }
-    final text = await getClipboardText();
-    if (text == null || !mounted) return;
-    _clipHistory.add(
-      ClipEntry(text: text, from: '', at: DateTime.now()),
-      sensitive: sensitive,
-    );
-    _pushTrayState();
-  }
-
-  TrayDevice _trayDevice(DeviceData peer) => TrayDevice(
-    id: peer.uid,
-    name: peer.label,
-    platform: peer.platform,
-    order: peer.id,
-    kind: deviceKindOf(peer).name,
-  );
-
-  void _pushTrayState() {
-    final panel = _trayPanel;
-    if (panel == null || !mounted) return;
-    final l10n = AppLocalizations.of(context)!;
-    final group = _audioGroupCoordinator.session;
-    String nameOf(String uid) {
-      for (final session in _sessionItems) {
-        if (session.device.uid == uid) return session.device.label;
-      }
-      return uid;
-    }
-
-    final soundMembers =
-        group?.isLive == true && group!.sourcePeerId == device?.uid
-        ? [
-            for (final sink in group.sinks.values)
-              if (!sink.isTerminal) nameOf(sink.sinkPeerId),
-          ]
-        : const <String>[];
-    final playing = _audioGroupCoordinator.isPlaybackActive
-        ? nameOf(_audioGroupCoordinator.playbackSourcePeerId)
-        : null;
-    final workspace = _remoteInputWorkspaceCoordinator.snapshot;
-    final controlled = workspace.role == RemoteInputWorkspaceRole.controlled;
-    final active = _remoteInputCoordinator.state.peerId;
-    final inputLive = switch (workspace.status) {
-      RemoteInputWorkspaceStatus.active ||
-      RemoteInputWorkspaceStatus.armed => true,
-      _ => false,
-    };
-    final moments = <TrayMoment>[
-      for (final activity in RequestIslandSource.shared.activities)
-        if (activity.presenter case final RequestPresenter ask)
-          TrayMoment(
-            id: activity.id,
-            title: ask.title,
-            detail: ask.detail,
-            answers: [for (final a in ask.answers) a.label],
-          ),
-      for (final entry in _shellTransfers.entries)
-        if (switch (entry.value.state) {
-          FileTransferState.queued ||
-          FileTransferState.negotiating ||
-          FileTransferState.transferring ||
-          FileTransferState.verifying => true,
-          _ => false,
-        })
-          TrayMoment(
-            id: entry.value.transferId,
-            title: entry.value.finalPath.split(RegExp(r'[/\\]')).last,
-            detail:
-                '${nameOf(entry.key)} · '
-                '${entry.value.size > 0 ? (entry.value.committedBytes * 100 ~/ entry.value.size).clamp(0, 100) : 0}%',
-            progress: entry.value.size > 0
-                ? (entry.value.committedBytes / entry.value.size).clamp(0, 1)
-                : 0,
-            cancelable: true,
-          ),
-    ];
-    final clips = _clipHistory.entries;
-    final state = TrayState(
-      dark: Theme.of(context).brightness == Brightness.dark,
-      locale: Localizations.localeOf(context).languageCode,
-      current: _clipHistory.current,
-      targets: [
-        for (final session in _sessionItems)
-          if (session.isConnected) _trayDevice(session.device),
-      ],
-      nearby: [
-        for (final session in _sessionItems)
-          if (!session.isConnected && session.isNearby)
-            _trayDevice(session.device),
-      ],
-      moments: moments,
-      soundOn: soundMembers.isNotEmpty || playing != null,
-      soundStatus: playing != null
-          ? l10n.shellTrayPlaying(playing)
-          : soundMembers.isEmpty
-          ? l10n.shellTraySoundOff
-          : soundMembers.join('、'),
-      inputOn: inputLive || controlled,
-      inputStatus: controlled
-          ? l10n.shellTrayControlled(nameOf(active))
-          : inputLive
-          ? (workspace.captureLocked
-                ? l10n.shellTrayInputLocked
-                : l10n.shellTrayInputOn)
-          : l10n.shellTraySoundOff,
-      flows: [
-        for (final session in WindowStreamCoordinator.shared.sessions)
-          if (!session.state.isTerminal)
-            TrayFlow(
-              id: session.id,
-              title: session.handle.title,
-              detail: session.handle.source.info.name,
-              action: l10n.shellAppsEnd,
-            ),
-      ],
-      clips: [
-        for (final clip in clips)
-          TrayClip(
-            text: clip.text,
-            line: clip.from.isEmpty
-                ? l10n.shellTrayFrom(
-                    l10n.shellTrayThisDevice,
-                    _formatClipTime(clip.at),
-                  )
-                : l10n.shellTrayFrom(clip.from, _formatClipTime(clip.at)),
-            image: clip.image,
-          ),
-      ],
-    );
-    final encoded = jsonEncode(state.toMap());
-    if (encoded == _lastTrayState) return;
-    _lastTrayState = encoded;
-    panel.update(state);
-  }
-
-  /// surfaces.md「Linux 只有菜单」: AppIndicator gets no left click and Wayland
-  /// cannot place a window beside the icon, so what the panel holds goes into the
-  /// menu, in the same order. Set again whenever it changes.
-  String _lastLinuxMenu = '';
-
-  Future<void> _refreshLinuxTrayMenu() async {
-    if (!Platform.isLinux || !mounted) return;
-    final l10n = AppLocalizations.of(context)!;
-    final connected = [
-      for (final session in _sessionItems)
-        if (session.isConnected) session.device,
-    ];
-    final sound = ShellSoundController.shared;
-    final sink = sound.sinkView;
-    final input = ShellInputController.shared;
-    final asks = [
-      for (final activity in RequestIslandSource.shared.activities)
-        if (activity.presenter is RequestPresenter)
-          activity.presenter as RequestPresenter,
-    ];
-    final moving = [
-      for (final transfer in _shellTransfers.values)
-        if (switch (transfer.state) {
-          FileTransferState.queued ||
-          FileTransferState.negotiating ||
-          FileTransferState.transferring ||
-          FileTransferState.verifying => true,
-          _ => false,
-        })
-          transfer,
-    ];
-    final flows = [
-      for (final session in WindowStreamCoordinator.shared.sessions)
-        if (!session.state.isTerminal) session,
-    ];
-    final signature = jsonEncode([
-      connected.map((d) => '${d.uid}${d.label}').toList(),
-      asks.map((a) => a.title).toList(),
-      moving
-          .map(
-            (t) =>
-                '${t.transferId}:${t.size > 0 ? t.committedBytes * 20 ~/ t.size : 0}',
-          )
-          .toList(),
-      sound.selection.keys.toList(),
-      sink != null,
-      input.on,
-      input.controlledBy,
-      flows.map((f) => f.id).toList(),
-      Localizations.localeOf(context).toLanguageTag(),
-    ]);
-    if (signature == _lastLinuxMenu) return;
-    _lastLinuxMenu = signature;
-    String percent(TransferSnapshot t) => t.size > 0
-        ? '${(t.committedBytes * 100 ~/ t.size).clamp(0, 100)}%'
-        : '';
-    String nameOf(String uid) {
-      for (final session in _sessionItems) {
-        if (session.device.uid == uid) return session.device.label;
-      }
-      return uid;
-    }
-
-    Future<void> pickAndSend(String peerId) async {
-      final picked = await FilePicker.pickFiles(allowMultiple: true);
-      if (picked == null) return;
-      for (final file in picked.files) {
-        final path = file.path;
-        if (path != null) await socketManager.sendFileTo(peerId, path);
-      }
-    }
-
-    await trayManager.setContextMenu(
-      Menu(
-        items: [
-          MenuItem(
-            label: l10n.shellTrayOpen,
-            onClick: (_) => unawaited(_showMainWindow()),
-          ),
-          MenuItem.separator(),
-          for (final ask in asks)
-            MenuItem(
-              label: ask.title,
-              onClick: (_) => unawaited(_showMainWindow()),
-            ),
-          for (final transfer in moving)
-            MenuItem(
-              label:
-                  '${transfer.finalPath.split(RegExp(r'[/\\]')).last} · '
-                  '${nameOf(transfer.peerUid)} · ${percent(transfer)}',
-              disabled: true,
-            ),
-          if (asks.isNotEmpty || moving.isNotEmpty) MenuItem.separator(),
-          if (connected.isNotEmpty) ...[
-            MenuItem.submenu(
-              label: l10n.shellTraySendClipboardTo,
-              submenu: Menu(
-                items: [
-                  for (final peer in connected)
-                    MenuItem(
-                      label: peer.label,
-                      onClick: (_) => unawaited(_traySendClipboard(peer.uid)),
-                    ),
-                ],
-              ),
-            ),
-            MenuItem.submenu(
-              label: l10n.shellTraySendFileTo,
-              submenu: Menu(
-                items: [
-                  for (final peer in connected)
-                    MenuItem(
-                      label: peer.label,
-                      onClick: (_) => unawaited(pickAndSend(peer.uid)),
-                    ),
-                ],
-              ),
-            ),
-          ],
-          MenuItem(
-            label: l10n.shellTrayScreenshot,
-            onClick: (_) =>
-                unawaited(DesktopScreenshotController.shared.capture()),
-          ),
-          MenuItem.separator(),
-          if (sink != null)
-            MenuItem(
-              label: l10n.shellTrayPlaying(nameOf(sink.sourcePeerId)),
-              onClick: (_) => unawaited(_showMainWindow()),
-            )
-          else if (connected.isNotEmpty && supportsNativeSystemAudio())
-            MenuItem.submenu(
-              label: l10n.shellTrayPlayOn,
-              submenu: Menu(
-                items: [
-                  for (final peer in connected)
-                    MenuItem.checkbox(
-                      label: peer.label,
-                      checked: sound.isSelected(peer.uid),
-                      onClick: (_) => unawaited(sound.toggle(peer.uid)),
-                    ),
-                ],
-              ),
-            ),
-          if (input.controlledBy case final controller?)
-            MenuItem(
-              label: l10n.shellTrayControlled(nameOf(controller)),
-              onClick: (_) => unawaited(input.stopBeingControlled()),
-            )
-          else if (supportsNativeRemoteInput())
-            MenuItem.checkbox(
-              label: l10n.shellInput,
-              checked: input.on,
-              onClick: (_) => unawaited(input.setOn(!input.on)),
-            ),
-          if (flows.isNotEmpty)
-            MenuItem.submenu(
-              label: l10n.shellAppsMoving,
-              submenu: Menu(
-                items: [
-                  for (final session in flows)
-                    MenuItem(
-                      label: '${session.handle.title} · ${l10n.shellAppsEnd}',
-                      onClick: (_) => unawaited(
-                        WindowStreamCoordinator.shared.close(session),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          MenuItem.separator(),
-          MenuItem(
-            label: l10n.shellSettings,
-            onClick: (_) {
-              unawaited(_showMainWindow());
-              _shellActions.openSettings();
-            },
-          ),
-          MenuItem(
-            label: AppLocalizations.of(context)?.exit ?? '退出',
-            onClick: (_) => unawaited(_shutdownAndDestroyWindow()),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// A desktop with no status notifier (plain GNOME without the extension) never
-  /// shows the icon: hiding to the tray there would lose the window for good.
-  bool? _hasStatusNotifier;
-
-  Future<bool> _statusNotifierAvailable() async {
-    final known = _hasStatusNotifier;
-    if (known != null) return known;
-    if (!Platform.isLinux) return _hasStatusNotifier = true;
-    final client = DBusClient.session();
-    try {
-      final reply = await client.callMethod(
-        destination: 'org.freedesktop.DBus',
-        path: DBusObjectPath('/org/freedesktop/DBus'),
-        interface: 'org.freedesktop.DBus',
-        name: 'NameHasOwner',
-        values: [const DBusString('org.kde.StatusNotifierWatcher')],
-        replySignature: DBusSignature('b'),
-      );
-      return _hasStatusNotifier = (reply.values.first as DBusBoolean).value;
-    } on Object {
-      // Cannot tell: keep what the setting says, as before.
-      return true;
-    } finally {
-      await client.close();
-    }
-  }
-
-  String _formatClipTime(DateTime at) =>
-      _formatSessionTime(at.millisecondsSinceEpoch ~/ 1000);
-
-  Future<void> _showMainWindow() async {
-    await windowManager.show();
-    await windowManager.focus();
-  }
-
-  void _onTrayAction(String action, Object? value) {
-    final actions = _shellActions;
-    switch (action) {
-      case 'send':
-        unawaited(_traySendClipboard(value! as String));
-      case 'screenshot':
-        unawaited(DesktopScreenshotController.shared.capture());
-      case 'clipCopy':
-        _clipHistory.markCurrent(value! as String);
-        unawaited(Clipboard.setData(ClipboardData(text: value as String)));
-        _pushTrayState();
-      case 'cancel':
-        unawaited(socketManager.cancelTransfer(value! as String));
-      case 'answer':
-        final args = Map<String, dynamic>.from(value! as Map);
-        for (final activity in RequestIslandSource.shared.activities) {
-          if (activity.id == args['id'] &&
-              activity.presenter is RequestPresenter) {
-            (activity.presenter as RequestPresenter)
-                .answers[args['index'] as int]
-                .onTap();
-          }
-        }
-        _pushTrayState();
-      case 'endFlow':
-        for (final session in WindowStreamCoordinator.shared.sessions) {
-          if (session.id == value) {
-            unawaited(WindowStreamCoordinator.shared.close(session));
-          }
-        }
-      case 'connect':
-        for (final session in _sessionItems) {
-          if (session.device.uid == value) actions.connect(session.device);
-        }
-      case 'openSound':
-        unawaited(_showMainWindow());
-        actions.openSound();
-      case 'openInput':
-        unawaited(_showMainWindow());
-        actions.openInput();
-      case 'openSettings':
-        unawaited(_showMainWindow());
-        actions.openSettings();
-      case 'connectNew':
-        unawaited(_showMainWindow());
-        unawaited(actions.openPairing());
-      case 'openMain':
-        unawaited(_showMainWindow());
-    }
-  }
+  DeviceTrayView? _trayView() => !mounted
+      ? null
+      : DeviceTrayView(
+          l10n: AppLocalizations.of(context)!,
+          locale: Localizations.localeOf(context),
+          dark: Theme.of(context).brightness == Brightness.dark,
+          selfId: device?.uid,
+          sessions: _sessionItems,
+          transfers: _shellTransfers.values,
+        );
 
   /// One click sends: no chooser, the device has been picked.
   Future<void> _traySendClipboard(String peerId) async {
@@ -2190,7 +1678,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
         connected: true,
         paired: true,
         lastMessage: session.hasHistory
-            ? _formatSessionTime(session.lastTimestamp)
+            ? formatSessionTime(session.lastTimestamp)
             : null,
         preview: session.hasHistory
             ? session.preview
@@ -2221,10 +1709,10 @@ class _DeviceListScreen extends State<DeviceListScreen>
       nearby: session.isNearby,
       // With messages the row has their time at the end of its first line.
       offlineSince: session.lastTimestamp > 0 && !session.hasHistory
-          ? _formatSessionTime(session.lastTimestamp)
+          ? formatSessionTime(session.lastTimestamp)
           : null,
       lastMessage: session.hasHistory && session.lastTimestamp > 0
-          ? _formatSessionTime(session.lastTimestamp)
+          ? formatSessionTime(session.lastTimestamp)
           : null,
       transferName: moving
           ? transfer!.finalPath.split(RegExp(r'[/\\]')).last
@@ -2795,27 +2283,6 @@ class _DeviceListScreen extends State<DeviceListScreen>
     ];
   }
 
-  String _formatSessionTime(int timestamp) {
-    if (timestamp <= 0) {
-      return '';
-    }
-    final messageTime = DateTime.fromMillisecondsSinceEpoch(timestamp * 1000);
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final targetDay = DateTime(
-      messageTime.year,
-      messageTime.month,
-      messageTime.day,
-    );
-    if (targetDay == today) {
-      return DateFormat('HH:mm').format(messageTime);
-    }
-    if (messageTime.year == now.year) {
-      return DateFormat('MM/dd').format(messageTime);
-    }
-    return DateFormat('yyyy/MM/dd').format(messageTime);
-  }
-
   Future<void> _openPairingQr({
     bool startWithAddress = false,
     bool deeper = false,
@@ -3250,47 +2717,9 @@ class _DeviceListScreen extends State<DeviceListScreen>
     // rebuilt for every report. The open tray still hears of each.
     if (changesShape(before, snapshot)) {
       setState(() {});
-    } else if (_trayPanel?.visible == true) {
-      _pushTrayState();
+    } else {
+      _tray.refreshOpenPanel();
     }
-  }
-
-  @override
-  void onTrayIconMouseDown() async {
-    final panel = _trayPanel;
-    if (panel != null) {
-      _pushTrayState();
-      await panel.start();
-      await panel.toggle();
-      return;
-    }
-    await windowManager.show();
-  }
-
-  @override
-  void onTrayIconMouseUp() async {
-    // await windowManager.isVisible()? windowManager.hide(): windowManager.show();
-  }
-
-  @override
-  void onTrayIconRightMouseDown() {
-    // TODO: implement onTrayIconRightMouseDown
-    trayManager.popUpContextMenu();
-  }
-
-  @override
-  void onTrayIconRightMouseUp() {
-    // TODO: implement onTrayIconRightMouseUp
-  }
-
-  @override
-  void onTrayMenuItemClick(MenuItem menuItem) {
-    // TODO: implement onTrayMenuItemClick
-  }
-
-  @override
-  void onWindowBlur() {
-    // TODO: implement onWindowBlur
   }
 
   @override
@@ -3298,8 +2727,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
     if (_isDestroyingWindow) {
       return;
     }
-    if (await LocalSetting().isClose2Tray() &&
-        !await _statusNotifierAvailable()) {
+    if (await LocalSetting().isClose2Tray() && !await _tray.isVisible()) {
       // No tray to come back from: minimized it can still be found.
       await windowManager.minimize();
     } else if (await LocalSetting().isClose2Tray() &&
@@ -3311,49 +2739,8 @@ class _DeviceListScreen extends State<DeviceListScreen>
   }
 
   @override
-  void onWindowDocked() {
-    // TODO: implement onWindowDocked
-  }
-
-  @override
-  void onWindowEnterFullScreen() {
-    // TODO: implement onWindowEnterFullScreen
-  }
-
-  @override
-  void onWindowEvent(String eventName) {
-    // TODO: implement onWindowEvent
-  }
-
-  @override
   void onWindowFocus() {
-    // TODO: implement onWindowFocus
     setState(() {});
-  }
-
-  @override
-  void onWindowLeaveFullScreen() {
-    // TODO: implement onWindowLeaveFullScreen
-  }
-
-  @override
-  void onWindowMaximize() {
-    // TODO: implement onWindowMaximize
-  }
-
-  @override
-  void onWindowMinimize() {
-    // TODO: implement onWindowMinimize
-  }
-
-  @override
-  void onWindowMove() {
-    // TODO: implement onWindowMove
-  }
-
-  @override
-  void onWindowMoved() {
-    // TODO: implement onWindowMoved
   }
 
   @override
@@ -3377,20 +2764,5 @@ class _DeviceListScreen extends State<DeviceListScreen>
     var rect = await windowManager.getBounds();
     unawaited(LocalSetting().setWindowWidth(rect.width));
     unawaited(LocalSetting().setWindowHeight(rect.height));
-  }
-
-  @override
-  void onWindowRestore() {
-    // TODO: implement onWindowRestore
-  }
-
-  @override
-  void onWindowUndocked() {
-    // TODO: implement onWindowUndocked
-  }
-
-  @override
-  void onWindowUnmaximize() {
-    // TODO: implement onWindowUnmaximize
   }
 }
