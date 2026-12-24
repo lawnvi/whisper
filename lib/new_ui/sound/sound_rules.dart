@@ -1,5 +1,6 @@
 import 'package:whisper/audio/audio_group_session.dart';
 import 'package:whisper/audio/audio_protocol.dart';
+import 'package:whisper/l10n/app_localizations.dart';
 
 /// What the words beside a member's name say. The thresholds are the ones the
 /// old setup panel used (`_audioGroupSyncQualityLabel`).
@@ -123,3 +124,11 @@ String formatAudioMillis(int micros) {
   if (ms == ms.roundToDouble()) return ms.round().toString();
   return ms.toStringAsFixed(1);
 }
+
+String audioChannelRoleLabel(AppLocalizations l10n, AudioChannelRole role) =>
+    switch (role) {
+      AudioChannelRole.left => l10n.audioGroupRoleLeft,
+      AudioChannelRole.right => l10n.audioGroupRoleRight,
+      AudioChannelRole.stereo => l10n.audioGroupRoleStereo,
+      AudioChannelRole.mono => l10n.audioGroupRoleMono,
+    };

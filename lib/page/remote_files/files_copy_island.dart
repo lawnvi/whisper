@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 
-import '../../helper/transfer_notification_aggregator.dart';
+import '../../helper/byte_size.dart';
 import '../../l10n/app_localizations.dart';
 import '../../remote_files/fs_copies.dart';
 import '../window_stream/flow_space_theme.dart';
@@ -51,7 +51,7 @@ String copyDuration(AppLocalizations l10n, Duration left) {
   return l10n.remoteFilesHours((seconds / 3600).ceil());
 }
 
-String copySize(int bytes) => formatBytesForNotification(bytes);
+String copySize(int bytes) => formatSize(bytes);
 
 /// "312.4 MB / 654.7 MB" (or just the size once it is all there).
 String copyBytes(FileCopyBatch batch) {

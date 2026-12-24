@@ -227,14 +227,3 @@ Uint8List secureAuthNonce() {
   final random = Random.secure();
   return Uint8List.fromList(List<int>.generate(32, (_) => random.nextInt(256)));
 }
-
-bool sameAuthBytes(List<int> first, List<int> second) {
-  if (first.length != second.length) {
-    return false;
-  }
-  var difference = 0;
-  for (var index = 0; index < first.length; index += 1) {
-    difference |= first[index] ^ second[index];
-  }
-  return difference == 0;
-}

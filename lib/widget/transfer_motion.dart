@@ -3,7 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:whisper/helper/helper.dart';
+import 'package:whisper/helper/byte_size.dart';
 import 'package:whisper/model/file_transfer.dart';
 import 'package:whisper/state/transfer_progress.dart';
 import 'package:whisper/state/transfer_speed_meter.dart';

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:whisper/helper/constant_time.dart';
 import 'package:whisper/socket/auth_protocol.dart';
 import 'package:whisper/state/peer_profile.dart';
 
@@ -91,7 +92,7 @@ final class AuthTranscript {
     }
     final nonce = _clientNonce;
     if (nonce != null &&
-        !_sameBytes(commitClientNonce(nonce), _clientNonceCommitment)) {
+        !constantTimeEquals(commitClientNonce(nonce), _clientNonceCommitment)) {
       throw ArgumentError('Client nonce does not match its commitment');
     }
   }
@@ -185,10 +186,10 @@ final class AuthTranscript {
   AuthTranscript? revealClientNonce(Uint8List nonce) {
     final known = _clientNonce;
     if (known != null) {
-      return _sameBytes(known, nonce) ? this : null;
+      return constantTimeEquals(known, nonce) ? this : null;
     }
     if (nonce.length != 32 ||
-        !_sameBytes(commitClientNonce(nonce), _clientNonceCommitment)) {
+        !constantTimeEquals(commitClientNonce(nonce), _clientNonceCommitment)) {
       return null;
     }
     return AuthTranscript(
@@ -301,15 +302,4 @@ Uint8List _copyFixed(Uint8List value, String name) {
     throw ArgumentError.value(value.length, '$name.length', 'must be 32');
   }
   return Uint8List.fromList(value);
-}
-
-bool _sameBytes(List<int> first, List<int> second) {
-  if (first.length != second.length) {
-    return false;
-  }
-  var difference = 0;
-  for (var index = 0; index < first.length; index += 1) {
-    difference |= first[index] ^ second[index];
-  }
-  return difference == 0;
 }

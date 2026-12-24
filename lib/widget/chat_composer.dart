@@ -6,6 +6,7 @@ import 'dart:ui' show BoxWidthStyle;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:whisper/helper/desktop_clipboard_image.dart';
+import 'package:whisper/helper/byte_size.dart';
 import 'package:whisper/helper/helper.dart';
 import 'package:whisper/helper/memory_bounded_image.dart';
 import 'package:whisper/l10n/app_localizations.dart';
@@ -582,7 +583,7 @@ class ChatComposer extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '$countLabel · ${_formatBytes(totalSize)}',
+                  '$countLabel · ${formatSize(totalSize)}',
                   style: TextStyle(color: palette.ink2, fontSize: 12),
                 ),
               ],
@@ -801,18 +802,6 @@ class ChatComposer extends StatelessWidget {
       selection: TextSelection.collapsed(offset: start + text.length),
       composing: TextRange.empty,
     );
-  }
-
-  String _formatBytes(int bytes) {
-    if (bytes < 1024) {
-      return '$bytes B';
-    }
-    final kb = bytes / 1024;
-    if (kb < 1024) {
-      return '${kb.toStringAsFixed(kb >= 10 ? 0 : 1)} KB';
-    }
-    final mb = kb / 1024;
-    return '${mb.toStringAsFixed(mb >= 10 ? 0 : 1)} MB';
   }
 }
 

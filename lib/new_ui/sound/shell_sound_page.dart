@@ -656,14 +656,6 @@ class _MemberText extends StatelessWidget {
   }
 }
 
-String _fullChannel(AppLocalizations l10n, AudioChannelRole role) =>
-    switch (role) {
-      AudioChannelRole.left => l10n.audioGroupRoleLeft,
-      AudioChannelRole.right => l10n.audioGroupRoleRight,
-      AudioChannelRole.stereo => l10n.audioGroupRoleStereo,
-      AudioChannelRole.mono => l10n.audioGroupRoleMono,
-    };
-
 const _channelOrder = [
   AudioChannelRole.left,
   AudioChannelRole.stereo,
@@ -687,13 +679,13 @@ class _ChannelPopup extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.shellL10n;
     return SharePopupButton<AudioChannelRole>(
-      text: _fullChannel(l10n, channel),
-      label: l10n.soundChannelLabel(device.label, _fullChannel(l10n, channel)),
+      text: audioChannelRoleLabel(l10n, channel),
+      label: l10n.soundChannelLabel(device.label, audioChannelRoleLabel(l10n, channel)),
       items: [
         for (final role in _channelOrder)
           ShareMenuItem(
             value: role,
-            label: _fullChannel(l10n, role),
+            label: audioChannelRoleLabel(l10n, role),
             checked: role == channel,
           ),
       ],

@@ -21,6 +21,7 @@ import 'package:whisper/state/conversation_history_pager.dart';
 import 'package:whisper/state/message_deletion.dart';
 import 'package:whisper/helper/android_background.dart';
 import 'package:whisper/helper/android_document_picker.dart';
+import 'package:whisper/helper/byte_size.dart';
 import 'package:whisper/helper/desktop_clipboard_image.dart';
 import 'package:whisper/helper/desktop_window_attention.dart';
 import 'package:whisper/helper/local.dart';
@@ -50,6 +51,7 @@ import 'package:whisper/state/pairing_request.dart';
 import 'package:whisper/state/peer_connect_flow.dart';
 import 'package:whisper/theme/whisper_ui.dart';
 import 'package:whisper/new_ui/shell/shell_connect.dart';
+import 'package:whisper/new_ui/sound/sound_rules.dart';
 import 'package:whisper/new_ui/shell/shell_device_drop.dart';
 import 'package:whisper/new_ui/shell/shell_device_card.dart';
 import 'package:whisper/new_ui/shell/shell_drop_frame.dart';
@@ -2036,7 +2038,7 @@ class _SendMessageScreen extends State<SendMessageScreen>
                                     for (final role in AudioChannelRole.values)
                                       WhisperGlassMenuOption<AudioChannelRole>(
                                         value: role,
-                                        label: _audioGroupRoleLabel(role),
+                                        label: audioChannelRoleLabel(l10n, role),
                                       ),
                                   ],
                               onChanged: (role) {
@@ -2079,19 +2081,6 @@ class _SendMessageScreen extends State<SendMessageScreen>
         );
       },
     );
-  }
-
-  String _audioGroupRoleLabel(AudioChannelRole role) {
-    switch (role) {
-      case AudioChannelRole.stereo:
-        return l10n.audioGroupRoleStereo;
-      case AudioChannelRole.mono:
-        return l10n.audioGroupRoleMono;
-      case AudioChannelRole.left:
-        return l10n.audioGroupRoleLeft;
-      case AudioChannelRole.right:
-        return l10n.audioGroupRoleRight;
-    }
   }
 
   String _audioFailureDetail(AudioFailureReason reason) {

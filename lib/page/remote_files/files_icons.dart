@@ -6,8 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 
-import '../../helper/transfer_notification_aggregator.dart'
-    show formatBytesForNotification;
+import '../../helper/byte_size.dart';
 import '../../l10n/app_localizations.dart';
 import '../../widget/device_glyph.dart';
 import '../../remote_files/fs_browser.dart';
@@ -161,7 +160,7 @@ String _extension(String name) {
 }
 
 String fsSizeLabel(FsEntry entry) =>
-    entry.isDir ? '--' : formatBytesForNotification(entry.size);
+    entry.isDir ? '--' : formatSize(entry.size);
 
 /// "今天 10:24", "昨天 18:02", or the date and time.
 String fsDateLabel(BuildContext context, int modifiedMs) {

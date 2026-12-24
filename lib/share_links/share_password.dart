@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:whisper/helper/constant_time.dart';
 
 /// A link's password as stored: PBKDF2-HMAC-SHA256 with a random salt.
 /// The password itself is never kept.
@@ -113,17 +114,6 @@ Uint8List pbkdf2HmacSha256(
     out.setRange(offset, offset + take, t);
   }
   return out;
-}
-
-bool constantTimeEquals(List<int> a, List<int> b) {
-  if (a.length != b.length) {
-    return false;
-  }
-  var diff = 0;
-  for (var i = 0; i < a.length; i++) {
-    diff |= a[i] ^ b[i];
-  }
-  return diff == 0;
 }
 
 /// Signs the cookie a visitor gets after typing a link's password, so the

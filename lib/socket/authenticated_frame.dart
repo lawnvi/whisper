@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:synchronized/synchronized.dart';
+import 'package:whisper/helper/constant_time.dart';
 import 'package:whisper/socket/aead_engine.dart';
 
 final class AuthenticatedFrameException implements Exception {
@@ -194,7 +195,7 @@ final class AuthenticatedFrameCodec {
     if (frame.length < overheadBytes) {
       throw const AuthenticatedFrameException('truncated');
     }
-    if (!_constantTimeEquals(frame.sublist(0, 4), _magic)) {
+    if (!constantTimeEquals(frame.sublist(0, 4), _magic)) {
       throw const AuthenticatedFrameException('invalid_magic');
     }
     final header = ByteData.sublistView(frame, 4, headerLength);
@@ -267,15 +268,4 @@ final class AuthenticatedFrameCodec {
     ByteData.sublistView(nonce).setUint64(16, sequence);
     return nonce;
   }
-}
-
-bool _constantTimeEquals(List<int> first, List<int> second) {
-  if (first.length != second.length) {
-    return false;
-  }
-  var difference = 0;
-  for (var index = 0; index < first.length; index += 1) {
-    difference |= first[index] ^ second[index];
-  }
-  return difference == 0;
 }

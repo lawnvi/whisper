@@ -1,3 +1,4 @@
+import 'package:whisper/helper/byte_size.dart';
 import 'package:whisper/model/file_transfer.dart';
 
 /// interrupted/terminalPartial 都不是生命周期终结:聚合器这一代尚未终结,
@@ -54,20 +55,6 @@ class TransferNotificationStrings {
   final String Function(int percent, String speed, String remaining) bodyMixed;
   final String Function(int count) completed;
   final String Function() interrupted;
-}
-
-String formatBytesForNotification(int bytes) {
-  if (bytes < 1024) {
-    return '$bytes B';
-  }
-  const units = ['KB', 'MB', 'GB', 'TB'];
-  var value = bytes.toDouble();
-  var unit = -1;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return '${value.toStringAsFixed(1)} ${units[unit]}';
 }
 
 /// 把逐笔 TransferSnapshot 聚合成单条通知的状态流:
@@ -175,7 +162,7 @@ class TransferNotificationAggregator {
     final percent = _displayedPermille ~/ 10;
 
     final speed = _speedText(doneBytes, now);
-    final remaining = formatBytesForNotification(
+    final remaining = formatSize(
         (totalBytes - doneBytes).clamp(0, totalBytes));
     final hasOutgoing = _active.values
         .any((s) => s.direction == FileTransferDirection.outgoing);
@@ -202,14 +189,14 @@ class TransferNotificationAggregator {
     if (_lastBytesMillis == 0 || now <= _lastBytesMillis) {
       _lastBytes = doneBytes;
       _lastBytesMillis = now;
-      return '${formatBytesForNotification(0)}/s';
+      return '${formatSize(0)}/s';
     }
     final deltaBytes = (doneBytes - _lastBytes).clamp(0, doneBytes);
     final deltaMillis = now - _lastBytesMillis;
     _lastBytes = doneBytes;
     _lastBytesMillis = now;
     final perSecond = deltaBytes * 1000 ~/ deltaMillis;
-    return '${formatBytesForNotification(perSecond)}/s';
+    return '${formatSize(perSecond)}/s';
   }
 
   TransferNotificationCommand _finishGeneration() {

@@ -7,7 +7,6 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:whisper/audio/audio_group_coordinator.dart';
-import 'package:whisper/audio/audio_protocol.dart';
 import 'package:whisper/audio/virtual_microphone.dart';
 import 'package:whisper/cast_receiver/cast_receiver_manager.dart';
 import 'package:whisper/cast_receiver/playback_window.dart';
@@ -33,6 +32,7 @@ import 'package:whisper/new_ui/input/shell_input_page.dart';
 import 'package:whisper/new_ui/settings/whisper_settings.dart';
 import 'package:whisper/new_ui/sound/shell_sound_page.dart';
 import 'package:whisper/new_ui/sound/sound_controller.dart';
+import 'package:whisper/new_ui/sound/sound_rules.dart';
 import 'package:whisper/new_ui/shell/whisper_shell.dart';
 import 'package:whisper/new_ui/paste_island/paste_island_app.dart';
 import 'package:whisper/new_ui/paste_island/paste_island_host.dart';
@@ -1379,7 +1379,10 @@ class _DeviceListScreen extends State<DeviceListScreen>
         soundStatus: switch (ShellSoundController.shared.channelOf(
           target.uid,
         )) {
-          final role? => _audioGroupRoleLabel(role),
+          final role? => audioChannelRoleLabel(
+            AppLocalizations.of(context)!,
+            role,
+          ),
           null => null,
         },
         soundEnabled: ShellSoundController.shared.sinkView == null,
@@ -1609,20 +1612,6 @@ class _DeviceListScreen extends State<DeviceListScreen>
       if (found.length >= 8) break;
     }
     return found;
-  }
-
-  String _audioGroupRoleLabel(AudioChannelRole role) {
-    final l10n = AppLocalizations.of(context)!;
-    switch (role) {
-      case AudioChannelRole.stereo:
-        return l10n.audioGroupRoleStereo;
-      case AudioChannelRole.mono:
-        return l10n.audioGroupRoleMono;
-      case AudioChannelRole.left:
-        return l10n.audioGroupRoleLeft;
-      case AudioChannelRole.right:
-        return l10n.audioGroupRoleRight;
-    }
   }
 
   RemoteInputPeerActivity? _inputActivityForPeer(String peerId) =>

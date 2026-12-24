@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:whisper/helper/helper.dart';
+import 'package:whisper/helper/byte_size.dart';
 import 'package:whisper/helper/whisper_file_picker.dart';
 import 'package:whisper/l10n/app_localizations.dart';
 import 'package:whisper/new_ui/shell/shell_link_create.dart';

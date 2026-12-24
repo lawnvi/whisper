@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:path/path.dart' as p;
 
+import '../helper/byte_size.dart';
 import '../l10n/app_localizations.dart';
 import '../remote_files/fs_host_files.dart' show FsKind, fsKindOf;
 
@@ -116,7 +117,7 @@ class SharePages {
           ..write('</pre>');
         if (view.textTruncated) {
           body.write(
-            '<p class="note">${_e(text.shareWebPreviewTruncated(_size(view.textLimit)))}</p>',
+            '<p class="note">${_e(text.shareWebPreviewTruncated(formatSize(view.textLimit)))}</p>',
           );
         }
         body.write('</div>');
@@ -135,13 +136,13 @@ class SharePages {
         '<span class="chip"><i style="background:${_hueOf(name)}"></i>'
         '${_e(_kindLabel(name))}</span>',
       )
-      ..write('<span>${_e(_size(view.size))}</span>')
+      ..write('<span>${_e(formatSize(view.size))}</span>')
       ..write('<span>${_e(_date(view.modified))}</span>')
       ..write('</p><div class="actions">')
       ..write(
         '<a class="btn primary big" href="${_a(view.downloadHref)}" download>'
         '$_downloadGlyph<span>${_e(text.shareWebDownload)}</span>'
-        '<span class="size">${_e(_size(view.size))}</span></a>',
+        '<span class="size">${_e(formatSize(view.size))}</span></a>',
       );
     if (preview != null) {
       body.write(
@@ -199,7 +200,7 @@ class SharePages {
     // A title that already says "3 items" is not followed by "3 items".
     final facts = [
       if (count) text.shareWebItemCount(rows.length),
-      if (files.isNotEmpty) _size(total),
+      if (files.isNotEmpty) formatSize(total),
     ];
     body.write(_e(facts.join(' · ')));
     body.write('</p></div>');
@@ -234,7 +235,7 @@ class SharePages {
         ..write('<ul class="rows" role="rowgroup">');
       for (final row in rows) {
         final date = _date(row.modified, short: true);
-        final size = row.isDir ? '' : _size(row.size);
+        final size = row.isDir ? '' : formatSize(row.size);
         final sub = row.isDir ? date : '$size · $date';
         body
           ..write('<li class="row" role="row">')
@@ -541,20 +542,6 @@ String _extension(String name) {
   return ext.length > 1 && ext.length <= 6
       ? ext.substring(1).toUpperCase()
       : '';
-}
-
-String _size(int bytes) {
-  if (bytes < 1024) {
-    return '$bytes B';
-  }
-  const units = ['KB', 'MB', 'GB', 'TB'];
-  var value = bytes.toDouble();
-  var unit = -1;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return '${value.toStringAsFixed(1)} ${units[unit]}';
 }
 
 const _escape = HtmlEscape(HtmlEscapeMode.attribute);

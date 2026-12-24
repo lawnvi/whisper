@@ -7,7 +7,7 @@ import 'package:whisper/new_ui/phone/phone_parts.dart' show showPhoneSheet;
 import 'package:whisper/new_ui/picker/quick_send_sheet.dart';
 
 import 'package:whisper/model/LocalDatabase.dart';
-import 'package:whisper/helper/helper.dart' show formatSize;
+import 'package:whisper/helper/byte_size.dart';
 import 'package:whisper/widget/media_message_preview.dart'
     show MediaFileKind, mediaFileKindFor;
 

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:whisper/helper/constant_time.dart';
 import 'package:whisper/socket/auth_protocol.dart';
 import 'package:whisper/socket/auth_session_keys.dart';
 export 'package:whisper/socket/auth_session_keys.dart'
@@ -531,7 +532,7 @@ final class PeerSocketSession {
       _negotiatedProtocolVersion = challenge.protocolVersion;
       final commitment = commitClientNonce(_localNonce);
       final echoed = decodeOptional32(challenge.peerNonceCommitment);
-      if (echoed == null || !sameAuthBytes(echoed, commitment)) {
+      if (echoed == null || !constantTimeEquals(echoed, commitment)) {
         _fail<void>('nonce_mismatch');
       }
       final remoteProfile = _decodeProfile(
@@ -645,11 +646,11 @@ final class PeerSocketSession {
         _fail<void>('nonce_commitment_mismatch');
       }
       if (proof.peerId != remotePeerId ||
-          !sameAuthBytes(
+          !constantTimeEquals(
             decodeAuthBase64Url(proof.peerNonce!, expectedLength: 32),
             _localNonce,
           ) ||
-          !sameAuthBytes(
+          !constantTimeEquals(
             decodeAuthBase64Url(proof.profileDigest, expectedLength: 32),
             _remoteProfile!.canonicalDigest(),
           )) {
@@ -720,15 +721,15 @@ final class PeerSocketSession {
         return _fail('duplicate_approval');
       }
       if (approval.peerId != remotePeerId ||
-          !sameAuthBytes(
+          !constantTimeEquals(
             decodeAuthBase64Url(approval.nonce!, expectedLength: 32),
             _remoteNonce!,
           ) ||
-          !sameAuthBytes(
+          !constantTimeEquals(
             decodeAuthBase64Url(approval.peerNonce!, expectedLength: 32),
             _localNonce,
           ) ||
-          !sameAuthBytes(
+          !constantTimeEquals(
             decodeAuthBase64Url(approval.profileDigest, expectedLength: 32),
             _remoteProfile!.canonicalDigest(),
           )) {
@@ -837,15 +838,15 @@ final class PeerSocketSession {
     try {
       _requireEnvelope(result, AuthAction.result);
       if (result.peerId != remotePeerId ||
-          !sameAuthBytes(
+          !constantTimeEquals(
             decodeAuthBase64Url(result.nonce!, expectedLength: 32),
             _remoteNonce!,
           ) ||
-          !sameAuthBytes(
+          !constantTimeEquals(
             decodeAuthBase64Url(result.peerNonce!, expectedLength: 32),
             _localNonce,
           ) ||
-          !sameAuthBytes(
+          !constantTimeEquals(
             decodeAuthBase64Url(result.profileDigest, expectedLength: 32),
             _remoteProfile!.canonicalDigest(),
           )) {
@@ -1027,7 +1028,7 @@ final class PeerSocketSession {
       envelope.profileDigest,
       expectedLength: 32,
     );
-    if (!sameAuthBytes(claimedDigest, profile.canonicalDigest())) {
+    if (!constantTimeEquals(claimedDigest, profile.canonicalDigest())) {
       return _fail('profile_digest_mismatch');
     }
     return profile;

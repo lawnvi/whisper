@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:whisper/helper/constant_time.dart';
 import 'agent_wire.dart';
 
 /// How the phone's own Whisper reaches a persistent whisper-agent: loopback
@@ -155,7 +156,7 @@ abstract final class AgentLink {
     final reply = await answer.future;
     final agentNonce = Uint8List.sublistView(reply, 0, AgentWire.nonceBytes);
     final proof = Uint8List.sublistView(reply, AgentWire.nonceBytes);
-    if (!AgentWire.sameMac(
+    if (!constantTimeEquals(
       proof,
       AgentWire.agentProof(token, hello, agentNonce),
     )) {
