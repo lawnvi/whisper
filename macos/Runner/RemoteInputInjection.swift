@@ -645,6 +645,12 @@ extension RemoteInputPlugin {
   }
 
   func showCursorForRemoteInjection(at point: CGPoint?) {
+    // Not with the rest on the main thread: by the time that is free, later
+    // moves are already past [point], and the pointer would be pulled back.
+    if let point = point {
+      CGWarpMouseCursorPosition(point)
+    }
+    CGAssociateMouseAndMouseCursorPosition(boolean_t(1))
     let showCursor = { [weak self] in
       guard let self = self else {
         return
@@ -656,10 +662,6 @@ extension RemoteInputPlugin {
         NSCursor.unhide()
       }
       NSCursor.setHiddenUntilMouseMoves(false)
-      if let point = point {
-        CGWarpMouseCursorPosition(point)
-      }
-      CGAssociateMouseAndMouseCursorPosition(boolean_t(1))
       _ = CGDisplayShowCursor(CGMainDisplayID())
     }
     if Thread.isMainThread {
