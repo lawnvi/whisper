@@ -12,6 +12,7 @@ import '../helper/local.dart';
 import '../l10n/app_localizations.dart';
 import 'adb/adb_host_client.dart';
 import 'adb/adb_locator.dart';
+import 'adb/phone_check_schedule.dart';
 import 'android/agent/agent_wire.dart';
 import 'android/agent/android_agent_source.dart';
 import 'android/android_device_props.dart';
@@ -177,7 +178,10 @@ class WindowStreamCoordinator extends ChangeNotifier
   final _devices = <String, WindowStreamDevice>{};
   final _sessions = <String, WindowStreamSession>{};
   final _sessionBySurface = <int, WindowStreamSession>{};
-  final _creatingSources = <String>{};
+  late final _checks = PhoneCheckSchedule(_createSource);
+
+  /// Android phones connected through Whisper (see [_onViewer]).
+  Set<String> _connectedPhones = const {};
   String _lastDeviceSummary = '';
 
   /// Recent lifecycle events for diagnostics (no user content).
@@ -345,7 +349,7 @@ class WindowStreamCoordinator extends ChangeNotifier
     final isolate = await StreamIsolate.spawn();
     _isolate = isolate;
     WindowStreamViewer.shared.inputPort = input;
-    WindowStreamViewer.shared.addListener(notifyListeners);
+    WindowStreamViewer.shared.addListener(_onViewer);
     _isolateEvents = isolate.events.listen(_onIsolateEvent);
     if (_isDesktop) {
       await _startTracking();
@@ -391,7 +395,38 @@ class WindowStreamCoordinator extends ChangeNotifier
 
   /// Retries after the user fixed something (installed adb, allowed USB
   /// debugging…).
-  Future<void> retry() => _startTracking();
+  Future<void> retry() async {
+    await _startTracking();
+    recheckPhones();
+  }
+
+  /// Asks the phones that can't be streamed again, or only those that may be
+  /// one of [peerIds] (a refused phone need not have said who it is).
+  void recheckPhones({Set<String>? peerIds}) {
+    for (final WindowStreamDevice(:adb, :source, :peerId)
+        in _devices.values.toList()) {
+      if (source == null &&
+          (peerIds == null || peerId == null || peerIds.contains(peerId))) {
+        _checks.again(adb.serial);
+      }
+    }
+  }
+
+  /// A phone is streamed only while its Whisper is connected here, so that
+  /// is when a refused one is worth asking again: it was just paired, or got
+  /// a newer Whisper.
+  void _onViewer() {
+    final phones = {
+      for (final peer in WindowStreamViewer.shared.peers)
+        if (peer.platform == WindowStreamPlatform.android) peer.peerId,
+    };
+    final joined = phones.difference(_connectedPhones);
+    _connectedPhones = phones;
+    if (joined.isNotEmpty) {
+      recheckPhones(peerIds: joined);
+    }
+    notifyListeners();
+  }
 
   void _onDevices(List<AdbDevice> all) {
     // adb keeps wireless phones it once saw as "offline" for a long time;
@@ -415,6 +450,7 @@ class WindowStreamCoordinator extends ChangeNotifier
       if (present.containsKey(serial)) {
         continue;
       }
+      _checks.forget(serial);
       final gone = _devices.remove(serial);
       final source = gone?.source;
       if (source == null) {
@@ -441,6 +477,7 @@ class WindowStreamCoordinator extends ChangeNotifier
         for (final entry in _devices.entries.toList()) {
           if (identical(entry.value.source, source)) {
             _devices[entry.key] = WindowStreamDevice(adb: entry.value.adb);
+            _checks.forget(entry.key);
           }
         }
       }
@@ -455,17 +492,20 @@ class WindowStreamCoordinator extends ChangeNotifier
         failure: existing?.failure,
         peerId: existing?.peerId,
       );
-      if (device.ready && existing?.source == null) {
-        unawaited(_createSource(device));
+      if (device.ready) {
+        _checks.listed(device);
+      } else {
+        _checks.forget(device.serial);
       }
     }
     notifyListeners();
   }
 
-  Future<void> _createSource(AdbDevice device) async {
+  /// Run by [_checks] only, once at a time for each phone.
+  Future<PhoneCheckResult> _createSource(AdbDevice device) async {
     final adb = _adb;
-    if (adb == null || !_creatingSources.add(device.serial)) {
-      return;
+    if (adb == null || _devices[device.serial]?.source != null) {
+      return PhoneCheckResult.answered;
     }
     try {
       // Only phones whose Whisper is paired with this device and trusted.
@@ -480,8 +520,7 @@ class WindowStreamCoordinator extends ChangeNotifier
           );
         }
         _diag('device not trusted: ${denied.name}');
-        _scheduleTrustRecheck();
-        return;
+        return PhoneCheckResult.answered;
       }
       final props = await AndroidDeviceProps.read(
         adb,
@@ -515,18 +554,23 @@ class WindowStreamCoordinator extends ChangeNotifier
           peerId: trust.peerId,
         );
       }
+      return PhoneCheckResult.answered;
     } catch (error) {
-      _devices[device.serial] = WindowStreamDevice(
-        adb: device,
-        failure: error is WindowStreamFailure
-            ? error
-            : WindowStreamFailure(
-                WindowStreamFailureReason.connectionFailed,
-                '$error',
-              ),
-      );
+      final failure = error is WindowStreamFailure
+          ? error
+          : WindowStreamFailure(
+              WindowStreamFailureReason.connectionFailed,
+              '$error',
+            );
+      _diag('device check failed: ${failure.reason.name}');
+      if (_devices.containsKey(device.serial)) {
+        _devices[device.serial] = WindowStreamDevice(
+          adb: device,
+          failure: failure,
+        );
+      }
+      return PhoneCheckResult.unanswered;
     } finally {
-      _creatingSources.remove(device.serial);
       notifyListeners();
     }
   }
@@ -540,32 +584,6 @@ class WindowStreamCoordinator extends ChangeNotifier
   /// Decides whether an adb phone may be streamed (see [PhoneTrust]).
   @visibleForTesting
   PhoneTrustCheck trustCheck = PhoneTrust.check;
-  Timer? _trustRecheck;
-
-  /// Pairing happens in Whisper while the phone stays plugged in: look
-  /// again every few seconds until every refused phone is let in or gone.
-  void _scheduleTrustRecheck() {
-    _trustRecheck ??= Timer.periodic(const Duration(seconds: 4), (_) {
-      final refused = [
-        for (final entry in _devices.values)
-          if (entry.source == null &&
-              entry.adb.ready &&
-              (entry.failure?.reason ==
-                      WindowStreamFailureReason.untrustedDevice ||
-                  entry.failure?.reason ==
-                      WindowStreamFailureReason.whisperMissing))
-            entry.adb,
-      ];
-      if (refused.isEmpty || _shutDown) {
-        _trustRecheck?.cancel();
-        _trustRecheck = null;
-        return;
-      }
-      for (final device in refused) {
-        unawaited(_createSource(device));
-      }
-    });
-  }
 
   /// The agent died or its connection dropped while the phone is still
   /// there: start it again, or use the fallback if it keeps failing.
@@ -587,14 +605,15 @@ class WindowStreamCoordinator extends ChangeNotifier
     _diag('agent lost (${losses.length} in 2 min)');
     for (final device in affected) {
       _devices[device.serial] = WindowStreamDevice(adb: device);
+      _checks.forget(device.serial);
     }
     _closeSessionsOf(source);
     unawaited(source.dispose());
     notifyListeners();
     Timer(const Duration(seconds: 1), () {
-      final device = affected.first;
-      if (!_shutDown && _devices[device.serial]?.source == null) {
-        unawaited(_createSource(device));
+      final device = _devices[affected.first.serial]?.adb;
+      if (!_shutDown && device != null && device.ready) {
+        _checks.listed(device);
       }
     });
   }
@@ -1242,8 +1261,7 @@ class WindowStreamCoordinator extends ChangeNotifier
     _retryTracking?.cancel();
     _idleCheck?.cancel();
     _idleCheck = null;
-    _trustRecheck?.cancel();
-    _trustRecheck = null;
+    _checks.clear();
     await _tracking?.cancel();
     _tracking = null;
     for (final session in _sessions.values.toList()) {
@@ -1253,7 +1271,7 @@ class WindowStreamCoordinator extends ChangeNotifier
       await device.source?.dispose();
     }
     _devices.clear();
-    WindowStreamViewer.shared.removeListener(notifyListeners);
+    WindowStreamViewer.shared.removeListener(_onViewer);
     await _isolateEvents?.cancel();
     await _isolate?.dispose();
     _isolate = null;

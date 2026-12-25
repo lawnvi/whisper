@@ -116,6 +116,8 @@ class WindowStreamViewer extends ChangeNotifier {
   /// only then, like every other device).
   bool isConnected(String peerId) => _peers.containsKey(peerId);
 
+  Iterable<WindowStreamPeer> get peers => _peers.values;
+
   /// Connected peers that show windows sent to them.
   List<WindowStreamPeer> get targets => [
     for (final peer in _peers.values)

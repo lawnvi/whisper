@@ -47,6 +47,9 @@ abstract final class PhoneTrust {
     return PhoneWhisperIdentity(peerId: peerId, identityKey: identityKey);
   }
 
+  /// Null when the phone answered but has no Whisper to vouch for it (none,
+  /// an old one, never opened). A phone that did not answer throws: that
+  /// says nothing about its Whisper.
   static Future<PhoneWhisperIdentity?> read(
     AdbHostClient adb,
     String serial,
@@ -57,10 +60,14 @@ abstract final class PhoneTrust {
         'content call --uri content://$authority --method identity',
         timeout: const Duration(seconds: 6),
       );
-      return parse(result.stdout);
+      final identity = parse(result.stdout);
+      if (identity != null || result.exitCode >= 0) {
+        return identity;
+      }
     } catch (_) {
-      return null;
+      // Timed out, or adb lost the phone.
     }
+    throw const WindowStreamFailure(WindowStreamFailureReason.deviceOffline);
   }
 
   static Future<PhoneTrustResult> check(

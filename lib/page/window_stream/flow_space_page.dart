@@ -71,7 +71,9 @@ class _FlowSpacePageState extends State<FlowSpacePage> {
     _controller.addListener(_rebuild);
     NativeWindowActivity.lastFrames.addListener(_rebuild);
     WindowStreamHost.shared.hostedChanged.addListener(_rebuild);
-    _coordinator.start().catchError((Object error) {
+    _coordinator.start().then((_) => _coordinator.recheckPhones()).catchError((
+      Object error,
+    ) {
       if (mounted) {
         setState(() => _startError = error);
       }
@@ -688,12 +690,29 @@ class _FlowSpacePageState extends State<FlowSpacePage> {
     final adbFailure = _coordinator.adbFailure;
     final refused = _coordinator.devices.where(_isRefused).firstOrNull;
     final nothing = _controller.sources.isEmpty && _controller.sendOnly.isEmpty;
+    final retry = touch
+        ? PhoneButton(
+            label: l10n.windowStreamRetry,
+            kind: ShellButtonKind.primary,
+            large: true,
+            onTap: () => unawaited(_coordinator.retry()),
+          )
+        : ShellButton(
+            label: l10n.windowStreamRetry,
+            kind: ShellButtonKind.primary,
+            onTap: () => unawaited(_coordinator.retry()),
+          );
     if (nothing && refused != null) {
+      final reason = refused.failure!.reason;
+      final title = [
+        if (refused.adb.model.isNotEmpty) refused.adb.model,
+        if (reason != WindowStreamFailureReason.deviceOffline)
+          l10n.windowStreamNotPaired,
+      ].join(' · ');
       return state(
-        refused.adb.model.isEmpty
-            ? l10n.windowStreamNotPaired
-            : '${refused.adb.model} · ${l10n.windowStreamNotPaired}',
-        _failureText(refused.failure!.reason),
+        title.isEmpty ? l10n.windowStreamNoDevices : title,
+        _failureText(reason),
+        action: retry,
       );
     }
     if (nothing && _coordinator.devices.isEmpty) {
@@ -704,20 +723,7 @@ class _FlowSpacePageState extends State<FlowSpacePage> {
                   ? l10n.windowStreamNoDevicesHintDesktop
                   : _failureText(adbFailure.reason))
             : l10n.windowStreamNoDevicesHintMobile,
-        action: adbFailure == null
-            ? null
-            : touch
-            ? PhoneButton(
-                label: l10n.windowStreamRetry,
-                kind: ShellButtonKind.primary,
-                large: true,
-                onTap: () => unawaited(_coordinator.retry()),
-              )
-            : ShellButton(
-                label: l10n.windowStreamRetry,
-                kind: ShellButtonKind.primary,
-                onTap: () => unawaited(_coordinator.retry()),
-              ),
+        action: adbFailure == null ? null : retry,
       );
     }
     return null;
@@ -780,10 +786,12 @@ class _FlowSpacePageState extends State<FlowSpacePage> {
     );
   }
 
-  /// A phone refused because its Whisper is not paired and trusted here.
+  /// A phone refused because its Whisper is not paired and trusted here, or
+  /// because it did not say.
   bool _isRefused(WindowStreamDevice device) =>
       device.failure?.reason == WindowStreamFailureReason.untrustedDevice ||
-      device.failure?.reason == WindowStreamFailureReason.whisperMissing;
+      device.failure?.reason == WindowStreamFailureReason.whisperMissing ||
+      device.failure?.reason == WindowStreamFailureReason.deviceOffline;
 
   /// The device's Whisper peer when this one can also send it windows: a
   /// computer or phone connected through Whisper, or an adb phone's Whisper.
