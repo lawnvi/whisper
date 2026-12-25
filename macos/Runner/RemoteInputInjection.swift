@@ -325,23 +325,25 @@ extension RemoteInputPlugin {
     injectionSegmentEnd = doubleValue(data["sinkSegmentEnd"])
   }
 
+  /// Keeps the pointer on the displays, up to their last pixel like the
+  /// system does with a real mouse: a full-screen app's menu bar, a hidden
+  /// Dock and hot corners only answer at the very edge.
   func clampedInjectedMousePoint(_ point: CGPoint) -> CGPoint {
-    let bounds = virtualDisplayBounds()
-    let inset: CGFloat = 2
     if manualInjection {
       let displays = deskDisplayBounds()
       if displays.contains(where: { $0.contains(point) }) { return point }
-      let candidates = displays.map { rect in
-        CGPoint(x: min(rect.maxX - inset, max(rect.minX + inset, point.x)),
-                y: min(rect.maxY - inset, max(rect.minY + inset, point.y)))
-      }
+      let candidates = displays.map { clamped(point, to: $0) }
       if let closest = candidates.min(by: {
         hypot($0.x - point.x, $0.y - point.y) < hypot($1.x - point.x, $1.y - point.y)
       }) { return closest }
     }
+    return clamped(point, to: virtualDisplayBounds())
+  }
+
+  private func clamped(_ point: CGPoint, to bounds: CGRect) -> CGPoint {
     return CGPoint(
-      x: min(bounds.maxX - inset, max(bounds.minX + inset, point.x)),
-      y: min(bounds.maxY - inset, max(bounds.minY + inset, point.y)))
+      x: min(bounds.maxX - 1, max(bounds.minX, point.x)),
+      y: min(bounds.maxY - 1, max(bounds.minY, point.y)))
   }
 
   func cgMouseButton(_ button: Int) -> CGMouseButton {
