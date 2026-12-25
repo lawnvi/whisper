@@ -2974,14 +2974,11 @@ class RemoteInputPlugin : public flutter::Plugin {
         return point;
       }
     }
+    // Up to the last pixel, as Windows does with a real mouse: some of what
+    // hides at an edge only answers at the very edge.
     const ScreenArea area = VirtualScreenArea();
-    const int left = area.left;
-    const int top = area.top;
-    const int right = area.right;
-    const int bottom = area.bottom;
-    constexpr int inset = 2;
-    point.x = ClampInt(static_cast<int>(point.x), left + inset, right - inset);
-    point.y = ClampInt(static_cast<int>(point.y), top + inset, bottom - inset);
+    point.x = ClampInt(static_cast<int>(point.x), area.left, area.right);
+    point.y = ClampInt(static_cast<int>(point.y), area.top, area.bottom);
     return point;
   }
 
