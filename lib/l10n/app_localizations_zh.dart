@@ -1824,6 +1824,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get windowStreamQualityHint => '越高越清晰，也越占网络';
 
   @override
+  String get windowStreamAdSwipe => '广告播完自动上滑（红果）';
+
+  @override
+  String get windowStreamAdSwipeInterval => '检查间隔';
+
+  @override
+  String windowStreamAdSwipeSeconds(int seconds) {
+    return '$seconds 秒';
+  }
+
+  @override
   String get windowStreamStreaming => '流转中';
 
   @override

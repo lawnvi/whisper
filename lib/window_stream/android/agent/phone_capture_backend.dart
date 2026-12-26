@@ -344,6 +344,10 @@ class PhoneCaptureBackend implements WindowCaptureBackend {
       unawaited(_quiet('close', {'stream': stream.agentStream}));
       return;
     }
+    stream.opened = true;
+    if (stream.adSwipe > 0) {
+      _sendAdSwipe(stream);
+    }
     try {
       stream.video = await AgentLink.connect(
         link,
@@ -570,6 +574,26 @@ class PhoneCaptureBackend implements WindowCaptureBackend {
     }
   }
 
+  /// The agent learns of a stream when it opens; one asked for before that
+  /// is sent then.
+  @override
+  void captureSetAdSwipe(int capture, int seconds) {
+    final stream = _streams[capture];
+    if (stream != null) {
+      stream.adSwipe = seconds;
+      if (stream.opened) {
+        _sendAdSwipe(stream);
+      }
+    }
+  }
+
+  void _sendAdSwipe(_PhoneStream stream) => unawaited(
+    _quiet('adSwipe', {
+      'stream': stream.agentStream,
+      'seconds': stream.adSwipe,
+    }),
+  );
+
   @override
   void captureSetAudio(int capture, int mode) {
     // Audio is chosen when the stream opens (the agent records per app).
@@ -660,6 +684,10 @@ class _PhoneStream {
   /// phone's own screen).
   double pixelRatio = 0;
   double maxEdge = 0;
+  int adSwipe = 0;
+
+  /// The agent has the stream and takes calls about it.
+  bool opened = false;
   bool audioConfigured = false;
   bool closed = false;
 }

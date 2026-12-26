@@ -3364,6 +3364,24 @@ abstract class AppLocalizations {
   /// **'越高越清晰，也越占网络'**
   String get windowStreamQualityHint;
 
+  /// No description provided for @windowStreamAdSwipe.
+  ///
+  /// In zh, this message translates to:
+  /// **'广告播完自动上滑（红果）'**
+  String get windowStreamAdSwipe;
+
+  /// No description provided for @windowStreamAdSwipeInterval.
+  ///
+  /// In zh, this message translates to:
+  /// **'检查间隔'**
+  String get windowStreamAdSwipeInterval;
+
+  /// No description provided for @windowStreamAdSwipeSeconds.
+  ///
+  /// In zh, this message translates to:
+  /// **'{seconds} 秒'**
+  String windowStreamAdSwipeSeconds(int seconds);
+
   /// No description provided for @windowStreamStreaming.
   ///
   /// In zh, this message translates to:

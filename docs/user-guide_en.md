@@ -251,6 +251,7 @@ Flowed apps run on a virtual display on the phone, so you can keep using the pho
 - Opening a flowed app on the phone brings it back to the phone's screen; select it on the computer to bring it back there.
 - The app's sound comes to the computer too (Android 13 or later).
 - Apps that block screen capture, such as some banking apps, cannot be shown.
+- For the short-drama app Hongguo, "More" at the top right of the window flow page has "Swipe past finished ads (Hongguo)". Ads play as usual; once the app says you can swipe up, Whisper swipes on to the next episode for you. It is off by default and checks every 5 seconds when on; you can choose 3 or 10 seconds. It also works while other windows cover the flowed one. It only touches the flowed window, never the phone's own screen. The option appears only when the phone has Hongguo installed. While it is on, apps on the phone can tell that an accessibility service is running, and some banking apps may warn or refuse to work. It may stop working when Hongguo changes its wording.
 - On some phones the picture stops while the phone is locked.
 - On Xiaomi phones, also turn on "USB debugging (Security settings)" in Developer options, then restart the phone.
 

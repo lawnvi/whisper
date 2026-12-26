@@ -778,6 +778,16 @@
   "windowStreamQualityHigh": "Alta",
   "windowStreamQualityBest": "Máxima",
   "windowStreamQualityHint": "Más nítida cuanto más alta, con más uso de red",
+  "windowStreamAdSwipe": "Pasar anuncios al acabar (Hongguo)",
+  "windowStreamAdSwipeInterval": "Comprobar cada",
+  "windowStreamAdSwipeSeconds": "{seconds} s",
+  "@windowStreamAdSwipeSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
   "windowStreamStreaming": "Abierta aquí",
   "windowStreamCloseWindow": "Cerrar ventana",
   "windowStreamCloseFailed": "No se pudo cerrar la ventana",

@@ -168,6 +168,8 @@ class _Backend implements WindowCaptureBackend {
   @override
   void captureSetBitRate(int capture, int bitRate) {}
   @override
+  void captureSetAdSwipe(int capture, int seconds) {}
+  @override
   void captureSetAudio(int capture, int mode) {}
   @override
   void captureInput(

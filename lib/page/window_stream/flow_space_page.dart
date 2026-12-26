@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 
 import '../../helper/toast.dart';
 import '../../l10n/app_localizations.dart';
+import '../../window_stream/ad_swipe_setting.dart';
 import '../../window_stream/android/window_activity.dart';
 import '../../window_stream/core/window_source.dart';
 import '../../window_stream/remote/remote_peer_source.dart';
@@ -24,7 +25,7 @@ import '../../window_stream/remote/window_stream_host.dart';
 import '../../socket/svrmanager.dart';
 import '../../window_stream/window_stream_coordinator.dart';
 import '../../window_stream/window_stream_support.dart';
-import '../remote_files/files_menu.dart';
+import 'flow_ad_swipe_rows.dart';
 import 'flow_app_icon.dart';
 import 'flow_space_controller.dart';
 import 'flow_space_theme.dart';
@@ -79,6 +80,7 @@ class _FlowSpacePageState extends State<FlowSpacePage> {
       }
     });
     unawaited(_coordinator.loadQuality());
+    unawaited(_coordinator.adSwipe.load());
   }
 
   @override
@@ -333,7 +335,7 @@ class _FlowSpacePageState extends State<FlowSpacePage> {
               iconSize: 15,
               weight: 2.4,
               label: l10n.windowStreamQuality,
-              onTap: () => _openNewAppsMenu(buttonContext),
+              onTap: () => _openMoreMenu(buttonContext, touch: false),
             ),
           ),
         ),
@@ -614,7 +616,7 @@ class _FlowSpacePageState extends State<FlowSpacePage> {
                 iconSize: 15,
                 weight: 2.4,
                 label: l10n.windowStreamQuality,
-                onTap: () => _openNewPhoneMenu(button),
+                onTap: () => _openMoreMenu(button, touch: true),
               ),
             ),
       child: body,
@@ -643,15 +645,16 @@ class _FlowSpacePageState extends State<FlowSpacePage> {
     ),
   );
 
-  /// The phone's 更多: how sharp windows come over, whether system apps show.
-  void _openNewPhoneMenu(BuildContext button) {
+  /// 更多: how sharp windows come over, the ad swipe for a phone that has such
+  /// an app, and whether system apps show.
+  void _openMoreMenu(BuildContext button, {required bool touch}) {
     final quality = _coordinator.quality.value;
     final apps = _controller.selectedView?.apps ?? const <AppEntry>[];
     unawaited(
       showPanelMenu(
         button,
         anchor: panelMenuAnchor(button),
-        touch: true,
+        touch: touch,
         title: l10n.windowStreamQualityHint,
         items: [
           for (final option in WindowStreamQuality.values.reversed)
@@ -660,6 +663,12 @@ class _FlowSpacePageState extends State<FlowSpacePage> {
               checked: option == quality,
               onSelected: () => unawaited(_coordinator.setQuality(option)),
             ),
+          if (apps.any((app) => AdSwipeSetting.apps.contains(app.id))) ...[
+            const PanelMenuEntry.separator(),
+            PanelMenuEntry.custom(
+              AdSwipeRows(setting: _coordinator.adSwipe, touch: touch),
+            ),
+          ],
           if (apps.any((app) => app.system)) ...[
             const PanelMenuEntry.separator(),
             PanelMenuEntry(
@@ -727,36 +736,6 @@ class _FlowSpacePageState extends State<FlowSpacePage> {
       );
     }
     return null;
-  }
-
-  /// 工具栏的更多: how sharp windows come over, and whether system apps show.
-  void _openNewAppsMenu(BuildContext buttonContext) {
-    final box = buttonContext.findRenderObject()! as RenderBox;
-    final quality = _coordinator.quality.value;
-    unawaited(
-      showFilesMenu(
-        buttonContext,
-        position: box.localToGlobal(
-          Offset(box.size.width, box.size.height + 6),
-        ),
-        alignRight: true,
-        items: [
-          FilesMenuItem(label: l10n.windowStreamQualityHint, enabled: false),
-          for (final option in WindowStreamQuality.values.reversed)
-            FilesMenuItem(
-              label: _qualityName(option),
-              checked: option == quality,
-              onSelected: () => unawaited(_coordinator.setQuality(option)),
-            ),
-          const FilesMenuItem.separator(),
-          FilesMenuItem(
-            label: l10n.windowStreamShowSystemApps,
-            checked: _showSystem,
-            onSelected: () => setState(() => _showSystem = !_showSystem),
-          ),
-        ],
-      ),
-    );
   }
 
   String _qualityName(WindowStreamQuality quality) => switch (quality) {

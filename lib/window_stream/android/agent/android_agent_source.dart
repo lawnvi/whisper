@@ -643,6 +643,18 @@ class AgentStreamHandle implements StreamHandle {
     _applyBitRate();
   }
 
+  int _adSwipe = 0;
+
+  /// An agent from before 2.0.4 refuses the call, and nothing is swiped.
+  @override
+  void setAdSwipe(int seconds) {
+    if (seconds == _adSwipe) {
+      return;
+    }
+    _adSwipe = seconds;
+    unawaited(_quietCall('adSwipe', {'seconds': seconds}));
+  }
+
   void _applyBitRate() {
     final chosen = _quality.scale(_bitRate);
     final bitRate = switch (_tier) {

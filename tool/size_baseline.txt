@@ -23,9 +23,9 @@
 1303 lib/state/desktop_quick_send_inbox.dart
 2199 lib/theme/whisper_ui.dart
 2009 lib/widget/media_message_preview.dart
-1357 lib/window_stream/remote/remote_peer_source.dart
-1378 lib/window_stream/remote/window_stream_host.dart
-1373 lib/window_stream/window_stream_coordinator.dart
+1370 lib/window_stream/remote/remote_peer_source.dart
+1394 lib/window_stream/remote/window_stream_host.dart
+1385 lib/window_stream/window_stream_coordinator.dart
 6702 linux/remote_input_plugin.cc
 1746 packages/window_stream_native/linux/receiver/surface.cc
 1864 packages/window_stream_native/windows/receiver/surface.cpp

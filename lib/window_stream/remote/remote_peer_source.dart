@@ -1072,6 +1072,18 @@ class RemoteStreamHandle implements StreamHandle {
     unawaited(_sendViewport());
   }
 
+  int _adSwipe = 0;
+
+  /// The phone does it; hosts that don't know the key leave ads alone.
+  @override
+  void setAdSwipe(int seconds) {
+    if (_closed || seconds == _adSwipe) {
+      return;
+    }
+    _adSwipe = seconds;
+    unawaited(_sendViewport());
+  }
+
   /// The viewer's screen turned or resized: the host fits the window again.
   @override
   Future<void> setViewport({required int width, required int height}) async {
@@ -1121,6 +1133,7 @@ class RemoteStreamHandle implements StreamHandle {
       'pixelRatio': _pixelRatio,
       'keyboardInset': _keyboardInset,
       'quality': _quality.name,
+      'adSwipe': _adSwipe,
     }),
   );
 

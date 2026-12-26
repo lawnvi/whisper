@@ -17,6 +17,7 @@ import com.genymobile.scrcpy.video.VirtualDisplayListener;
 import com.genymobile.scrcpy.wrappers.ServiceManager;
 
 import android.net.LocalSocket;
+import android.os.SystemClock;
 
 import org.json.JSONObject;
 
@@ -47,6 +48,8 @@ final class AgentStream {
     private final float maxFps;
     private final Options options;
     private final NewDisplayCapture capture;
+    private final AdSwipe adSwipe;
+    private volatile WatchedInputSocket input;
 
     // Guarded by this.
     private boolean closed;
@@ -101,6 +104,7 @@ final class AgentStream {
                 "audio=false",
                 "cleanup=false");
         this.capture = new NewDisplayCapture(new DisplayHook(), options);
+        this.adSwipe = new AdSwipe(this, server.uiTree(), appId);
     }
 
     int id() {
@@ -163,7 +167,8 @@ final class AgentStream {
     }
 
     void attachInput(LocalSocket socket) throws IOException {
-        Controller created = new Controller(new ControlChannel(socket), null, options);
+        WatchedInputSocket watched = new WatchedInputSocket(socket);
+        Controller created = new Controller(new ControlChannel(watched), null, options);
         created.setSurfaceCapture(capture);
         int display;
         PositionMapper mapper;
@@ -174,6 +179,7 @@ final class AgentStream {
             }
             sockets.add(socket);
             controller = created;
+            input = watched;
             display = displayId;
             mapper = positionMapper;
         }
@@ -227,6 +233,17 @@ final class AgentStream {
     }
 
     // --------------------------------------------------------------- control
+
+    /** Swipes past finished ads, looking every [seconds]; 0: off. */
+    void setAdSwipe(int seconds) {
+        adSwipe.set(seconds);
+    }
+
+    /** Milliseconds since the viewer last did something in this window. */
+    long sinceInputMs() {
+        WatchedInputSocket current = input;
+        return current == null ? Long.MAX_VALUE : SystemClock.uptimeMillis() - current.lastInput();
+    }
 
     void setSuspended(boolean value) {
         VideoLoop loop;
@@ -319,7 +336,7 @@ final class AgentStream {
     void close() {
         VideoLoop loop;
         AudioRawRecorder recorder;
-        Controller input;
+        Controller control;
         List<LocalSocket> open;
         synchronized (this) {
             if (closed) {
@@ -328,12 +345,13 @@ final class AgentStream {
             closed = true;
             loop = video;
             recorder = audio;
-            input = controller;
+            control = controller;
             open = new ArrayList<>(sockets);
             sockets.clear();
         }
-        if (input != null) {
-            input.stop();
+        adSwipe.stop();
+        if (control != null) {
+            control.stop();
         }
         if (recorder != null) {
             recorder.stop();

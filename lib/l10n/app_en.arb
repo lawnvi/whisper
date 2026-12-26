@@ -916,6 +916,16 @@
   "windowStreamQualityHigh": "High",
   "windowStreamQualityBest": "Best",
   "windowStreamQualityHint": "Sharper as it goes up, using more network",
+  "windowStreamAdSwipe": "Swipe past finished ads (Hongguo)",
+  "windowStreamAdSwipeInterval": "Check every",
+  "windowStreamAdSwipeSeconds": "{seconds} s",
+  "@windowStreamAdSwipeSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
   "windowStreamStreaming": "Open here",
   "windowStreamCloseWindow": "Close Window",
   "windowStreamCloseFailed": "Couldn’t close this window",

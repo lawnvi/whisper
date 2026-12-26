@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helper/local.dart';
 import '../l10n/app_localizations.dart';
+import 'ad_swipe_setting.dart';
 import 'adb/adb_host_client.dart';
 import 'adb/adb_locator.dart';
 import 'adb/phone_check_schedule.dart';
@@ -322,6 +323,15 @@ class WindowStreamCoordinator extends ChangeNotifier
     }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_qualityKey, value.name);
+  }
+
+  /// Swiping past finished ads, for every window open here or opened later.
+  late final adSwipe = AdSwipeSetting()..addListener(_applyAdSwipe);
+
+  void _applyAdSwipe() {
+    for (final session in _sessions.values) {
+      session.handle.setAdSwipe(adSwipe.active);
+    }
   }
 
   /// Starts discovery and the stream isolate. Idempotent.
@@ -715,6 +725,7 @@ class WindowStreamCoordinator extends ChangeNotifier
       return open;
     }
     await loadQuality();
+    await adSwipe.load();
     final handle = await source.open(
       target,
       options.withQuality(quality.value),
@@ -749,6 +760,7 @@ class WindowStreamCoordinator extends ChangeNotifier
     );
     session._openedVideo = Size(videoWidth.toDouble(), videoHeight.toDouble());
     _sessions[handle.id] = session;
+    handle.setAdSwipe(adSwipe.active);
     _sessionBySurface[surface] = session;
     unawaited(_restoreVolume(session));
     handle.state.addListener(() => _onStreamState(session));

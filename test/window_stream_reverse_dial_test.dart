@@ -133,6 +133,12 @@ void main() {
     expect(p.backend.bitRates, [
       WindowStreamQuality.smooth.scale(WindowStreamHost.usualBitRate),
     ]);
+    // So does swiping past ads: nobody asked until now, then on and off.
+    expect(p.backend.adSwipes, isEmpty);
+    handle.setAdSwipe(5);
+    handle.setAdSwipe(0);
+    await _until(() => p.backend.adSwipes.length == 2);
+    expect(p.backend.adSwipes, [5, 0]);
     p.backend.emit(
       CaptureVideo(
         capture,
@@ -584,6 +590,7 @@ class _FakeBackend implements WindowCaptureBackend {
   int? started;
   int? startBitRate;
   final bitRates = <int>[];
+  final adSwipes = <int>[];
   final inputs = <({double x, double y, String? text})>[];
 
   void emit(CaptureEvent event) => _onEvent?.call(event);
@@ -669,6 +676,8 @@ class _FakeBackend implements WindowCaptureBackend {
   void captureSetPixelRatio(int capture, double ratio) {}
   @override
   void captureSetBitRate(int capture, int bitRate) => bitRates.add(bitRate);
+  @override
+  void captureSetAdSwipe(int capture, int seconds) => adSwipes.add(seconds);
   @override
   void captureSetAudio(int capture, int mode) {}
 

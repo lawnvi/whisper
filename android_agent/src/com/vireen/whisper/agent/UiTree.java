@@ -86,6 +86,58 @@ final class UiTree {
         return result;
     }
 
+    /** What {@link AdSwipe} needs to know about a display. */
+    static final class AdScreen {
+        final boolean finishedAd;
+        final int width;
+        final int height;
+
+        AdScreen(boolean finishedAd, int width, int height) {
+            this.finishedAd = finishedAd;
+            this.width = width;
+            this.height = height;
+        }
+    }
+
+    /**
+     * Whether [appId] shows an ad that can be swiped away on [displayId]. The
+     * app searches its own views for two words, so the tree is not copied.
+     * Null when the app has no window there.
+     */
+    synchronized AdScreen adScreen(int displayId, String appId) throws Exception {
+        UiAutomation ui = connect();
+        scheduleIdle();
+        List<AccessibilityWindowInfo> windows = ui.getWindowsOnAllDisplays().get(displayId);
+        if (windows == null) {
+            return null;
+        }
+        for (AccessibilityWindowInfo window : windows) {
+            AccessibilityNodeInfo root = window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION ? window.getRoot() : null;
+            if (root == null || !appId.contentEquals(String.valueOf(root.getPackageName()))) {
+                continue;
+            }
+            Rect bounds = new Rect();
+            window.getBoundsInScreen(bounds);
+            boolean finished = false;
+            for (AccessibilityNodeInfo info : root.findAccessibilityNodeInfosByText(AdSwipePolicy.PROMPT_WORD)) {
+                finished |= info.isVisibleToUser() && AdSwipePolicy.finished(words(info));
+            }
+            boolean marked = false;
+            if (finished) {
+                for (AccessibilityNodeInfo info : root.findAccessibilityNodeInfosByText(AdSwipePolicy.AD_MARK)) {
+                    marked |= info.isVisibleToUser() && AdSwipePolicy.AD_MARK.equals(words(info).trim());
+                }
+            }
+            return new AdScreen(marked, bounds.right, bounds.bottom);
+        }
+        return null;
+    }
+
+    private static String words(AccessibilityNodeInfo info) {
+        CharSequence text = info.getText() != null && info.getText().length() > 0 ? info.getText() : info.getContentDescription();
+        return text == null ? "" : text.toString();
+    }
+
     private JSONObject node(AccessibilityNodeInfo info) throws Exception {
         nodeCount++;
         JSONObject node = new JSONObject();

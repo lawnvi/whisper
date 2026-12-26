@@ -1007,6 +1007,16 @@
   "windowStreamQualityHigh": "高清",
   "windowStreamQualityBest": "超清",
   "windowStreamQualityHint": "越高越清晰，也越占网络",
+  "windowStreamAdSwipe": "广告播完自动上滑（红果）",
+  "windowStreamAdSwipeInterval": "检查间隔",
+  "windowStreamAdSwipeSeconds": "{seconds} 秒",
+  "@windowStreamAdSwipeSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
   "windowStreamStreaming": "流转中",
   "windowStreamCloseWindow": "关闭窗口",
   "windowStreamCloseFailed": "无法关闭此窗口",

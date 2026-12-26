@@ -84,6 +84,10 @@ class _HostStream {
   /// The picture quality the viewer chose (older viewers: the usual one).
   WindowStreamQuality quality = WindowStreamQuality.standard;
 
+  /// Seconds between looks for a finished ad to swipe past; 0: off, as for
+  /// viewers that never say.
+  int adSwipe = 0;
+
   void readViewport(Map<String, Object?> payload) {
     final width = payload['viewportWidth'];
     final height = payload['viewportHeight'];
@@ -103,6 +107,9 @@ class _HostStream {
     keyboardInset = keyboard is num ? keyboard.toDouble().clamp(0, 0.8) : 0;
     if (payload['quality'] case final String name) {
       quality = WindowStreamQuality.fromName(name);
+    }
+    if (payload['adSwipe'] case final int seconds) {
+      adSwipe = seconds.clamp(0, 60);
     }
   }
 
@@ -524,12 +531,16 @@ class WindowStreamHost {
         final stream = _streams[message.sessionId];
         if (stream != null) {
           final bitRate = stream.bitRate;
+          final adSwipe = stream.adSwipe;
           stream.readViewport(message.payload);
           _applyViewport(stream);
           final capture = stream.captureId;
           if (capture != null && stream.bitRate != bitRate) {
             _log(stream, 'quality ${stream.quality.name}');
             _backend.captureSetBitRate(capture, stream.bitRate);
+          }
+          if (capture != null && stream.adSwipe != adSwipe) {
+            _backend.captureSetAdSwipe(capture, stream.adSwipe);
           }
         }
       case WindowStreamControlAction.closeWindow:
@@ -789,7 +800,9 @@ class WindowStreamHost {
     // A desktop app's window may not say which listed app it belongs to
     // (Windows: a shortcut's id against the program's path). Failing that,
     // the window that came, or that came to the front, after the launch.
-    final known = {for (final window in before ?? const <RemoteWindowInfo>[]) window.id};
+    final known = {
+      for (final window in before ?? const <RemoteWindowInfo>[]) window.id,
+    };
     final wasActive = {
       for (final window in before ?? const <RemoteWindowInfo>[])
         if (window.active) window.id,
@@ -1152,6 +1165,9 @@ class WindowStreamHost {
       // itself is out of sight on this device.
       _takeSound(stream);
       _applyViewport(stream);
+      if (stream.adSwipe > 0) {
+        _backend.captureSetAdSwipe(capture, stream.adSwipe);
+      }
       stream.media?.start(capture);
     });
   }

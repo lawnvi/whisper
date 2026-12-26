@@ -1,9 +1,9 @@
 {
-  "agentVersion": "2.0.3",
+  "agentVersion": "2.0.4",
   "protocol": 2,
   "scrcpyVersion": "5.0.1",
   "platform": "android-36",
   "buildTools": "36.1.0",
-  "sourceSha256": "37db94f563fe7638e792b7bb900f9f70d6ebe55d6760c3c5a8582be0ef240de0",
-  "jarSha256": "db404169adc49bea3fcc3e776286b7de5972a626b7001f286c3dbf1b2bce8f7d"
+  "sourceSha256": "ad9cb28b7b49f00d8c33c057dea6c87cea4ec7a7c7139d03dc9860f567996d91",
+  "jarSha256": "d2b1d72bbf19fcff575dcfd20e90d7268a4630dc3da9c22ff9badf8524d22020"
 }

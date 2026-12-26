@@ -545,6 +545,9 @@ class ScrcpyStreamHandle implements StreamHandle {
   void setStreamQuality(WindowStreamQuality quality) {}
 
   @override
+  void setAdSwipe(int seconds) {}
+
+  @override
   Future<void> setViewport({required int width, required int height}) async {
     source.port.control(id, ScrcpyControl.resizeDisplay(width, height));
   }

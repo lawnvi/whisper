@@ -1935,6 +1935,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'Sharper as it goes up, using more network';
 
   @override
+  String get windowStreamAdSwipe => 'Swipe past finished ads (Hongguo)';
+
+  @override
+  String get windowStreamAdSwipeInterval => 'Check every';
+
+  @override
+  String windowStreamAdSwipeSeconds(int seconds) {
+    return '$seconds s';
+  }
+
+  @override
   String get windowStreamStreaming => 'Open here';
 
   @override

@@ -18,7 +18,22 @@ class PanelMenuEntry {
     this.indent = false,
     this.key,
     this.trailing,
-  }) : separator = false;
+  }) : separator = false,
+       child = null;
+
+  /// A setting right in the menu, which stays open while it changes.
+  const PanelMenuEntry.custom(Widget this.child)
+    : label = '',
+      onSelected = null,
+      leading = null,
+      glyph = null,
+      checked = false,
+      danger = false,
+      enabled = false,
+      indent = false,
+      key = null,
+      trailing = null,
+      separator = false;
 
   const PanelMenuEntry.separator()
     : label = '',
@@ -31,6 +46,7 @@ class PanelMenuEntry {
       indent = false,
       key = null,
       trailing = null,
+      child = null,
       separator = true;
 
   final String label;
@@ -47,6 +63,9 @@ class PanelMenuEntry {
 
   /// Instead of the tick.
   final Widget Function(Color color)? trailing;
+
+  /// Instead of a row, for [PanelMenuEntry.custom].
+  final Widget? child;
 }
 
 /// `.menu`: `panel` glass, at least 210 wide and at most 320, corners of `m`,
@@ -177,14 +196,17 @@ class PanelMenu extends StatelessWidget {
                                       child: ColoredBox(color: c.sep),
                                     ),
                                   )
-                                : PanelMenuRow(
-                                    key: item.key,
-                                    item: item,
-                                    touch: touch,
-                                    onTap: item.enabled
-                                        ? () => Navigator.of(context).pop(item)
-                                        : null,
-                                  ),
+                                : item.child ??
+                                      PanelMenuRow(
+                                        key: item.key,
+                                        item: item,
+                                        touch: touch,
+                                        onTap: item.enabled
+                                            ? () => Navigator.of(
+                                                context,
+                                              ).pop(item)
+                                            : null,
+                                      ),
                         ],
                       ),
                     ),

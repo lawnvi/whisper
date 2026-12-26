@@ -122,6 +122,9 @@ final class ControlSession {
             case "bitRate":
                 server.stream(params.getInt("stream")).setBitRate(params.getInt("bitRate"));
                 return null;
+            case "adSwipe":
+                server.stream(params.getInt("stream")).setAdSwipe(params.getInt("seconds"));
+                return null;
             case "uiTree":
                 return server.uiTree().dump(params.getInt("displayId"));
             case "ping":
@@ -169,6 +172,7 @@ final class ControlSession {
         capabilities.put("snapshots");
         capabilities.put("suspend");
         capabilities.put("uiTree");
+        capabilities.put("adSwipe");
         if (UidAudioCapture.isSupported()) {
             capabilities.put("perAppAudio");
         }

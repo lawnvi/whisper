@@ -201,6 +201,9 @@ abstract interface class WindowCaptureBackend {
   /// The encoder's bit rate from now on (the viewer chose a quality).
   void captureSetBitRate(int capture, int bitRate);
 
+  /// Swipe past finished ads, looking every [seconds]; 0: off (phones only).
+  void captureSetAdSwipe(int capture, int seconds);
+
   /// [WsnCaptureAudio] mode; sound arrives as [CaptureAudio].
   void captureSetAudio(int capture, int mode);
   bool get audioSupported;
@@ -426,6 +429,9 @@ class NativeCaptureBackend implements WindowCaptureBackend {
   @override
   void captureSetBitRate(int capture, int bitRate) =>
       _bindings?.captureSetBitRate(capture, bitRate);
+
+  @override
+  void captureSetAdSwipe(int capture, int seconds) {}
 
   @override
   void captureSetInset(int capture, double fraction) =>

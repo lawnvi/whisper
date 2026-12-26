@@ -73,6 +73,10 @@ abstract interface class StreamHandle {
 
   /// The viewer's picture quality; the source applies it as it can.
   void setStreamQuality(WindowStreamQuality quality);
+
+  /// Swipe past finished ads, looking every [seconds]; 0: off. Only phones
+  /// running whisper-agent do it, for the apps it knows.
+  void setAdSwipe(int seconds);
   Future<void> setViewport({required int width, required int height});
   Future<void> suspend();
   Future<void> resume();

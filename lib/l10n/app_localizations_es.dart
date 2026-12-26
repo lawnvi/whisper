@@ -1957,6 +1957,17 @@ class AppLocalizationsEs extends AppLocalizations {
       'Más nítida cuanto más alta, con más uso de red';
 
   @override
+  String get windowStreamAdSwipe => 'Pasar anuncios al acabar (Hongguo)';
+
+  @override
+  String get windowStreamAdSwipeInterval => 'Comprobar cada';
+
+  @override
+  String windowStreamAdSwipeSeconds(int seconds) {
+    return '$seconds s';
+  }
+
+  @override
   String get windowStreamStreaming => 'Abierta aquí';
 
   @override
