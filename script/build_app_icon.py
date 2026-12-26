@@ -8,7 +8,9 @@ ring alone, for bitmaps of up to 60 px, where the word is a smudge.
 macOS gets the compiled icon (Assets.car, and an .icns for older systems) as
 plain resources instead of the document: releases are built with an Xcode that
 cannot compile .icon files. The other platforms have no glass of their own, so
-they get bitmaps with Apple's rendering in them.
+they get bitmaps with Apple's rendering in them. The product site, a repository
+of its own in whisper-web/, gets its icons too when it is there: commit those
+in that repository.
 """
 
 import io
@@ -27,9 +29,11 @@ SOURCE = ROOT / "app_icon"
 MACOS = ROOT / "macos/Runner/AppIcon"
 IOS = ROOT / "ios/Runner/Assets.xcassets/AppIcon.appiconset"
 ANDROID = ROOT / "android/app/src/main"
+WEB = ROOT / "whisper-web"
 
 MASTER = 1024
 RING_ONLY_UP_TO = 60
+FAVICON_SIZES = (16, 32, 48, 256)
 ICO_SIZES = (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 128, 256)
 MIPMAPS = {"ldpi": 36, "mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 # The Windows plate has no margin around it, so the ring sits further in.
@@ -51,7 +55,7 @@ def ictool():
 
 
 @lru_cache(maxsize=None)
-def master(name, art=1.0):
+def master(name, art=1.0, rendition="Default"):
     """The rounded plate, edge to edge, in sRGB. ictool exports Display P3."""
     with tempfile.TemporaryDirectory() as temp:
         document = Path(temp) / "Icon.icon"
@@ -64,7 +68,7 @@ def master(name, art=1.0):
             path.write_text(json.dumps(icon))
         output = Path(temp) / "icon.png"
         run(ictool(), document, "--export-image", "--output-file", output,
-            "--platform", "macOS", "--rendition", "Default",
+            "--platform", "macOS", "--rendition", rendition,
             "--width", MASTER, "--height", MASTER, "--scale", 1)
         image = Image.open(output)
         profile = ImageCms.ImageCmsProfile(io.BytesIO(image.info["icc_profile"]))
@@ -75,18 +79,18 @@ def master(name, art=1.0):
     return rgb
 
 
-def source_for(size, art=1.0):
-    return master("Small" if size <= RING_ONLY_UP_TO else "AppIcon", art)
+def source_for(size, art=1.0, rendition="Default"):
+    return master("Small" if size <= RING_ONLY_UP_TO else "AppIcon", art, rendition)
 
 
 def shrink(image, size):
     return image.resize((size, size), Image.LANCZOS)
 
 
-def plate(size, art=1.0):
+def plate(size, art=1.0, rendition="Default"):
     """The plate with a one-pixel grey edge: only Apple's systems draw a shadow,
     and without either it disappears on white."""
-    image = source_for(size, art).copy()
+    image = source_for(size, art, rendition).copy()
     alpha = image.getchannel("A")
     edge = max(1, round(MASTER / size))
     inner = Image.new("L", image.size, 0)
@@ -136,7 +140,9 @@ def dib(image):
 
 def png(image):
     out = io.BytesIO()
-    image.save(out, "PNG", optimize=True)
+    # The sRGB profile Pillow attaches holds the time it was made, so every run
+    # would change every file.
+    image.save(out, "PNG", optimize=True, icc_profile=None)
     return out.getvalue()
 
 
@@ -167,6 +173,19 @@ def build_macos():
             write(MACOS / name, (Path(temp) / name).read_bytes())
 
 
+def build_web():
+    write(WEB / "app/favicon.ico", ico(FAVICON_SIZES, 1.0))
+    write(WEB / "public/icon.png", png(plate(32)))
+    write(WEB / "public/apple-icon.png", png(square(180)))
+    for size in (192, 512):
+        write(WEB / f"public/android-chrome-{size}x{size}.png", png(plate(size)))
+    # The page's last scene closes its ring into the icon, in the page's theme.
+    for name, rendition in (("light", "Default"), ("dark", "Dark")):
+        out = io.BytesIO()
+        plate(640, rendition=rendition).save(out, "WEBP", quality=92, method=6, icc_profile=None)
+        write(WEB / f"public/app-icon-{name}.webp", out.getvalue())
+
+
 def main():
     build_macos()
     for entry in json.loads((IOS / "Contents.json").read_text())["images"]:
@@ -185,6 +204,8 @@ def main():
     write(ROOT / "linux/app_icon.png", png(linux))
     write(ROOT / "assets/app_icon.png", png(square(MASTER)))
     write(ROOT / "assets/app_icon_round.png", png(round_icon(180)))
+    if WEB.is_dir():
+        build_web()
 
 
 if __name__ == "__main__":
