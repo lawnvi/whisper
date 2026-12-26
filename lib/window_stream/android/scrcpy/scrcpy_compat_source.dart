@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../../adb/adb_host_client.dart';
+import '../../core/ad_swipe_rule.dart';
 import '../../core/window_input_event.dart';
 import '../../core/window_source.dart';
 import '../../core/window_stream_models.dart';
@@ -545,7 +546,7 @@ class ScrcpyStreamHandle implements StreamHandle {
   void setStreamQuality(WindowStreamQuality quality) {}
 
   @override
-  void setAdSwipe(int seconds) {}
+  void setAdSwipe(AdSwipeRule rule) {}
 
   @override
   Future<void> setViewport({required int width, required int height}) async {

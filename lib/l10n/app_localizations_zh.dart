@@ -1830,6 +1830,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get windowStreamAdSwipeInterval => '检查间隔';
 
   @override
+  String get windowStreamAdSwipeWords => '触发文字';
+
+  @override
+  String get windowStreamAdSwipeWordsNote =>
+      '多条用逗号隔开，出现任意一条就上滑。只在广告倒计时结束后生效，留空用默认的。';
+
+  @override
   String windowStreamAdSwipeSeconds(int seconds) {
     return '$seconds 秒';
   }

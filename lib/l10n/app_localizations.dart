@@ -3376,6 +3376,18 @@ abstract class AppLocalizations {
   /// **'检查间隔'**
   String get windowStreamAdSwipeInterval;
 
+  /// No description provided for @windowStreamAdSwipeWords.
+  ///
+  /// In zh, this message translates to:
+  /// **'触发文字'**
+  String get windowStreamAdSwipeWords;
+
+  /// No description provided for @windowStreamAdSwipeWordsNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'多条用逗号隔开，出现任意一条就上滑。只在广告倒计时结束后生效，留空用默认的。'**
+  String get windowStreamAdSwipeWordsNote;
+
   /// No description provided for @windowStreamAdSwipeSeconds.
   ///
   /// In zh, this message translates to:

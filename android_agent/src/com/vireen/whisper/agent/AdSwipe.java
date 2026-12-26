@@ -9,6 +9,7 @@ import android.view.MotionEvent;
 
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -35,6 +36,7 @@ final class AdSwipe {
     private final String appId;
     private ScheduledExecutorService timer;
     private int seconds;
+    private List<String> words = AdSwipePolicy.DEFAULT_WORDS;
     private boolean stopped;
     private String lastError = "";
 
@@ -44,14 +46,16 @@ final class AdSwipe {
         this.appId = appId;
     }
 
-    /** Looks every [value] seconds from now on; 0 turns it off. */
-    synchronized void set(int value) {
+    /** Looks every [value] seconds for one of [wanted] from now on; 0 turns it off. */
+    synchronized void set(int value, List<String> wanted) {
+        final List<String> nextWords = AdSwipePolicy.clean(wanted);
         int next = value <= 0 ? 0 : Math.max(MIN_SECONDS, Math.min(MAX_SECONDS, value));
-        if (stopped || next == seconds || !APPS.contains(appId)) {
+        if (stopped || (next == seconds && nextWords.equals(words)) || !APPS.contains(appId)) {
             return;
         }
         end();
         seconds = next;
+        words = nextWords;
         if (next == 0) {
             return;
         }
@@ -61,7 +65,7 @@ final class AdSwipe {
             thread.setDaemon(true);
             return thread;
         });
-        timer.scheduleWithFixedDelay(() -> check(policy), next, next, TimeUnit.SECONDS);
+        timer.scheduleWithFixedDelay(() -> check(policy, nextWords), next, next, TimeUnit.SECONDS);
     }
 
     synchronized void stop() {
@@ -78,7 +82,7 @@ final class AdSwipe {
         }
     }
 
-    private void check(AdSwipePolicy policy) {
+    private void check(AdSwipePolicy policy, List<String> wanted) {
         try {
             int display = stream.displayId();
             // Display 0 is the phone's own screen. A window the viewer has
@@ -86,7 +90,7 @@ final class AdSwipe {
             if (display <= 0) {
                 return;
             }
-            UiTree.AdScreen screen = ui.adScreen(display, appId);
+            UiTree.AdScreen screen = ui.adScreen(display, appId, wanted);
             if (screen == null) {
                 return;
             }

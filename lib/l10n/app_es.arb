@@ -780,6 +780,8 @@
   "windowStreamQualityHint": "Más nítida cuanto más alta, con más uso de red",
   "windowStreamAdSwipe": "Pasar anuncios al acabar (Hongguo)",
   "windowStreamAdSwipeInterval": "Comprobar cada",
+  "windowStreamAdSwipeWords": "Pasar cuando diga",
+  "windowStreamAdSwipeWordsNote": "Separa varios con comas; basta con uno. Solo actúa en anuncios cuya cuenta atrás ha terminado. Déjalo vacío para usar los predeterminados.",
   "windowStreamAdSwipeSeconds": "{seconds} s",
   "@windowStreamAdSwipeSeconds": {
     "placeholders": {

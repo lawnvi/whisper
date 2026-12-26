@@ -6,11 +6,33 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:whisper/socket/bounded_outbound_queue.dart';
 import 'package:whisper/socket/session_upgrade_token_registry.dart';
 import 'package:whisper/state/peer_profile.dart';
+import 'package:whisper/window_stream/core/ad_swipe_rule.dart';
 import 'package:whisper/window_stream/core/window_input_event.dart';
 import 'package:whisper/window_stream/pipeline/native_input_decoder.dart';
 import 'package:whisper/window_stream/remote/window_stream_control.dart';
 
 void main() {
+  test('what a viewer asks about ads is cut to the limits', () {
+    const rule = AdSwipeRule(seconds: 5, words: ['上滑继续', '继续看']);
+    expect(AdSwipeRule.fromWire(rule.toWire()), rule);
+    // Viewers from before it say nothing; what stood stays.
+    expect(AdSwipeRule.fromWire({'quality': 'high'}), isNull);
+    final cut = AdSwipeRule.fromWire({
+      'adSwipe': 100000,
+      'adSwipeWords': [
+        3,
+        ' ',
+        'a',
+        'a',
+        '字' * 500,
+        for (var i = 0; i < 50; i++) 'w$i',
+      ],
+    })!;
+    expect(cut.seconds, 60);
+    expect(cut.words, hasLength(AdSwipeRule.maxWords));
+    expect(cut.words.take(2), ['a', '字' * AdSwipeRule.maxRunes]);
+  });
+
   group('WindowStreamControlMessage', () {
     const base = WindowStreamControlMessage(
       action: WindowStreamControlAction.open,

@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:window_stream_native/window_stream_native.dart';
 
+import '../core/ad_swipe_rule.dart';
 import '../../socket/bounded_binary_websocket_session.dart';
 import '../../socket/media_channel_dial.dart';
 import '../../socket/packet_byte_transport.dart';
@@ -84,9 +85,8 @@ class _HostStream {
   /// The picture quality the viewer chose (older viewers: the usual one).
   WindowStreamQuality quality = WindowStreamQuality.standard;
 
-  /// Seconds between looks for a finished ad to swipe past; 0: off, as for
-  /// viewers that never say.
-  int adSwipe = 0;
+  /// Off for viewers that never say.
+  AdSwipeRule adSwipe = AdSwipeRule.off;
 
   void readViewport(Map<String, Object?> payload) {
     final width = payload['viewportWidth'];
@@ -108,9 +108,7 @@ class _HostStream {
     if (payload['quality'] case final String name) {
       quality = WindowStreamQuality.fromName(name);
     }
-    if (payload['adSwipe'] case final int seconds) {
-      adSwipe = seconds.clamp(0, 60);
-    }
+    adSwipe = AdSwipeRule.fromWire(payload) ?? adSwipe;
   }
 
   /// The bit rate this stream is sent at.
@@ -1165,7 +1163,7 @@ class WindowStreamHost {
       // itself is out of sight on this device.
       _takeSound(stream);
       _applyViewport(stream);
-      if (stream.adSwipe > 0) {
+      if (stream.adSwipe != AdSwipeRule.off) {
         _backend.captureSetAdSwipe(capture, stream.adSwipe);
       }
       stream.media?.start(capture);

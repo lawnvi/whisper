@@ -101,10 +101,10 @@ final class UiTree {
 
     /**
      * Whether [appId] shows an ad that can be swiped away on [displayId]. The
-     * app searches its own views for two words, so the tree is not copied.
+     * app searches its own views for the words, so the tree is not copied.
      * Null when the app has no window there.
      */
-    synchronized AdScreen adScreen(int displayId, String appId) throws Exception {
+    synchronized AdScreen adScreen(int displayId, String appId, List<String> prompts) throws Exception {
         UiAutomation ui = connect();
         scheduleIdle();
         List<AccessibilityWindowInfo> windows = ui.getWindowsOnAllDisplays().get(displayId);
@@ -119,8 +119,13 @@ final class UiTree {
             Rect bounds = new Rect();
             window.getBoundsInScreen(bounds);
             boolean finished = false;
-            for (AccessibilityNodeInfo info : root.findAccessibilityNodeInfosByText(AdSwipePolicy.PROMPT_WORD)) {
-                finished |= info.isVisibleToUser() && AdSwipePolicy.finished(words(info));
+            for (String prompt : prompts) {
+                if (finished) {
+                    break;
+                }
+                for (AccessibilityNodeInfo info : root.findAccessibilityNodeInfosByText(prompt)) {
+                    finished |= info.isVisibleToUser() && AdSwipePolicy.finished(words(info), prompt);
+                }
             }
             boolean marked = false;
             if (finished) {

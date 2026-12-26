@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../../adb/adb_host_client.dart';
+import '../../core/ad_swipe_rule.dart';
 import '../../core/window_input_event.dart';
 import '../../core/window_source.dart';
 import '../../core/window_stream_models.dart';
@@ -643,16 +644,18 @@ class AgentStreamHandle implements StreamHandle {
     _applyBitRate();
   }
 
-  int _adSwipe = 0;
+  AdSwipeRule _adSwipe = AdSwipeRule.off;
 
   /// An agent from before 2.0.4 refuses the call, and nothing is swiped.
   @override
-  void setAdSwipe(int seconds) {
-    if (seconds == _adSwipe) {
+  void setAdSwipe(AdSwipeRule rule) {
+    if (rule == _adSwipe) {
       return;
     }
-    _adSwipe = seconds;
-    unawaited(_quietCall('adSwipe', {'seconds': seconds}));
+    _adSwipe = rule;
+    unawaited(
+      _quietCall('adSwipe', {'seconds': rule.seconds, 'words': rule.words}),
+    );
   }
 
   void _applyBitRate() {

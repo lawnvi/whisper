@@ -7,6 +7,7 @@ import 'dart:ui' show PlatformDispatcher, Size;
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/ad_swipe_rule.dart';
 import '../../core/window_stream_models.dart';
 import '../../pipeline/native_input_decoder.dart';
 import '../../remote/window_stream_control.dart';
@@ -345,7 +346,7 @@ class PhoneCaptureBackend implements WindowCaptureBackend {
       return;
     }
     stream.opened = true;
-    if (stream.adSwipe > 0) {
+    if (stream.adSwipe != AdSwipeRule.off) {
       _sendAdSwipe(stream);
     }
     try {
@@ -577,10 +578,10 @@ class PhoneCaptureBackend implements WindowCaptureBackend {
   /// The agent learns of a stream when it opens; one asked for before that
   /// is sent then.
   @override
-  void captureSetAdSwipe(int capture, int seconds) {
+  void captureSetAdSwipe(int capture, AdSwipeRule rule) {
     final stream = _streams[capture];
     if (stream != null) {
-      stream.adSwipe = seconds;
+      stream.adSwipe = rule;
       if (stream.opened) {
         _sendAdSwipe(stream);
       }
@@ -590,7 +591,8 @@ class PhoneCaptureBackend implements WindowCaptureBackend {
   void _sendAdSwipe(_PhoneStream stream) => unawaited(
     _quiet('adSwipe', {
       'stream': stream.agentStream,
-      'seconds': stream.adSwipe,
+      'seconds': stream.adSwipe.seconds,
+      'words': stream.adSwipe.words,
     }),
   );
 
@@ -684,7 +686,7 @@ class _PhoneStream {
   /// phone's own screen).
   double pixelRatio = 0;
   double maxEdge = 0;
-  int adSwipe = 0;
+  AdSwipeRule adSwipe = AdSwipeRule.off;
 
   /// The agent has the stream and takes calls about it.
   bool opened = false;

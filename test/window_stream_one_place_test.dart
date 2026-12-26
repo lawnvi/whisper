@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:whisper/window_stream/core/ad_swipe_rule.dart';
 import 'package:whisper/window_stream/core/window_stream_models.dart';
 import 'package:whisper/window_stream/remote/window_stream_control.dart';
 import 'package:whisper/window_stream/remote/window_stream_host.dart';
@@ -168,7 +169,7 @@ class _Backend implements WindowCaptureBackend {
   @override
   void captureSetBitRate(int capture, int bitRate) {}
   @override
-  void captureSetAdSwipe(int capture, int seconds) {}
+  void captureSetAdSwipe(int capture, AdSwipeRule rule) {}
   @override
   void captureSetAudio(int capture, int mode) {}
   @override

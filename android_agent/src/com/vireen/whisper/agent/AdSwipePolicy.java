@@ -1,5 +1,9 @@
 package com.vireen.whisper.agent;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
@@ -9,23 +13,39 @@ import java.util.regex.Pattern;
  */
 final class AdSwipePolicy {
 
-    /** Both must be on the screen: the ad's mark and the finished prompt. */
+    /** On the screen with every ad; without it nothing is swiped. */
     static final String AD_MARK = "广告";
-    static final String PROMPT_WORD = "上滑";
+
+    /** For viewers that send no words of their own. */
+    static final List<String> DEFAULT_WORDS = Collections.unmodifiableList(Arrays.asList("上滑继续", "继续上滑", "上滑精彩继续"));
+    static final int MAX_WORDS = 8;
 
     static final int MAX_TRIES = 3;
     static final long QUIET_MS = 1500;
 
-    private static final Pattern PROMPT = Pattern.compile("上滑继续|继续上滑|上滑精彩继续");
     private static final Pattern COUNTDOWN = Pattern.compile("\\d+\\s*(s|S|秒)|后可");
 
     private int width;
     private int height;
     private int tries;
 
-    /** Whether [text] is the prompt of an ad whose countdown is over. */
-    static boolean finished(String text) {
-        return PROMPT.matcher(text).find() && !COUNTDOWN.matcher(text).find();
+    /** The words to look for: [wanted] without empty ones, or the usual ones. */
+    static List<String> clean(List<String> wanted) {
+        List<String> kept = new ArrayList<>();
+        for (String word : wanted) {
+            if (!word.trim().isEmpty() && kept.size() < MAX_WORDS) {
+                kept.add(word.trim());
+            }
+        }
+        return kept.isEmpty() ? DEFAULT_WORDS : kept;
+    }
+
+    /**
+     * Whether [text] says [word] and has no countdown around it. The word
+     * itself may have a number in it.
+     */
+    static boolean finished(String text, String word) {
+        return text.contains(word) && !COUNTDOWN.matcher(text.replace(word, " ")).find();
     }
 
     /**

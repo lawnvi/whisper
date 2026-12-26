@@ -918,6 +918,8 @@
   "windowStreamQualityHint": "Sharper as it goes up, using more network",
   "windowStreamAdSwipe": "Swipe past finished ads (Hongguo)",
   "windowStreamAdSwipeInterval": "Check every",
+  "windowStreamAdSwipeWords": "Swipe when it says",
+  "windowStreamAdSwipeWordsNote": "Separate several with commas; any one of them will do. Only acts on ads whose countdown is over. Leave empty for the default.",
   "windowStreamAdSwipeSeconds": "{seconds} s",
   "@windowStreamAdSwipeSeconds": {
     "placeholders": {

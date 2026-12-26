@@ -2,6 +2,7 @@ import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 
+import 'ad_swipe_rule.dart';
 import 'window_input_event.dart';
 import 'window_stream_models.dart';
 
@@ -74,9 +75,9 @@ abstract interface class StreamHandle {
   /// The viewer's picture quality; the source applies it as it can.
   void setStreamQuality(WindowStreamQuality quality);
 
-  /// Swipe past finished ads, looking every [seconds]; 0: off. Only phones
-  /// running whisper-agent do it, for the apps it knows.
-  void setAdSwipe(int seconds);
+  /// Swipe past finished ads. Only phones running whisper-agent do it, for
+  /// the apps it knows.
+  void setAdSwipe(AdSwipeRule rule);
   Future<void> setViewport({required int width, required int height});
   Future<void> suspend();
   Future<void> resume();

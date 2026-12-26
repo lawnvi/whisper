@@ -234,9 +234,9 @@ final class AgentStream {
 
     // --------------------------------------------------------------- control
 
-    /** Swipes past finished ads, looking every [seconds]; 0: off. */
-    void setAdSwipe(int seconds) {
-        adSwipe.set(seconds);
+    /** Swipes past ads that say one of [words], looking every [seconds]; 0: off. */
+    void setAdSwipe(int seconds, List<String> words) {
+        adSwipe.set(seconds, words);
     }
 
     /** Milliseconds since the viewer last did something in this window. */

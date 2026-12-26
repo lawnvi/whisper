@@ -1941,6 +1941,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get windowStreamAdSwipeInterval => 'Check every';
 
   @override
+  String get windowStreamAdSwipeWords => 'Swipe when it says';
+
+  @override
+  String get windowStreamAdSwipeWordsNote =>
+      'Separate several with commas; any one of them will do. Only acts on ads whose countdown is over. Leave empty for the default.';
+
+  @override
   String windowStreamAdSwipeSeconds(int seconds) {
     return '$seconds s';
   }

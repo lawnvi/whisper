@@ -10,6 +10,7 @@ import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:whisper/socket/media_upgrade_proof.dart';
 import 'package:whisper/socket/session_upgrade_token_registry.dart';
+import 'package:whisper/window_stream/core/ad_swipe_rule.dart';
 import 'package:whisper/window_stream/core/media_packet.dart';
 import 'package:whisper/window_stream/core/window_input_event.dart';
 import 'package:whisper/window_stream/core/window_source.dart';
@@ -135,10 +136,11 @@ void main() {
     ]);
     // So does swiping past ads: nobody asked until now, then on and off.
     expect(p.backend.adSwipes, isEmpty);
-    handle.setAdSwipe(5);
-    handle.setAdSwipe(0);
+    const rule = AdSwipeRule(seconds: 5, words: ['继续看']);
+    handle.setAdSwipe(rule);
+    handle.setAdSwipe(AdSwipeRule.off);
     await _until(() => p.backend.adSwipes.length == 2);
-    expect(p.backend.adSwipes, [5, 0]);
+    expect(p.backend.adSwipes, [rule, AdSwipeRule.off]);
     p.backend.emit(
       CaptureVideo(
         capture,
@@ -590,7 +592,7 @@ class _FakeBackend implements WindowCaptureBackend {
   int? started;
   int? startBitRate;
   final bitRates = <int>[];
-  final adSwipes = <int>[];
+  final adSwipes = <AdSwipeRule>[];
   final inputs = <({double x, double y, String? text})>[];
 
   void emit(CaptureEvent event) => _onEvent?.call(event);
@@ -677,7 +679,7 @@ class _FakeBackend implements WindowCaptureBackend {
   @override
   void captureSetBitRate(int capture, int bitRate) => bitRates.add(bitRate);
   @override
-  void captureSetAdSwipe(int capture, int seconds) => adSwipes.add(seconds);
+  void captureSetAdSwipe(int capture, AdSwipeRule rule) => adSwipes.add(rule);
   @override
   void captureSetAudio(int capture, int mode) {}
 

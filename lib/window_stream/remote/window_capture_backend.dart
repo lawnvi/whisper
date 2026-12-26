@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:window_stream_native/window_stream_native.dart';
 
+import '../core/ad_swipe_rule.dart';
 import '../core/window_stream_models.dart';
 import '../pipeline/native_bootstrap.dart';
 import 'window_stream_control.dart';
@@ -201,8 +202,8 @@ abstract interface class WindowCaptureBackend {
   /// The encoder's bit rate from now on (the viewer chose a quality).
   void captureSetBitRate(int capture, int bitRate);
 
-  /// Swipe past finished ads, looking every [seconds]; 0: off (phones only).
-  void captureSetAdSwipe(int capture, int seconds);
+  /// Swipe past finished ads (phones only).
+  void captureSetAdSwipe(int capture, AdSwipeRule rule);
 
   /// [WsnCaptureAudio] mode; sound arrives as [CaptureAudio].
   void captureSetAudio(int capture, int mode);
@@ -431,7 +432,7 @@ class NativeCaptureBackend implements WindowCaptureBackend {
       _bindings?.captureSetBitRate(capture, bitRate);
 
   @override
-  void captureSetAdSwipe(int capture, int seconds) {}
+  void captureSetAdSwipe(int capture, AdSwipeRule rule) {}
 
   @override
   void captureSetInset(int capture, double fraction) =>

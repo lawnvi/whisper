@@ -13,6 +13,7 @@ import '../../helper/local.dart';
 import '../../socket/media_channel_dial.dart';
 import '../../socket/packet_byte_transport.dart';
 import '../../socket/session_upgrade_token_registry.dart';
+import '../core/ad_swipe_rule.dart';
 import '../core/window_input_event.dart';
 import '../core/window_source.dart';
 import '../core/window_stream_models.dart';
@@ -1072,15 +1073,15 @@ class RemoteStreamHandle implements StreamHandle {
     unawaited(_sendViewport());
   }
 
-  int _adSwipe = 0;
+  AdSwipeRule _adSwipe = AdSwipeRule.off;
 
   /// The phone does it; hosts that don't know the key leave ads alone.
   @override
-  void setAdSwipe(int seconds) {
-    if (_closed || seconds == _adSwipe) {
+  void setAdSwipe(AdSwipeRule rule) {
+    if (_closed || rule == _adSwipe) {
       return;
     }
-    _adSwipe = seconds;
+    _adSwipe = rule;
     unawaited(_sendViewport());
   }
 
@@ -1133,7 +1134,7 @@ class RemoteStreamHandle implements StreamHandle {
       'pixelRatio': _pixelRatio,
       'keyboardInset': _keyboardInset,
       'quality': _quality.name,
-      'adSwipe': _adSwipe,
+      ..._adSwipe.toWire(),
     }),
   );
 

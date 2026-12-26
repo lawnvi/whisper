@@ -11,6 +11,8 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -123,7 +125,7 @@ final class ControlSession {
                 server.stream(params.getInt("stream")).setBitRate(params.getInt("bitRate"));
                 return null;
             case "adSwipe":
-                server.stream(params.getInt("stream")).setAdSwipe(params.getInt("seconds"));
+                server.stream(params.getInt("stream")).setAdSwipe(params.getInt("seconds"), strings(params.optJSONArray("words")));
                 return null;
             case "uiTree":
                 return server.uiTree().dump(params.getInt("displayId"));
@@ -143,6 +145,14 @@ final class ControlSession {
             default:
                 throw new IllegalArgumentException("unknown method " + method);
         }
+    }
+
+    private static List<String> strings(JSONArray array) {
+        List<String> values = new ArrayList<>();
+        for (int i = 0; array != null && i < array.length(); i++) {
+            values.add(array.optString(i));
+        }
+        return values;
     }
 
     private JSONObject hello() throws Exception {
