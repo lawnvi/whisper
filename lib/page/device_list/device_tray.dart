@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dbus/dbus.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:whisper/audio/audio_group_coordinator.dart';
@@ -12,7 +11,6 @@ import 'package:whisper/helper/desktop_screenshot.dart';
 import 'package:whisper/helper/desktop_window_attention.dart';
 import 'package:whisper/helper/helper.dart';
 import 'package:whisper/helper/windows_system_theme.dart';
-import 'package:whisper/l10n/app_localizations.dart';
 import 'package:whisper/model/LocalDatabase.dart';
 import 'package:whisper/new_ui/shell/shell_data.dart';
 import 'package:whisper/new_ui/shell/shell_requests.dart';
@@ -28,28 +26,22 @@ import 'package:whisper/new_ui/shell/shell_parts.dart';
 import 'package:whisper/socket/svrmanager.dart';
 import 'package:whisper/state/chat_session_list.dart';
 import 'package:whisper/window_stream/window_stream_coordinator.dart';
-import 'package:window_manager/window_manager.dart';
 
-/// The tray icon and what opens from it: a panel on macOS and Windows, which
-/// is an engine of its own so all it knows crosses from here, and a menu on
-/// Linux. The window owns it and says what there is to show.
+/// The tray icon. On macOS and Windows a left click opens the main window and a
+/// right click the panel, which is an engine of its own so all it knows crosses
+/// from here; Linux has a menu. The window owns it and says what there is to
+/// show.
 class DeviceTray with TrayListener {
   DeviceTray({
     required this.view,
     required this.actions,
-    required this.sendClipboard,
     required this.sendClipboardTo,
-    required this.sendFiles,
     required this.quit,
   });
 
   /// Null once the window's page is gone.
   final DeviceTrayView? Function() view;
   final ShellActions Function() actions;
-
-  /// Asks which device, then sends.
-  final Future<void> Function() sendClipboard;
-  final Future<void> Function(List<String> paths) sendFiles;
 
   /// The device has been picked: sends without asking.
   final Future<void> Function(String peerId) sendClipboardTo;
@@ -71,9 +63,8 @@ class DeviceTray with TrayListener {
 
   Future<void> start() async {
     await _showIcon();
-    final l10n = view()?.l10n;
-    if (l10n == null) return;
-    await trayManager.setContextMenu(_menu(l10n));
+    if (view() == null) return;
+    await _linuxMenu.refresh();
     trayManager.addListener(this);
     if (trayPanelSupported) {
       _panel = TrayPanelHost(onAction: _onPanelAction);
@@ -162,19 +153,21 @@ class DeviceTray with TrayListener {
   }
 
   @override
-  void onTrayIconMouseDown() async {
-    final panel = _panel;
-    if (panel != null) {
-      _pushState();
-      await panel.start();
-      await panel.toggle();
-      return;
-    }
-    await windowManager.show();
+  void onTrayIconMouseDown() {
+    // It closes by itself when it loses focus, but not while a request waits
+    // for an answer: then it would stay in front of the window.
+    unawaited(_panel?.hide());
+    unawaited(revealDesktopWindowForAttention());
   }
 
   @override
-  void onTrayIconRightMouseDown() => trayManager.popUpContextMenu();
+  void onTrayIconRightMouseDown() async {
+    final panel = _panel;
+    if (panel == null) return;
+    _pushState();
+    await panel.start();
+    await panel.toggle();
+  }
 
   /// The icon is white, which a light Windows taskbar swallows; there the icon
   /// follows the taskbar instead.
@@ -191,45 +184,6 @@ class DeviceTray with TrayListener {
       iconSize: 18,
     );
   }
-
-  /// The right click's menu, and all there is where the panel does not work.
-  Menu _menu(AppLocalizations l10n) => Menu(
-    items: [
-      MenuItem(
-        key: 'show_window',
-        label: l10n.menuShow,
-        onClick: (_) => windowManager.show(),
-      ),
-      MenuItem(
-        key: 'hide_window',
-        label: l10n.menuHide,
-        onClick: (_) => windowManager.hide(),
-      ),
-      MenuItem(
-        key: 'clipboard',
-        label: l10n.menuClipboard,
-        onClick: (_) => unawaited(sendClipboard()),
-      ),
-      MenuItem(
-        key: 'pick_file',
-        label: l10n.menuSendFile,
-        onClick: (_) async {
-          final picked = await FilePicker.pickFiles(allowMultiple: true);
-          if (picked == null) return;
-          await sendFiles([
-            for (final file in picked.files)
-              if (file.path case final path? when path.isNotEmpty) path,
-          ]);
-        },
-      ),
-      MenuItem.separator(),
-      MenuItem(
-        key: 'exit_app',
-        label: l10n.exit,
-        onClick: (_) => unawaited(quit()),
-      ),
-    ],
-  );
 
   void _pushState() {
     final panel = _panel;
@@ -397,6 +351,10 @@ class DeviceTray with TrayListener {
         unawaited(shell.openPairing());
       case 'openMain':
         unawaited(revealDesktopWindowForAttention());
+      case 'quit':
+        // Closing everything takes a moment: not with the panel still up.
+        unawaited(_panel?.hide());
+        unawaited(quit());
     }
   }
 

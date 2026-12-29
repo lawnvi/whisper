@@ -393,16 +393,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get keepConnect => 'Mantener';
 
   @override
-  String get menuShow => 'Mostrar';
-
-  @override
-  String get menuHide => 'Ocultar';
-
-  @override
   String get menuClipboard => 'Enviar portapapeles';
-
-  @override
-  String get menuSendFile => 'Enviar archivos';
 
   @override
   String get filePickerOpenFailed => 'No se pudo abrir el selector de archivos';

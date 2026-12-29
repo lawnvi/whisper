@@ -57,10 +57,6 @@ class DesktopQuickSendFlow {
     unawaited(_hotKey.unregister());
   }
 
-  /// Asks where the clipboard should go.
-  Future<void> sendClipboard() =>
-      _hotKey.captureClipboard(revealWindow: revealDesktopWindowForAttention);
-
   /// One click sends: no chooser, the device has been picked.
   Future<void> sendClipboardTo(String peerId) async {
     _sendingDirectly = true;
@@ -70,12 +66,6 @@ class DesktopQuickSendFlow {
     } finally {
       _sendingDirectly = false;
     }
-  }
-
-  /// Asks where the files should go.
-  Future<void> sendFiles(List<String> paths) async {
-    await _inbox.addSystemShare(filePaths: paths);
-    await revealDesktopWindowForAttention();
   }
 
   /// Shows the dialog when something is waiting that has not been shown yet.

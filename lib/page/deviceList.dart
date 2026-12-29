@@ -249,9 +249,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
   late final DeviceTray _tray = DeviceTray(
     view: _trayView,
     actions: () => _shellActions,
-    sendClipboard: _quickSend.sendClipboard,
     sendClipboardTo: _quickSend.sendClipboardTo,
-    sendFiles: _quickSend.sendFiles,
     quit: _shutdownAndDestroyWindow,
   );
   final AppShutdownCoordinator _shutdownCoordinator = AppShutdownCoordinator();

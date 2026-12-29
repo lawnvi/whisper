@@ -4,6 +4,7 @@
 
 - [Connect devices](#connect-devices)
 - [Send text and files](#send-text-and-files)
+- [Menu bar and tray icon](#menu-bar-and-tray-icon)
 - [This device](#this-device)
 - [Search, favorite, and delete](#search-favorite-and-delete)
 - [Browse files](#browse-files)
@@ -71,6 +72,17 @@ To send without opening a conversation first:
 An interrupted file transfer continues from the last confirmed position. While sound or keyboard and mouse are shared, a transfer makes way for them. With keyboard and mouse sharing on, it slows down as soon as their data starts to queue and speeds up while the network is free, and it does not start at full speed; with sound only, it leaves about a tenth of the bandwidth to sound after a few seconds at full speed to measure the network, and another transfer to the same device within a few minutes skips that.
 
 On desktop you can also send a whole folder: drop it into the conversation, or choose "Folder" from `+` in the message box. A folder goes as one transfer, without being archived first, and arrives with the same structure. Links are not sent. If some files could not be transferred, the message shows how many; open it to see which.
+
+## Menu bar and tray icon
+
+On a computer, Whisper keeps running after you close its window by default, with an icon in the menu bar (macOS) or the tray (Windows, Linux). To change that, turn off "Hide to Tray When Closing" in settings.
+
+On macOS and Windows:
+
+- **Left-click** opens the main window.
+- **Right-click** opens a card: send the clipboard to a connected device, take a screenshot, copy something from the recent clipboard, and see current transfers, sound, and keyboard and mouse sharing. "Exit" at the bottom left quits Whisper.
+
+On Linux the icon opens a menu, which can also send the clipboard and files, take a screenshot, and quit.
 
 ## This device
 

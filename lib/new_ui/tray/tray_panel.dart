@@ -567,8 +567,16 @@ class _TrayPanelBodyState extends State<TrayPanelBody> {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                // Closing the window only hides it, unless told otherwise, so
+                // on Windows there is no other way to quit.
+                ShellButton(
+                  kind: ShellButtonKind.quiet,
+                  color: c.ink2Glass,
+                  label: l10n.exit,
+                  onTap: () => on('quit'),
+                ),
+                const Spacer(),
                 // In words: a window glyph alone was not read as the way
                 // back to the main window.
                 ShellButton(

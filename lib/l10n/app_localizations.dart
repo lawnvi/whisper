@@ -778,29 +778,11 @@ abstract class AppLocalizations {
   /// **'保持'**
   String get keepConnect;
 
-  /// No description provided for @menuShow.
-  ///
-  /// In zh, this message translates to:
-  /// **'显示'**
-  String get menuShow;
-
-  /// No description provided for @menuHide.
-  ///
-  /// In zh, this message translates to:
-  /// **'隐藏'**
-  String get menuHide;
-
   /// No description provided for @menuClipboard.
   ///
   /// In zh, this message translates to:
   /// **'发送剪贴板'**
   String get menuClipboard;
-
-  /// No description provided for @menuSendFile.
-  ///
-  /// In zh, this message translates to:
-  /// **'发送文件'**
-  String get menuSendFile;
 
   /// No description provided for @filePickerOpenFailed.
   ///

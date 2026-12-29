@@ -371,16 +371,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get keepConnect => '保持';
 
   @override
-  String get menuShow => '显示';
-
-  @override
-  String get menuHide => '隐藏';
-
-  @override
   String get menuClipboard => '发送剪贴板';
-
-  @override
-  String get menuSendFile => '发送文件';
 
   @override
   String get filePickerOpenFailed => '无法打开文件选择器';
