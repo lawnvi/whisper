@@ -15,7 +15,6 @@ on:
         options:
           - all
           - macos
-          - macos-intel
           - windows
           - linux
           - android
@@ -73,9 +72,11 @@ jobs:
           fi
 
   build-on-macos:
-    name: macOS Apple Silicon + iOS
+    name: macOS + iOS
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'macos' }}
     needs: verify-release-version
+    # One Apple silicon runner builds both macOS packages: a Flutter release
+    # build holds both architectures, and GitHub retires its Intel runners in 2027.
     runs-on: macos-15
     steps:
       - name: Check out code
@@ -84,6 +85,9 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
+          # Flutter 3.47's Metal renderer corrupts frames on Intel UHD 630, and
+          # the Intel package is built here too. Before raising this version,
+          # try the x86_64 package on a real Intel Mac.
           flutter-version: '3.44.9'
           channel: stable
           architecture: arm64
@@ -133,8 +137,9 @@ jobs:
           WHISPER_MACOS_REQUIRE_STABLE_SIGNING: "1"
         run: |
           WHISPER_UPDATE_CHANNEL="$UPDATE_CHANNEL" \
-            WHISPER_MACOS_DMG_PATH="whisper-${PACKAGE_VERSION}-macos-arm64.dmg" \
-            script/build_and_run.sh package-macos
+            WHISPER_MACOS_ARM64_DMG_PATH="whisper-${PACKAGE_VERSION}-macos-arm64.dmg" \
+            WHISPER_MACOS_X64_DMG_PATH="whisper-${PACKAGE_VERSION}-macos-x86_64.dmg" \
+            script/build_and_run.sh package-macos-all
 
       - name: Build iOS IPA
         run: |
@@ -153,79 +158,8 @@ jobs:
           name: whisper-macos-ios-${{ github.run_id }}
           path: |
             whisper-*-macos-arm64.dmg
+            whisper-*-macos-x86_64.dmg
             build/ios/iphoneos/whisper-*-ios-unsigned.ipa
-          retention-days: 7
-
-  build-on-macos-intel:
-    name: macOS Intel
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'macos' || inputs.target == 'macos-intel' }}
-    needs: verify-release-version
-    # Build and link every x86_64 Flutter/native artifact on an actual Intel host.
-    runs-on: macos-15-intel
-    steps:
-      - name: Check out code
-        uses: actions/checkout@v4
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          # Flutter 3.47's Metal renderer corrupts frames on Intel UHD 630.
-          # Keep Intel packages on the stable engine verified on real x86 hardware.
-          flutter-version: '3.44.9'
-          channel: stable
-          architecture: x64
-          cache: true
-
-      - name: Disable Flutter Swift Package Manager
-        run: flutter config --no-enable-swift-package-manager
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Install CocoaPods dependencies
-        run: pod install --project-directory=macos
-
-      - name: Set release version
-        env:
-          REQUESTED_VERSION: ${{ inputs.version }}
-        run: |
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            PACKAGE_VERSION="${GITHUB_REF_NAME##*-}"
-            PACKAGE_VERSION="${PACKAGE_VERSION#v}"
-          elif [[ -n "$REQUESTED_VERSION" ]]; then
-            PACKAGE_VERSION="$REQUESTED_VERSION"
-          else
-            PACKAGE_VERSION="0.0.${GITHUB_RUN_NUMBER}"
-          fi
-          if [[ ! "$PACKAGE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid package version: $PACKAGE_VERSION" >&2
-            exit 1
-          fi
-          if [[ "${GITHUB_REF_NAME}" == release-v* ]]; then
-            UPDATE_CHANNEL="stable"
-          else
-            UPDATE_CHANNEL="preview"
-          fi
-          echo "PACKAGE_VERSION=$PACKAGE_VERSION" >> $GITHUB_ENV
-          echo "UPDATE_CHANNEL=$UPDATE_CHANNEL" >> $GITHUB_ENV
-
-      - name: Build signed Intel macOS DMG
-        env:
-          WHISPER_MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
-          WHISPER_MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
-          WHISPER_MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          WHISPER_MACOS_KEYCHAIN_PASSWORD: ${{ secrets.MACOS_KEYCHAIN_PASSWORD }}
-          WHISPER_MACOS_REQUIRE_STABLE_SIGNING: "1"
-        run: |
-          WHISPER_UPDATE_CHANNEL="$UPDATE_CHANNEL" \
-            WHISPER_MACOS_DMG_PATH="whisper-${PACKAGE_VERSION}-macos-x86_64.dmg" \
-            script/build_and_run.sh package-macos
-
-      - name: Upload Intel macOS artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: whisper-macos-intel-${{ github.run_id }}
-          path: whisper-*-macos-x86_64.dmg
           retention-days: 7
 
   build-on-windows:
@@ -637,7 +571,6 @@ jobs:
           (
             startsWith(github.ref, 'refs/tags/') &&
             needs.build-on-macos.result == 'success' &&
-            needs.build-on-macos-intel.result == 'success' &&
             needs.package-windows.result == 'success' &&
             needs.build-on-linux.result == 'success'
           ) ||
@@ -649,13 +582,12 @@ jobs:
               (
                 inputs.target == 'all' &&
                 needs.build-on-macos.result == 'success' &&
-                needs.build-on-macos-intel.result == 'success' &&
                 needs.package-windows.result == 'success' &&
                 needs.build-on-linux.result == 'success'
               ) ||
               (
-                inputs.target == 'macos-intel' &&
-                needs.build-on-macos-intel.result == 'success'
+                inputs.target == 'macos' &&
+                needs.build-on-macos.result == 'success'
               ) ||
               (
                 inputs.target == 'android' &&
@@ -671,7 +603,6 @@ jobs:
       }}
     needs:
       - build-on-macos
-      - build-on-macos-intel
       - package-windows
       - build-on-linux
     runs-on: ubuntu-22.04

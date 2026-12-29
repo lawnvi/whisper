@@ -12,6 +12,7 @@ DEBUG_APP_BUNDLE="build/macos/Build/Products/Debug/whisper.app"
 RELEASE_APP_BUNDLE="build/macos/Build/Products/Release/whisper.app"
 X64_DERIVED_DATA="${WHISPER_MACOS_X64_DERIVED_DATA:-build/macos-x64}"
 X64_RELEASE_APP_BUNDLE="$X64_DERIVED_DATA/Build/Products/Release/whisper.app"
+PACKAGES_DIR="build/macos-packages"
 DEBUG_ENTITLEMENTS="macos/Runner/DebugProfile.entitlements"
 RELEASE_ENTITLEMENTS="macos/Runner/Release.entitlements"
 INTEL_VIRTUAL_HID_ENTITLEMENTS="macos/Runner/IntelVirtualHID.entitlements"
@@ -24,6 +25,8 @@ CERTIFICATE_PASSWORD="${WHISPER_MACOS_CERTIFICATE_PASSWORD:-}"
 REQUIRE_STABLE_SIGNING="${WHISPER_MACOS_REQUIRE_STABLE_SIGNING:-0}"
 DMG_ROOT="${WHISPER_MACOS_DMG_ROOT:-dmg-root}"
 DMG_PATH="${WHISPER_MACOS_DMG_PATH:-whisper.dmg}"
+ARM64_DMG_PATH="${WHISPER_MACOS_ARM64_DMG_PATH:-whisper-arm64.dmg}"
+X64_DMG_PATH="${WHISPER_MACOS_X64_DMG_PATH:-whisper-x86_64.dmg}"
 DMG_APP_BUNDLE_NAME="Whisper.app"
 DMG_LAYOUT="script/dmg_layout.DS_Store"
 TEMP_DIRS=()
@@ -259,26 +262,57 @@ build_debug_app() {
   sign_app "$DEBUG_APP_BUNDLE" "$entitlements"
 }
 
-build_release_app() {
-  local host_arch
-  local entitlements
-  host_arch="$(uname -m)"
-  entitlements="$RELEASE_ENTITLEMENTS"
-  if [[ "$host_arch" == "x86_64" ]]; then
-    entitlements="$INTEL_VIRTUAL_HID_ENTITLEMENTS"
-  fi
-  prepare_macos_native_asset_staging "$host_arch"
+# `flutter build macos` produces both architectures on any host. The arguments
+# are the ones that will be packaged.
+build_universal_release_app() {
+  local arch
+  for arch in "$@"; do
+    prepare_macos_native_asset_staging "$arch"
+  done
   flutter build macos "${FLUTTER_UPDATE_ARGS[@]}"
   dart script/prune_flutter_assets.dart macos \
     "$RELEASE_APP_BUNDLE/Contents/Frameworks/App.framework/Versions/A/Resources/flutter_assets"
   script/build_whisper_microphone.sh --embed "$RELEASE_APP_BUNDLE"
-  thin_bundle_to_architecture "$RELEASE_APP_BUNDLE" "$host_arch"
-  verify_bundle_architecture "$RELEASE_APP_BUNDLE" "$host_arch"
-  sign_app "$RELEASE_APP_BUNDLE" "$entitlements" release
 }
 
-# `flutter build macos` produces both architectures on any host, but each package
-# is for one kind of Mac. Must run before signing: this rewrites the binaries.
+# Turns a universal app into the one for a single kind of Mac.
+finish_release_app() {
+  local app_bundle="$1"
+  local arch="$2"
+  local entitlements="$RELEASE_ENTITLEMENTS"
+  if [[ "$arch" == "x86_64" ]]; then
+    entitlements="$INTEL_VIRTUAL_HID_ENTITLEMENTS"
+  fi
+  thin_bundle_to_architecture "$app_bundle" "$arch"
+  verify_bundle_architecture "$app_bundle" "$arch"
+  sign_app "$app_bundle" "$entitlements" release
+}
+
+build_release_app() {
+  local host_arch
+  host_arch="$(uname -m)"
+  build_universal_release_app "$host_arch"
+  finish_release_app "$RELEASE_APP_BUNDLE" "$host_arch"
+}
+
+# Both packages from one build, each from its own copy of the universal app.
+package_all_release_dmgs() {
+  local arch
+  local app_bundle
+
+  build_universal_release_app arm64 x86_64
+  rm -rf "$PACKAGES_DIR"
+  for arch in arm64 x86_64; do
+    app_bundle="$PACKAGES_DIR/$arch/whisper.app"
+    mkdir -p "$PACKAGES_DIR/$arch"
+    cp -R "$RELEASE_APP_BUNDLE" "$app_bundle"
+    finish_release_app "$app_bundle" "$arch"
+  done
+  package_release_dmg "$PACKAGES_DIR/arm64/whisper.app" "$ARM64_DMG_PATH"
+  package_release_dmg "$PACKAGES_DIR/x86_64/whisper.app" "$X64_DMG_PATH"
+}
+
+# Must run before signing: this rewrites the binaries.
 thin_bundle_to_architecture() {
   local app_bundle="$1"
   local arch="$2"
@@ -343,16 +377,17 @@ build_release_x64_app() {
 
 package_release_dmg() {
   local app_bundle="${1:-$RELEASE_APP_BUNDLE}"
+  local dmg_path="${2:-$DMG_PATH}"
 
-  rm -rf "$DMG_ROOT" "$DMG_PATH"
+  rm -rf "$DMG_ROOT" "$dmg_path"
   mkdir -p "$DMG_ROOT"
   cp -R "$app_bundle" "$DMG_ROOT/$DMG_APP_BUNDLE_NAME"
   ln -s /Applications "$DMG_ROOT/Applications"
   # Prebuilt by script/make_dmg_layout.py: release runners have no Finder to script.
   cp "$DMG_LAYOUT" "$DMG_ROOT/.DS_Store"
   hdiutil create -volname "Whisper" -srcfolder "$DMG_ROOT" -ov -format UDZO \
-    -imagekey zlib-level=9 "$DMG_PATH"
-  hdiutil verify "$DMG_PATH"
+    -imagekey zlib-level=9 "$dmg_path"
+  hdiutil verify "$dmg_path"
 }
 
 # The project keeps a deployment target that newer Xcode releases refuse to
@@ -439,8 +474,11 @@ case "$MODE" in
     build_release_x64_app
     package_release_dmg "$X64_RELEASE_APP_BUNDLE"
     ;;
+  package-macos-all|--package-macos-all)
+    package_all_release_dmgs
+    ;;
   *)
-    echo "usage: $0 [run|--debug|--logs|--telemetry|--verify|package-macos|package-macos-x64]" >&2
+    echo "usage: $0 [run|--debug|--logs|--telemetry|--verify|package-macos|package-macos-x64|package-macos-all]" >&2
     exit 2
     ;;
 esac

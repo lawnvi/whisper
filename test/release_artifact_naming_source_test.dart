@@ -48,7 +48,6 @@ void main() {
     expect(workflow, contains('uses: actions/download-artifact@v4'));
     expect(workflow, contains('merge-multiple: true'));
     expect(workflow, contains('      - build-on-macos'));
-    expect(workflow, contains('      - build-on-macos-intel'));
     expect(workflow, contains('      - package-windows'));
     expect(workflow, contains('      - build-on-linux'));
     expect(workflow, contains('files: release-assets/**/*'));
@@ -69,40 +68,37 @@ void main() {
     final publish = workflow.substring(workflow.indexOf('  publish-release:'));
     final allTarget = publish.substring(
       publish.indexOf("inputs.target == 'all' &&"),
-      publish.indexOf("inputs.target == 'macos-intel' &&"),
+      publish.indexOf("inputs.target == 'macos' &&"),
     );
 
     for (final job in <String>[
       'build-on-macos',
-      'build-on-macos-intel',
       'package-windows',
       'build-on-linux',
     ]) {
       expect(allTarget, contains("needs.$job.result == 'success'"));
     }
-    // The Apple Silicon package keeps the requested version in its name.
-    final appleSilicon = workflow.substring(
+    // The macOS packages keep the requested version in their names.
+    final macos = workflow.substring(
       workflow.indexOf('  build-on-macos:'),
-      workflow.indexOf('  build-on-macos-intel:'),
+      workflow.indexOf('  build-on-windows:'),
     );
-    expect(appleSilicon, contains(r'PACKAGE_VERSION="$REQUESTED_VERSION"'));
+    expect(macos, contains(r'PACKAGE_VERSION="$REQUESTED_VERSION"'));
     expect(
       workflow,
       contains('Verify manually published version matches pubspec version'),
     );
   });
 
-  test('a manually rebuilt Intel package can update its dev release', () {
+  test('manually rebuilt macOS packages can update their dev release', () {
     final workflow = File('.github/workflows/release.yml').readAsStringSync();
 
     expect(workflow, contains('publish:'));
-    expect(workflow, contains("inputs.target == 'macos-intel'"));
+    final publish = workflow.substring(workflow.indexOf('  publish-release:'));
+    expect(publish, contains("inputs.target == 'macos' &&"));
     expect(workflow, contains('inputs.publish'));
     expect(workflow, contains("inputs.version != ''"));
     expect(workflow, contains("format('dev-v{0}', inputs.version)"));
-    expect(
-      workflow,
-      contains("needs.build-on-macos-intel.result == 'success'"),
-    );
+    expect(publish, contains("needs.build-on-macos.result == 'success'"));
   });
 }

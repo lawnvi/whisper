@@ -3,19 +3,14 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('release workflow builds signed DMGs on matching native runners', () {
+  test('release workflow builds both signed DMGs on one runner', () {
     final workflow = File('.github/workflows/release.yml').readAsStringSync();
 
     expect(workflow, contains('runs-on: macos-15'));
     expect(workflow, contains('architecture: arm64'));
-    expect(workflow, contains('runs-on: macos-15-intel'));
-    expect(workflow, contains('architecture: x64'));
+    expect(workflow, isNot(contains('runs-on: macos-15-intel')));
     expect(workflow, contains("flutter-version: '3.44.9'"));
-    expect(workflow, contains('script/build_and_run.sh package-macos\n'));
-    expect(
-      workflow,
-      isNot(contains('script/build_and_run.sh package-macos-x64')),
-    );
+    expect(workflow, contains('script/build_and_run.sh package-macos-all\n'));
     expect(workflow, contains(r'whisper-${PACKAGE_VERSION}-macos-arm64.dmg'));
     expect(workflow, contains(r'whisper-${PACKAGE_VERSION}-macos-x86_64.dmg'));
     expect(workflow, contains('WHISPER_MACOS_CERTIFICATE_P12_BASE64'));
@@ -71,8 +66,7 @@ void main() {
     final workflow = File('.github/workflows/release.yml').readAsStringSync();
     final packageScript = File('script/build_and_run.sh').readAsStringSync();
 
-    expect(workflow, contains('script/build_and_run.sh package-macos'));
-    expect(workflow, contains('build-on-macos-intel:'));
+    expect(workflow, contains('script/build_and_run.sh package-macos-all'));
     expect(packageScript, contains(r'mkdir -p "$DMG_ROOT"'));
     expect(
       packageScript,
@@ -134,24 +128,27 @@ void main() {
     expect(script, contains('prepare_macos_native_asset_staging x86_64'));
   });
 
-  test('release workflow builds the Intel package on an Intel runner', () {
-    final workflow = File('.github/workflows/release.yml').readAsStringSync();
+  // Signed the other way round, Intel Macs lose the virtual keyboard and mouse,
+  // and Apple silicon Macs get a permission meant only for Intel.
+  test('only the Intel package gets the virtual HID permission', () {
+    final script = File('script/build_and_run.sh').readAsStringSync();
+    final finish = RegExp(
+      r'finish_release_app\(\) \{[\s\S]*?\n\}',
+    ).firstMatch(script)!.group(0)!;
 
-    expect(workflow, contains('build-on-macos-intel:'));
-    expect(workflow, contains('runs-on: macos-15-intel'));
-    expect(workflow, contains('architecture: x64'));
+    expect(finish, contains(r'entitlements="$RELEASE_ENTITLEMENTS"'));
     expect(
-      workflow,
+      finish,
       contains(
-        r'WHISPER_MACOS_DMG_PATH="whisper-${PACKAGE_VERSION}-macos-x86_64.dmg"',
+        'if [[ "\$arch" == "x86_64" ]]; then\n'
+        '    entitlements="\$INTEL_VIRTUAL_HID_ENTITLEMENTS"',
       ),
     );
-    expect(workflow, contains('script/build_and_run.sh package-macos'));
-    expect(workflow, contains('inputs.target == \'macos-intel\''));
-    expect(workflow, contains(r'REQUESTED_VERSION: ${{ inputs.version }}'));
-    expect(workflow, contains(r'elif [[ -n "$REQUESTED_VERSION" ]]'));
-    expect(workflow, contains(r'PACKAGE_VERSION="$REQUESTED_VERSION"'));
-    expect(workflow, contains(r'^[0-9]+\.[0-9]+\.[0-9]+$'));
+    // Thinning rewrites the binaries, so it comes before the signature.
+    expect(
+      finish.indexOf('thin_bundle_to_architecture'),
+      lessThan(finish.indexOf('sign_app')),
+    );
   });
 
   test('macOS package script can be launched through sh', () async {

@@ -17,7 +17,8 @@
 - Run the signed macOS debug app used by this repo: `./script/build_and_run.sh`
 - Run macOS debug under LLDB: `./script/build_and_run.sh --debug`
 - Stream macOS app logs/telemetry: `./script/build_and_run.sh --logs`
-- Package a macOS DMG: `./script/build_and_run.sh package-macos`
+- Package a macOS DMG for this Mac's architecture: `./script/build_and_run.sh package-macos`
+- Package the Apple silicon and Intel DMGs from one build, as releases do: `./script/build_and_run.sh package-macos-all`
 - Install product-site dependencies: `cd whisper-web && npm install`
 - Start the product site: `cd whisper-web && npm run dev`
 - Build the product site: `cd whisper-web && npm run build`
