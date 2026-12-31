@@ -106,9 +106,9 @@ Linux 的自动发现依赖 Avahi；视频预览和电视投屏需要 libmpv，�
 - 只在局域网内直连，没有公网中继。实现未经独立的密码学审计。
 - 键鼠共享面向身边的自有设备，不是无人值守的远程控制方案。
 
-## 参与开发
+## 从源码运行
 
-问题和建议请提 [Issue](https://github.com/lawnvi/whisper/issues/new/choose)，也欢迎 Pull Request。从源码运行需要 Flutter 3.44.9（stable）和目标平台的工具链：
+问题和建议请提 [Issue](https://github.com/lawnvi/whisper/issues/new/choose)。从源码运行需要 Flutter 3.44.9（stable）和目标平台的工具链：
 
 ```bash
 flutter pub get
@@ -118,8 +118,10 @@ flutter analyze && flutter test
 
 - macOS 请用 `./script/build_and_run.sh`，它会构建、签名并启动应用。
 - Linux 还需要 Avahi、PulseAudio 或 PipeWire Pulse、GStreamer、libsecret、keybinder、jsoncpp、libmpv、libepoxy 和 libpipewire-0.3 的开发包。
-- 代码约定和提交格式见 [AGENTS.md](AGENTS.md)，各子系统的设计见[文档索引](docs/README.md)。
+- 代码约定见 [AGENTS.md](AGENTS.md)，各子系统的设计见[文档索引](docs/README.md)。
 
-## License
+## 许可
 
-[MIT](./LICENSE)
+Whisper 以 [MIT 许可](./LICENSE)开源：可以自由使用、修改和再分发，包括商用，只需保留版权和许可声明。软件按现状提供，不附带任何担保。
+
+随软件分发的第三方组件沿用各自的许可。其中窗口流转在手机端用到 [scrcpy](https://github.com/Genymobile/scrcpy) 的服务端（Apache License 2.0），见 [NOTICE](assets/window_stream/NOTICE.txt)。

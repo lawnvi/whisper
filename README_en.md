@@ -104,9 +104,9 @@ On Linux, discovery depends on Avahi; video previews and TV casting need libmpv,
 - Devices only connect directly on the local network; there is no public relay. The implementation has not had an independent cryptographic audit.
 - Keyboard and mouse sharing is meant for your own nearby devices, not for unattended remote control.
 
-## Contributing
+## Running from source
 
-Report problems and ideas in an [issue](https://github.com/lawnvi/whisper/issues/new/choose); pull requests are welcome. To run from source you need Flutter 3.44.9 (stable) and the toolchain for your target platform:
+Report problems and ideas in an [issue](https://github.com/lawnvi/whisper/issues/new/choose). To run from source you need Flutter 3.44.9 (stable) and the toolchain for your target platform:
 
 ```bash
 flutter pub get
@@ -116,8 +116,10 @@ flutter analyze && flutter test
 
 - On macOS, use `./script/build_and_run.sh`, which builds, signs, and launches the app.
 - Linux also needs the development packages for Avahi, PulseAudio or PipeWire Pulse, GStreamer, libsecret, keybinder, jsoncpp, libmpv, libepoxy, and libpipewire-0.3.
-- See [AGENTS.md](AGENTS.md) for code conventions and commit format, and the [documentation index](docs/README.md) for how each subsystem works (in Chinese).
+- See [AGENTS.md](AGENTS.md) for code conventions, and the [documentation index](docs/README.md) for how each subsystem works (in Chinese).
 
 ## License
 
-[MIT](./LICENSE)
+Whisper is open source under the [MIT License](./LICENSE): you may use, modify, and redistribute it, commercially too, as long as you keep the copyright and license notice. It is provided as is, without any warranty.
+
+Third-party components shipped with it keep their own licenses. On the phone side, window flow uses the server from [scrcpy](https://github.com/Genymobile/scrcpy) (Apache License 2.0); see the [NOTICE](assets/window_stream/NOTICE.txt).
