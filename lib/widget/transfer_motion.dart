@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:whisper/helper/byte_size.dart';
 import 'package:whisper/model/file_transfer.dart';
 import 'package:whisper/state/transfer_progress.dart';
 import 'package:whisper/state/transfer_speed_meter.dart';
@@ -294,19 +295,33 @@ Widget followingFraction(
   );
 }
 
+/// [status] with the speed after it ("37% · 15.3 MB/s"), once there is one.
+String withTransferSpeed(String status, double? bytesPerSecond) =>
+    bytesPerSecond == null || bytesPerSecond <= 0
+    ? status
+    : '$status · ${formatSize(bytesPerSecond.round())}/s';
+
 /// A label that is only a percentage ("37%") follows the whole percent under
-/// a [TransferMotion]; any other label stays as it is.
+/// a [TransferMotion], with the speed after it; any other label stays as it
+/// is. Both change only in a step that moves the ring anyway, so the text
+/// asks for no frames of its own.
+///
+/// [build] also gets the label without the speed, for screen readers: the
+/// speed changes every second, and they would read each one out.
 Widget followingPercentLabel(
   BuildContext context,
   String label,
-  Widget Function(String label) build,
+  Widget Function(String label, String spoken) build,
 ) {
   final motion = RegExp(r'^\d{1,3}%$').hasMatch(label)
       ? TransferMotionScope.maybeOf(context)
       : null;
-  if (motion == null) return build(label);
-  return ValueListenableBuilder<int>(
-    valueListenable: motion.percent,
-    builder: (context, percent, _) => build('$percent%'),
+  if (motion == null) return build(label, label);
+  return ListenableBuilder(
+    listenable: Listenable.merge([motion.percent, motion.speed]),
+    builder: (context, _) {
+      final percent = '${motion.percent.value}%';
+      return build(withTransferSpeed(percent, motion.speed.value), percent);
+    },
   );
 }

@@ -191,7 +191,10 @@ class ConversationFileMessage extends StatelessWidget {
                   kind: kind,
                   path: path,
                   name: message.name,
-                  status: _status(AppLocalizations.of(context)!),
+                  status: _status(
+                    AppLocalizations.of(context)!,
+                    sizeUnderWay: false,
+                  ),
                   contentAvailable: files.hasContent(message),
                   progress: moving ? transfer.progress : null,
                   verifying: state == FileTransferState.verifying,
@@ -289,7 +292,13 @@ class ConversationFileMessage extends StatelessWidget {
         '${formatSize(folder.totalBytes)}';
   }
 
-  String _status(AppLocalizations l10n, {double? progress}) {
+  /// Without [sizeUnderWay] a moving transfer is only its percentage: a
+  /// picture or a sound has no room for the size beside the speed.
+  String _status(
+    AppLocalizations l10n, {
+    double? progress,
+    bool sizeUnderWay = true,
+  }) {
     final transfer = files.transferOf(message);
     if (transfer == null) {
       // Offered to a browser, which has not fetched it yet.
@@ -305,7 +314,9 @@ class ConversationFileMessage extends StatelessWidget {
             ? l10n.fileTransferPreparingResume(percent)
             : l10n.fileTransferNegotiating,
       FileTransferState.transferring =>
-        '${_sizeUnderWay(l10n, transfer)}  $percent%',
+        sizeUnderWay
+            ? '${_sizeUnderWay(l10n, transfer)}  $percent%'
+            : '$percent%',
       FileTransferState.waitingReconnect => l10n.fileTransferWaitingReconnect(
         percent,
       ),

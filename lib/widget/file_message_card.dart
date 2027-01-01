@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:whisper/helper/byte_size.dart';
 import 'package:whisper/helper/helper.dart';
 import 'package:whisper/theme/whisper_icons.dart';
 import 'package:whisper/theme/whisper_ui.dart';
@@ -71,16 +70,13 @@ class FileMessageCard extends StatelessWidget {
       }
       return ListenableBuilder(
         listenable: Listenable.merge([motion.percent, motion.speed]),
-        builder: (context, _) {
-          final speed = motion.speed.value;
-          final status = statusText(motion.percent.value / 100);
-          return Text(
-            speed == null || speed <= 0
-                ? status
-                : '$status · ${formatSize(speed.round())}/s',
-            style: style,
-          );
-        },
+        builder: (context, _) => Text(
+          withTransferSpeed(
+            statusText(motion.percent.value / 100),
+            motion.speed.value,
+          ),
+          style: style,
+        ),
       );
     },
   );

@@ -586,7 +586,7 @@ class _TransferStateOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.wc;
     final progressValue = progress.clamp(0, 1).toDouble();
-    final displayStatus = _visualTransferStatusLabel(status);
+    final displayStatus = status.trim();
     return Semantics(
       liveRegion: true,
       label: displayStatus,
@@ -630,8 +630,9 @@ class _TransferStateOverlay extends StatelessWidget {
                 child: followingPercentLabel(
                   context,
                   displayStatus,
-                  (label) => Text(
+                  (label, spoken) => Text(
                     label,
+                    semanticsLabel: spoken,
                     key: const ValueKey<String>('visual-transfer-status'),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -658,12 +659,6 @@ class _TransferStateOverlay extends StatelessWidget {
       ),
     );
   }
-}
-
-String _visualTransferStatusLabel(String status) {
-  final trimmed = status.trim();
-  final progressMatch = RegExp(r'(\d{1,3})%$').firstMatch(trimmed);
-  return progressMatch?.group(0) ?? trimmed;
 }
 
 class _OverlayIconButton extends StatelessWidget {
@@ -992,17 +987,22 @@ class _AudioTransferPreview extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 5),
-                  Text(
+                  followingPercentLabel(
+                    context,
                     status,
-                    key: const ValueKey<String>('audio-message-meta'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: failed
-                          ? palette.bad
-                          : colorScheme.onSurfaceVariant,
-                      fontSize: type.note,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                    (label, spoken) => Text(
+                      label,
+                      semanticsLabel: spoken,
+                      key: const ValueKey<String>('audio-message-meta'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: failed
+                            ? palette.bad
+                            : colorScheme.onSurfaceVariant,
+                        fontSize: type.note,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ],
