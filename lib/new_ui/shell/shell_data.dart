@@ -69,6 +69,7 @@ class ShellActions {
     required this.openSound,
     required this.openInput,
     required this.openShareLinks,
+    required this.closePlace,
     required this.openSettings,
     required this.openDiagnostics,
     required this.buildConversation,
@@ -99,6 +100,10 @@ class ShellActions {
   /// Files were dropped on a connected device in the list.
   final void Function(DeviceData target, List<String> paths) sendDropped;
   final VoidCallback openSound, openInput, openShareLinks, openSettings;
+
+  /// Back from a place to the device that was showing. [select] would also make
+  /// it the chosen one, which quick send goes to.
+  final VoidCallback closePlace;
 
   final ValueChanged<DeviceData> openDiagnostics;
 

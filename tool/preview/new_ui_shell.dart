@@ -178,6 +178,7 @@ class _PreviewState extends State<_Preview> {
         openSound: () {},
         openInput: () {},
         openShareLinks: () {},
+        closePlace: () {},
         openSettings: () {
           if (!ShellContent.attached) return;
           unawaited(

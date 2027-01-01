@@ -96,6 +96,7 @@ ShellActions _actions(
   openSound: () {},
   openInput: () {},
   openShareLinks: () {},
+  closePlace: () {},
   openSettings: () {},
   openDiagnostics: (_) {},
   buildConversation: chat,

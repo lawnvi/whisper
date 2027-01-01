@@ -1327,6 +1327,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
     openSound: () => setState(() => _shellPlace = ShellPlace.sound),
     openInput: () => setState(() => _shellPlace = ShellPlace.input),
     openShareLinks: _shellOpenShareLinks,
+    closePlace: () => setState(() => _shellPlace = ShellPlace.device),
     openSettings: () => unawaited(_shellOpenSettings()),
     openDiagnostics: _shellOpenConnectionCheck,
     buildConversation: (context, target) => SendMessageScreen(

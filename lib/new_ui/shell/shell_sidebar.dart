@@ -39,6 +39,11 @@ class ShellSidebar extends StatelessWidget {
   final VoidCallback onOpenSearch, onOpenSelf;
   final ValueChanged<DeviceData> onOpenCard;
 
+  /// The button of the place that is open closes it. Only here: the tray, the
+  /// palette and settings always open it.
+  VoidCallback _toggle(ShellPlace place, VoidCallback open) =>
+      data.place == place ? actions.closePlace : open;
+
   @override
   Widget build(BuildContext context) {
     final c = context.wc;
@@ -89,7 +94,7 @@ class ShellSidebar extends StatelessWidget {
                     color: second,
                     active: data.soundActive,
                     selected: data.place == ShellPlace.sound,
-                    onTap: actions.openSound,
+                    onTap: _toggle(ShellPlace.sound, actions.openSound),
                   ),
                 ],
                 if (data.inputSupported) ...[
@@ -100,7 +105,7 @@ class ShellSidebar extends StatelessWidget {
                     color: second,
                     active: data.inputActive,
                     selected: data.place == ShellPlace.input,
-                    onTap: actions.openInput,
+                    onTap: _toggle(ShellPlace.input, actions.openInput),
                   ),
                 ],
               ],
@@ -194,7 +199,7 @@ class ShellSidebar extends StatelessWidget {
                     color: second,
                     active: data.linksActive,
                     selected: data.place == ShellPlace.links,
-                    onTap: actions.openShareLinks,
+                    onTap: _toggle(ShellPlace.links, actions.openShareLinks),
                   ),
                 const SizedBox(width: 2),
                 ShellIconButton(

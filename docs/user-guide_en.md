@@ -279,7 +279,7 @@ Android syncs text only. Under the [Android 10 privacy restriction](https://deve
 
 ## Keyboard and mouse sharing
 
-On desktop, select the keyboard at the top of the sidebar, drag the other device's screen next to this one, and turn on the switch at the top right. After that, moving the pointer past that screen edge takes it to the other device, and the keyboard follows the pointer.
+On desktop, select the keyboard at the top of the sidebar, drag the other device's screen next to this one, and turn on the switch at the top right. After that, moving the pointer past that screen edge takes it to the other device, and the keyboard follows the pointer. Select the keyboard again to leave the page; sharing goes on.
 
 Turn on clipboard sync first if you want to paste across devices.
 
@@ -341,7 +341,7 @@ The phone and computer must already be connected and trust each other, and the c
 
 ## System audio sharing
 
-On desktop, select the speaker at the top of the sidebar, check one or more connected devices, then press play on the device picture. Multi-device playback supports basic synchronization, and with two or more checked you can assign left and right channels.
+On desktop, select the speaker at the top of the sidebar, check one or more connected devices, then press play on the device picture. Multi-device playback supports basic synchronization, and with two or more checked you can assign left and right channels. Select the speaker again to leave the page; the sound keeps playing.
 
 When another device plays its sound here, this page shows that device instead, with gain, pause, and disconnect. After pausing or disconnecting there, the source unchecks that device and says it stopped playing; resuming there checks it again, and so does checking it on the source. A check means sound is going there: once sharing stops nothing stays checked, the devices just played to say Stopped, and the play button plays to them again.
 
