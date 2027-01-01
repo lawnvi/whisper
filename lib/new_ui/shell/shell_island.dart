@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:whisper/l10n/app_localizations.dart';
 import 'package:whisper/new_ui/shell/shell_requests.dart';
 import 'package:whisper/theme/whisper_icons.dart';
 import 'package:whisper/theme/whisper_ui.dart';
@@ -52,6 +53,7 @@ class IslandMoment {
     this.answers = const [],
     this.onStop,
     this.stopLabel = '',
+    this.action,
     this.art,
     this.code,
   });
@@ -70,6 +72,10 @@ class IslandMoment {
   final List<IslandAnswer> answers;
   final VoidCallback? onStop;
   final String stopLabel;
+
+  /// What can be done about it, in words: 查看, 重试. Never a cross, which is
+  /// for stopping it or putting it away.
+  final IslandAnswer? action;
 }
 
 /// [IslandMoment] as the touch island draws it, for presenters that also have
@@ -110,6 +116,8 @@ mixin MomentViews on IslandPresenter implements MomentPresenter {
             title: m.title,
             subtitle: m.detail,
             trailing: [
+              if (m.action case final action?)
+                _MomentAction(label: action.label, onTap: action.onTap),
               if (m.onStop case final stop?)
                 _MomentAction(label: m.stopLabel, onTap: stop),
             ],
@@ -284,8 +292,9 @@ class IslandAskCard extends StatelessWidget {
   }
 }
 
-/// A presenter that can say what it shows as one [IslandMoment]. Others are laid
-/// out by their own `compact` and `featured`.
+/// A presenter that can say what it shows as one [IslandMoment]. A desktop's
+/// island draws only these, all of them alike; a phone's lays the others out by
+/// their own `compact` and `featured`.
 abstract interface class MomentPresenter {
   IslandMoment moment(BuildContext context);
 }
@@ -347,6 +356,16 @@ class _ShellIslandState extends State<ShellIsland> implements IslandControls {
     });
   }
 
+  double _bottom = 0;
+
+  void _tellBottom(double bottom) {
+    if (bottom == _bottom) return;
+    _bottom = bottom;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) islandBottom.value = _bottom;
+    });
+  }
+
   SpringDescription get _spring =>
       _growing ? WhisperSprings.expressive : WhisperSprings.snappy;
 
@@ -369,6 +388,7 @@ class _ShellIslandState extends State<ShellIsland> implements IslandControls {
   @override
   void dispose() {
     widget.center.removeListener(_changed);
+    islandBottom.value = 0;
     super.dispose();
   }
 
@@ -413,6 +433,7 @@ class _ShellIslandState extends State<ShellIsland> implements IslandControls {
       _wasShown = shown;
       _wasExpanded = expanded;
     }
+    _tellBottom(shown ? origin.dy + _measured.height : 0);
     final spring = _spring;
     return SpringBuilder(
       value: origin.dx,
@@ -561,83 +582,81 @@ class _ShellIslandState extends State<ShellIsland> implements IslandControls {
   /// `.isl-c`.
   Widget _compact(BuildContext context, IslandActivity featured) {
     const type = WhisperType(touch: false);
-    final presenter = featured.presenter;
     final count = widget.center.listed.length;
-    Widget body;
-    if (presenter is MomentPresenter) {
-      final m = (presenter as MomentPresenter).moment(context);
-      body = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox.square(
-            dimension: 20,
-            child: Center(child: IslandGlyph(child: m.leading)),
-          ),
-          const SizedBox(width: 7),
-          Flexible(
-            child: Text(
-              m.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: type.note,
-                fontWeight: FontWeight.w500,
-                color: Colors.white,
-              ),
-            ),
-          ),
-          if (m.value != null) ...[
-            const SizedBox(width: 7),
-            IslandFigures(
-              m.value!,
-              style: TextStyle(
-                fontSize: type.note,
-                fontWeight: FontWeight.w500,
-                color: Radix.whiteA8,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
-          if (count > 1) ...[
-            const SizedBox(width: 8),
-            Container(
-              constraints: const BoxConstraints(minWidth: 16),
-              height: 16,
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Radix.whiteA4,
-                borderRadius: BorderRadius.circular(WhisperRadius.capsule),
-              ),
-              child: Text(
-                '$count',
-                style: TextStyle(fontSize: type.tiny, color: Colors.white),
-              ),
-            ),
-          ],
-        ],
-      );
-    } else {
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.center.tap,
-        child: SizedBox(
-          width: 200,
-          height: _compactHeight,
-          child: presenter.compact(context),
-        ),
-      );
-    }
+    final m = _momentOf(context, featured);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.center.tap,
       child: Container(
         height: _compactHeight,
         padding: const EdgeInsets.fromLTRB(10, 0, 13, 0),
-        child: body,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox.square(
+              dimension: 20,
+              child: Center(child: IslandGlyph(child: m.leading)),
+            ),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                m.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: type.note,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            if (m.value != null) ...[
+              const SizedBox(width: 7),
+              IslandFigures(
+                m.value!,
+                style: TextStyle(
+                  fontSize: type.note,
+                  fontWeight: FontWeight.w500,
+                  color: Radix.whiteA8,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+            if (count > 1) ...[
+              const SizedBox(width: 8),
+              Container(
+                constraints: const BoxConstraints(minWidth: 16),
+                height: 16,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Radix.whiteA4,
+                  borderRadius: BorderRadius.circular(WhisperRadius.capsule),
+                ),
+                child: Text(
+                  '$count',
+                  style: TextStyle(fontSize: type.tiny, color: Colors.white),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
+
+  static IslandMoment _momentOf(
+    BuildContext context,
+    IslandActivity activity,
+  ) => (activity.presenter as MomentPresenter).moment(context);
+
+  /// A failure or a problem stays until it is put away, and a desktop has no
+  /// swipe for that.
+  VoidCallback? _putAway(IslandActivity activity) =>
+      activity.status == IslandStatus.failed ||
+          activity.kind == IslandKind.problem
+      ? () => widget.center.putAway(activity.id)
+      : null;
 
   /// `.isl-e`, a `.mo` for each.
   Widget _open(BuildContext context, IslandActivity featured) {
@@ -655,14 +674,10 @@ class _ShellIslandState extends State<ShellIsland> implements IslandControls {
               for (final activity in activities)
                 KeyedSubtree(
                   key: ValueKey(activity.id),
-                  child: activity.presenter is MomentPresenter
-                      ? _Moment(
-                          moment: (activity.presenter as MomentPresenter)
-                              .moment(context),
-                        )
-                      : activity == featured
-                      ? activity.presenter.featured(context, this)
-                      : activity.presenter.row(context, this),
+                  child: _Moment(
+                    moment: _momentOf(context, activity),
+                    onPutAway: _putAway(activity),
+                  ),
                 ),
             ],
           ),
@@ -673,9 +688,12 @@ class _ShellIslandState extends State<ShellIsland> implements IslandControls {
 }
 
 class _Moment extends StatelessWidget {
-  const _Moment({required this.moment});
+  const _Moment({required this.moment, this.onPutAway});
 
   final IslandMoment moment;
+
+  /// The cross when there is nothing to stop any more.
+  final VoidCallback? onPutAway;
 
   @override
   Widget build(BuildContext context) {
@@ -683,6 +701,7 @@ class _Moment extends StatelessWidget {
     final m = moment;
     if (m.answers.isNotEmpty) return IslandAskCard(moment: m);
     const faint = Radix.whiteA3;
+    final cross = m.onStop ?? onPutAway;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -727,22 +746,52 @@ class _Moment extends StatelessWidget {
                   ],
                 ),
               ),
+              if (m.action case final action?)
+                Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child: Pressable(
+                    onTap: action.onTap,
+                    radius: WhisperRadius.capsule,
+                    label: action.label,
+                    child: Container(
+                      height: 28,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: faint,
+                        borderRadius: BorderRadius.circular(
+                          WhisperRadius.capsule,
+                        ),
+                      ),
+                      child: Text(
+                        action.label,
+                        style: TextStyle(
+                          fontSize: type.note,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               // Done, the button shrinks away where it was.
               IslandMorph(
-                identity: m.onStop != null,
+                identity: cross != null,
                 spring: WhisperSprings.snappy,
                 from: WhisperIslandMotion.pop,
                 to: WhisperIslandMotion.pop,
                 blur: WhisperIslandMotion.figureBlur,
                 alignment: Alignment.centerRight,
-                child: m.onStop == null
+                child: cross == null
                     ? const SizedBox(height: 28)
                     : Padding(
                         padding: const EdgeInsets.only(left: 10),
                         child: Pressable(
-                          onTap: m.onStop,
+                          onTap: cross,
                           radius: WhisperRadius.capsule,
-                          label: m.stopLabel,
+                          label: m.onStop == null
+                              ? AppLocalizations.of(context)!.close
+                              : m.stopLabel,
                           child: Container(
                             width: 28,
                             height: 28,

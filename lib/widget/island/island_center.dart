@@ -9,6 +9,10 @@ enum IslandStage { hidden, compact, expanded }
 
 enum IslandHaptic { selection, light, medium }
 
+/// How far down the window the island reaches once it has settled, 0 while it
+/// is away. It is above every page, so a toast goes below it instead of under.
+final islandBottom = ValueNotifier<double>(0);
+
 /// Every live activity of the app on one island: transfers, file copies, the
 /// speaker, this phone being streamed, windows sent here. What is on screen
 /// anyway stays off it ([IslandActivity.home]): a file card with its progress in
@@ -21,7 +25,9 @@ enum IslandHaptic { selection, light, medium }
 ///   ([IslandArrival.open]), or just sits there ([IslandArrival.quiet]);
 /// - trouble (connection gone, a failure) opens it for a while;
 /// - done shows a tick for a moment, then it goes; stopped goes sooner;
-///   failed stays until put away;
+///   failed stays until put away, or seen in its own place;
+/// - a question stays open until it is answered: what else comes waits below
+///   it instead of taking its place;
 /// - the most important activity is on the small island, the next in a
 ///   circle beside it; the card lists all of them;
 /// - swiped away, what is under way waits out of sight until something
@@ -140,6 +146,7 @@ class IslandCenter extends ChangeNotifier implements IslandControls {
         IslandKind.copy => 60,
         IslandKind.audio => 50,
         IslandKind.offer => 100,
+        IslandKind.problem => 85,
         // Someone is waiting for an answer: first, whatever else is going on.
         IslandKind.request => 110,
       },
@@ -385,7 +392,30 @@ class IslandCenter extends ChangeNotifier implements IslandControls {
     _play(cue);
   }
 
+  static bool _asks(IslandActivity activity) =>
+      activity.kind == IslandKind.request;
+
+  /// A question is open, or about to be.
+  bool get _asking {
+    if (_stage != IslandStage.expanded && _openTimer == null) return false;
+    final shown = featured;
+    return shown != null && _asks(shown);
+  }
+
+  /// How long the card stays once the user opened it: with a question on it,
+  /// until that is answered.
+  Duration get _openedFor {
+    for (final track in _listed) {
+      if (_asks(track.activity)) {
+        return track.activity.openFor ?? IslandCenter.tapOpen;
+      }
+    }
+    return IslandCenter.tapOpen;
+  }
+
   void _play(_Cue cue) {
+    final asked = _tracks[cue.id];
+    if (_asking && (asked == null || !_asks(asked.activity))) return;
     haptics?.call(cue.haptic);
     _featured = cue.id;
     _openFor(cue.duration, delayed: true);
@@ -537,7 +567,7 @@ class IslandCenter extends ChangeNotifier implements IslandControls {
     switch (_stage) {
       case IslandStage.compact:
         haptics?.call(IslandHaptic.light);
-        _openFor(IslandCenter.tapOpen);
+        _openFor(_openedFor);
         _refresh();
       case IslandStage.expanded:
         collapse();
@@ -554,16 +584,25 @@ class IslandCenter extends ChangeNotifier implements IslandControls {
     }
     haptics?.call(IslandHaptic.light);
     _featured = second.id;
-    _openFor(IslandCenter.tapOpen);
+    _openFor(_openedFor);
     _refresh();
   }
 
   void pullDown() {
     if (_stage == IslandStage.compact) {
       haptics?.call(IslandHaptic.light);
-      _openFor(IslandCenter.tapOpen);
+      _openFor(_openedFor);
       _refresh();
     }
+  }
+
+  /// Puts away one thing that is over or cannot be helped here: a failure, a
+  /// problem. It comes back only as something new.
+  void putAway(String id) {
+    final track = _tracks[id];
+    if (track == null || track.retired) return;
+    _retire(track);
+    _refresh();
   }
 
   /// Swiped up: the card closes; the small island goes away (windows sent
@@ -613,7 +652,7 @@ class IslandCenter extends ChangeNotifier implements IslandControls {
     haptics?.call(IslandHaptic.selection);
     _featured = id;
     if (_stage == IslandStage.expanded) {
-      _openFor(IslandCenter.tapOpen);
+      _openFor(_openedFor);
     }
     _refresh();
   }
@@ -693,6 +732,12 @@ class IslandCenter extends ChangeNotifier implements IslandControls {
   /// [home] is on screen. See `IslandHome`.
   void enterHome(String home) {
     _homes[home] = (_homes[home] ?? 0) + 1;
+    // Seen where it happened: a failure does not come back on leaving.
+    // A copy of the list: a source may drop what is retired at once.
+    for (final track in _tracks.values.toList()) {
+      final activity = track.activity;
+      if (activity.status.finished && _atHome(activity)) _retire(track);
+    }
     _refresh();
   }
 

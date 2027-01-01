@@ -3284,23 +3284,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get shellIslandInputLocked => '键鼠锁定在这台';
+  String get shellInputLocked => '键鼠锁定在这台';
+
+  @override
+  String get shellInputUnlocked => '键鼠已解锁';
 
   @override
   String get shellTrayInputLocked => '已锁定在这台';
 
   @override
   String get shellTrayInputOn => '已开启';
-
-  @override
-  String shellIslandPlayingOn(String devices) {
-    return '正在播放到 $devices';
-  }
-
-  @override
-  String shellIslandControlling(String device) {
-    return '正在控制 $device';
-  }
 
   @override
   String get shellToday => '今天';

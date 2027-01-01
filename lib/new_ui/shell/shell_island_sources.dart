@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:whisper/helper/transfer_failure_message.dart';
 import 'package:whisper/l10n/app_localizations.dart';
 import 'package:whisper/model/file_transfer.dart';
 import 'package:whisper/new_ui/shell/shell_island.dart';
@@ -19,16 +20,15 @@ import 'package:whisper/widget/transfer_motion.dart';
 bool _momentsAdded = false;
 
 /// What the redesigned island shows besides what the old one did: transfers,
-/// requests and short notes. Desktop and touch share them, as surfaces.md
-/// 「手机」says. Once, whichever host comes first.
+/// requests and problems. Desktop and touch share them, as surfaces.md「手机」
+/// says. Once, whichever host comes first.
 void installShellIslandSources(IslandCenter center) {
   if (_momentsAdded) return;
   _momentsAdded = true;
   center
     ..addSource(TransferIslandSource.shared)
     ..addSource(RequestIslandSource.shared)
-    ..addSource(StatusIslandSource.shared)
-    ..addSource(NoteIslandSource.shared);
+    ..addSource(ProblemIslandSource.shared);
 }
 
 /// surfaces.md「灵动岛」: what is moving between devices right now. A file sent
@@ -93,6 +93,8 @@ class TransferIslandSource extends IslandListSource {
         presenter: _TransferPresenter(
           name: name,
           status: status,
+          outgoing: snapshot.direction == FileTransferDirection.outgoing,
+          reason: snapshot.lastError,
           progress: snapshot.size > 0
               ? (snapshot.committedBytes / snapshot.size).clamp(0, 1)
               : null,
@@ -115,17 +117,33 @@ class _TransferPresenter extends IslandPresenter with MomentViews {
   const _TransferPresenter({
     required this.name,
     required this.status,
+    required this.outgoing,
+    required this.reason,
     required this.progress,
     required this.transferId,
   });
 
   final String name;
   final IslandStatus status;
+  final bool outgoing;
+
+  /// Why it failed, as the transfer records it.
+  final String reason;
   final double? progress;
   final String transferId;
 
   String get _percent =>
       progress == null ? '' : '${(progress! * 100).floor()}%';
+
+  String _detail(AppLocalizations l10n) => switch (status) {
+    IslandStatus.done => l10n.shellIslandFinished,
+    IslandStatus.ended => l10n.fileTransferCanceled,
+    IslandStatus.failed => [
+      outgoing ? l10n.fileSendFailed : l10n.fileReceiveFailed,
+      transferFailureMessage(l10n, reason),
+    ].join(' · '),
+    _ => _percent,
+  };
 
   Widget get _leading => status == IslandStatus.done
       ? const WhisperIcon(
@@ -156,7 +174,7 @@ class _TransferPresenter extends IslandPresenter with MomentViews {
       leading: _leading,
       title: name,
       value: running && _percent.isNotEmpty ? _percent : null,
-      detail: running ? _percent : l10n.shellIslandFinished,
+      detail: _detail(l10n),
       stopLabel: l10n.cancel,
       onStop: running
           ? () => unawaited(WsSvrManager().cancelTransfer(transferId))
@@ -168,7 +186,8 @@ class _TransferPresenter extends IslandPresenter with MomentViews {
   Widget glyph(BuildContext context, double size) => _leading;
 
   @override
-  String describe(BuildContext context) => '$name $_percent';
+  String describe(BuildContext context) =>
+      '$name ${_detail(AppLocalizations.of(context)!)}';
 }
 
 /// The ring of something on its way, 20 across. Under a [TransferMotion] it
@@ -238,133 +257,82 @@ class IslandRingPainter extends CustomPainter {
   bool shouldRepaint(IslandRingPainter old) => old.value != value;
 }
 
-/// What is simply going on: the network is gone, sound is going out, the pointer
-/// is elsewhere. surfaces.md「灵动岛」: not 键鼠已就绪, which is a quiet state.
-class StatusIslandSource extends IslandListSource {
-  StatusIslandSource._();
+/// What keeps Whisper itself from working: no network, a service that did not
+/// start. Opens for a while, then stays small until it is fixed or put away.
+/// What is simply on, sound or the pointer elsewhere, is not here: the sidebar
+/// shows that.
+class ProblemIslandSource extends IslandListSource {
+  ProblemIslandSource._();
 
-  static final shared = StatusIslandSource._();
+  static final shared = ProblemIslandSource._();
 
   final Map<String, DateTime> _since = {};
 
-  /// Puts up exactly [moments], keeping when each one started.
-  void show(Map<String, StatusMoment> moments) {
+  /// Puts up exactly [problems], keeping when each one started. One that is
+  /// put away comes back under another id only.
+  void show(Map<String, IslandProblem> problems) {
     final current = {for (final a in activities) a.id};
-    if (current.length == moments.length &&
-        current.containsAll(moments.keys) &&
-        moments.entries.every((entry) {
-          final shown = activities.firstWhere((a) => a.id == entry.key);
-          return shown.presenter is StatusPresenter &&
-              (shown.presenter as StatusPresenter).moment_ == entry.value;
-        })) {
+    if (current.length == problems.length &&
+        current.containsAll(problems.keys) &&
+        activities.every(
+          (a) => (a.presenter as ProblemPresenter).problem == problems[a.id],
+        )) {
       return;
     }
-    _since.removeWhere((id, _) => !moments.containsKey(id));
+    _since.removeWhere((id, _) => !problems.containsKey(id));
     activities = [
-      for (final entry in moments.entries)
+      for (final entry in problems.entries)
         IslandActivity(
           id: entry.key,
-          kind: entry.value.warning ? IslandKind.request : IslandKind.audio,
-          status: IslandStatus.live,
-          arrival: IslandArrival.quiet,
+          kind: IslandKind.problem,
+          status: IslandStatus.waiting,
           since: _since.putIfAbsent(entry.key, DateTime.now),
-          home: entry.value.home,
-          presenter: StatusPresenter(entry.value),
+          presenter: ProblemPresenter(entry.value),
         ),
     ];
   }
 }
 
 @immutable
-class StatusMoment {
-  const StatusMoment({
-    required this.glyph,
-    required this.title,
-    this.detail = '',
-    this.warning = false,
-    this.stopLabel = '',
-    this.onStop,
-    this.answers = const [],
-    this.home,
-  });
+class IslandProblem {
+  const IslandProblem({required this.title, this.detail = '', this.action});
 
-  /// See [IslandActivity.home].
-  final String? home;
-  final WhisperGlyph glyph;
-  final String title, detail, stopLabel;
-  final bool warning;
-  final VoidCallback? onStop;
-  final List<IslandAnswer> answers;
+  final String title, detail;
+
+  /// Where to read more about it. Not compared: it is made anew each time.
+  final IslandAnswer? action;
 
   @override
   bool operator ==(Object other) =>
-      other is StatusMoment &&
-      other.glyph == glyph &&
-      other.title == title &&
-      other.detail == detail &&
-      other.warning == warning &&
-      other.home == home;
+      other is IslandProblem && other.title == title && other.detail == detail;
 
   @override
-  int get hashCode => Object.hash(glyph, title, detail, warning, home);
+  int get hashCode => Object.hash(title, detail);
 }
 
-class StatusPresenter extends IslandPresenter with MomentViews {
-  const StatusPresenter(this.moment_);
+class ProblemPresenter extends IslandPresenter with MomentViews {
+  const ProblemPresenter(this.problem);
 
-  final StatusMoment moment_;
+  final IslandProblem problem;
 
-  Widget get _leading => WhisperIcon(
-    moment_.glyph,
+  static const _leading = WhisperIcon(
+    WhisperGlyph.warn,
     size: 16,
-    color: moment_.warning ? Radix.amber9 : Colors.white,
+    color: Radix.amber9,
   );
 
   @override
   IslandMoment moment(BuildContext context) => IslandMoment(
     leading: _leading,
-    title: moment_.title,
-    detail: moment_.detail,
-    onStop: moment_.onStop,
-    stopLabel: moment_.stopLabel,
-    answers: moment_.answers,
+    title: problem.title,
+    detail: problem.detail,
+    action: problem.action,
   );
 
   @override
   Widget glyph(BuildContext context, double size) => _leading;
 
   @override
-  String describe(BuildContext context) => moment_.title;
-}
-
-/// A result, for a moment: 已和 2698b 配对. surfaces.md「时刻」: where the app used
-/// to raise a toast, the island says it, without covering the window.
-class NoteIslandSource extends IslandListSource {
-  NoteIslandSource._();
-
-  static final shared = NoteIslandSource._();
-
-  static const _shown = Duration(milliseconds: 2600);
-  int _next = 0;
-
-  void note(String text, {bool problem = false}) {
-    final id = 'note:${_next++}';
-    put(
-      IslandActivity(
-        id: id,
-        kind: problem ? IslandKind.request : IslandKind.audio,
-        status: IslandStatus.live,
-        arrival: IslandArrival.quiet,
-        since: DateTime.now(),
-        presenter: StatusPresenter(
-          StatusMoment(
-            glyph: problem ? WhisperGlyph.warn : WhisperGlyph.check,
-            warning: problem,
-            title: text,
-          ),
-        ),
-      ),
-    );
-    Timer(_shown, () => remove(id));
-  }
+  String describe(BuildContext context) =>
+      [problem.title, if (problem.detail.isNotEmpty) problem.detail].join(' ');
 }

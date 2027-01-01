@@ -3475,24 +3475,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get shellIslandInputLocked =>
-      'Keyboard and mouse locked to this device';
+  String get shellInputLocked => 'Keyboard and mouse locked to this device';
+
+  @override
+  String get shellInputUnlocked => 'Keyboard and mouse unlocked';
 
   @override
   String get shellTrayInputLocked => 'Locked to this device';
 
   @override
   String get shellTrayInputOn => 'On';
-
-  @override
-  String shellIslandPlayingOn(String devices) {
-    return 'Playing on $devices';
-  }
-
-  @override
-  String shellIslandControlling(String device) {
-    return 'Controlling $device';
-  }
 
   @override
   String get shellToday => 'Today';

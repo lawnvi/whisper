@@ -9,11 +9,8 @@ abstract final class IslandHomes {
   /// A file card in a conversation, with its progress on it.
   static String message(String uuid) => 'message:$uuid';
 
-  static const sound = 'sound';
-
   /// This phone as another device's microphone: its own page.
   static const microphone = 'microphone';
-  static const input = 'input';
 
   /// The list of file copies.
   static const transfers = 'transfers';

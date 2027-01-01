@@ -14,7 +14,6 @@ import 'package:whisper/state/chat_session_list.dart';
 import 'package:whisper/theme/whisper_device_art.dart';
 import 'package:whisper/theme/whisper_icons.dart';
 import 'package:whisper/theme/whisper_ui.dart';
-import 'package:whisper/widget/island/island_home.dart';
 
 const _column = 520.0;
 const _artSize = 144.0;
@@ -75,69 +74,68 @@ class _ShellSoundPageState extends State<ShellSoundPage> {
   Widget build(BuildContext context) {
     final c = context.wc;
     final l10n = context.shellL10n;
-    return IslandHome(
-      home: IslandHomes.sound,
-      child: ColoredBox(
-        color: c.canvas,
-        child: Material(
-          type: MaterialType.transparency,
-          child: ShareEntrance(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ShareToolbar(
-                  title: l10n.shellSound,
-                  rightInset: widget.rightInset,
-                  titleKey: widget.titleKey,
-                  controlsKey: widget.controlsKey,
-                ),
-                Expanded(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ListenableBuilder(
-                        listenable: _controller,
-                        builder: (context, _) => LayoutBuilder(
-                          builder: (context, constraints) {
-                            final column = math.min(
-                              _column,
-                              math.max(0.0, constraints.maxWidth - 40),
-                            );
-                            // From the window alone, never from the content:
-                            // nothing moves as devices come and go.
-                            final top = ((constraints.maxHeight - 300) / 3)
-                                .clamp(0.0, 160.0);
-                            final sink = _controller.sinkView;
-                            return SingleChildScrollView(
-                              controller: _scroll,
-                              padding: EdgeInsets.fromLTRB(20, top, 20, 28),
-                              child: Center(
-                                child: SizedBox(
-                                  width: column,
-                                  child: sink != null
-                                      ? _SinkView(
-                                          view: sink,
-                                          controller: _controller,
-                                          sessions: widget.sessions,
-                                          column: column,
-                                        )
-                                      : _SourceView(
-                                          controller: _controller,
-                                          selfDevice: widget.selfDevice,
-                                          sessions: widget.sessions,
-                                        ),
-                                ),
+    return ColoredBox(
+      color: c.canvas,
+      child: Material(
+        type: MaterialType.transparency,
+        child: ShareEntrance(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ShareToolbar(
+                title: l10n.shellSound,
+                rightInset: widget.rightInset,
+                titleKey: widget.titleKey,
+                controlsKey: widget.controlsKey,
+              ),
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ListenableBuilder(
+                      listenable: _controller,
+                      builder: (context, _) => LayoutBuilder(
+                        builder: (context, constraints) {
+                          final column = math.min(
+                            _column,
+                            math.max(0.0, constraints.maxWidth - 40),
+                          );
+                          // From the window alone, never from the content:
+                          // nothing moves as devices come and go.
+                          final top = ((constraints.maxHeight - 300) / 3).clamp(
+                            0.0,
+                            160.0,
+                          );
+                          final sink = _controller.sinkView;
+                          return SingleChildScrollView(
+                            controller: _scroll,
+                            padding: EdgeInsets.fromLTRB(20, top, 20, 28),
+                            child: Center(
+                              child: SizedBox(
+                                width: column,
+                                child: sink != null
+                                    ? _SinkView(
+                                        view: sink,
+                                        controller: _controller,
+                                        sessions: widget.sessions,
+                                        column: column,
+                                      )
+                                    : _SourceView(
+                                        controller: _controller,
+                                        selfDevice: widget.selfDevice,
+                                        sessions: widget.sessions,
+                                      ),
                               ),
-                            );
-                          },
-                        ),
+                            ),
+                          );
+                        },
                       ),
-                      ShareToolbarLine(visible: _scrolled),
-                    ],
-                  ),
+                    ),
+                    ShareToolbarLine(visible: _scrolled),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -680,7 +678,10 @@ class _ChannelPopup extends StatelessWidget {
     final l10n = context.shellL10n;
     return SharePopupButton<AudioChannelRole>(
       text: audioChannelRoleLabel(l10n, channel),
-      label: l10n.soundChannelLabel(device.label, audioChannelRoleLabel(l10n, channel)),
+      label: l10n.soundChannelLabel(
+        device.label,
+        audioChannelRoleLabel(l10n, channel),
+      ),
       items: [
         for (final role in _channelOrder)
           ShareMenuItem(

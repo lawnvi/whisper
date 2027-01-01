@@ -1441,7 +1441,8 @@
   },
   "shellTrayPlaying": "Reproduciendo el sonido de {device}",
   "shellTrayControlled": "{device} controla este dispositivo",
-  "shellIslandInputLocked": "Teclado y ratón bloqueados en este equipo",
+  "shellInputLocked": "Teclado y ratón bloqueados en este equipo",
+  "shellInputUnlocked": "Teclado y ratón desbloqueados",
   "shellTrayInputLocked": "Bloqueado en este equipo",
   "shellTrayInputOn": "Activado",
   "@shellTrayPlaying": {
@@ -1452,22 +1453,6 @@
     }
   },
   "@shellTrayControlled": {
-    "placeholders": {
-      "device": {
-        "type": "String"
-      }
-    }
-  },
-  "shellIslandPlayingOn": "Reproduciendo en {devices}",
-  "shellIslandControlling": "Controlando {device}",
-  "@shellIslandPlayingOn": {
-    "placeholders": {
-      "devices": {
-        "type": "String"
-      }
-    }
-  },
-  "@shellIslandControlling": {
     "placeholders": {
       "device": {
         "type": "String"

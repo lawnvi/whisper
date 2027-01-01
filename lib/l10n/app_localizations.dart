@@ -5824,11 +5824,17 @@ abstract class AppLocalizations {
   /// **'{device} 正在控制本机'**
   String shellTrayControlled(String device);
 
-  /// No description provided for @shellIslandInputLocked.
+  /// No description provided for @shellInputLocked.
   ///
   /// In zh, this message translates to:
   /// **'键鼠锁定在这台'**
-  String get shellIslandInputLocked;
+  String get shellInputLocked;
+
+  /// No description provided for @shellInputUnlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'键鼠已解锁'**
+  String get shellInputUnlocked;
 
   /// No description provided for @shellTrayInputLocked.
   ///
@@ -5841,18 +5847,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已开启'**
   String get shellTrayInputOn;
-
-  /// No description provided for @shellIslandPlayingOn.
-  ///
-  /// In zh, this message translates to:
-  /// **'正在播放到 {devices}'**
-  String shellIslandPlayingOn(String devices);
-
-  /// No description provided for @shellIslandControlling.
-  ///
-  /// In zh, this message translates to:
-  /// **'正在控制 {device}'**
-  String shellIslandControlling(String device);
 
   /// No description provided for @shellToday.
   ///

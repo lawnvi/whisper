@@ -1,13 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart' show Colors;
 
 import '../../../l10n/app_localizations.dart';
+import '../../../new_ui/shell/shell_island.dart';
+import '../../../new_ui/shell/shell_island_sources.dart';
+import '../../../new_ui/shell/shell_requests.dart';
 import '../../../page/remote_files/files_copy_island.dart';
 import '../../../remote_files/fs_copies.dart';
 import '../island_activity.dart';
 import '../island_home.dart';
 import '../island_views.dart';
+import 'package:whisper/theme/whisper_icons.dart';
 import 'package:whisper/theme/whisper_ui.dart';
 
 /// Where the file manager can show more about a copy, while it is open:
@@ -138,8 +143,9 @@ class CopyIslandSource extends ChangeNotifier implements IslandSource {
   }
 }
 
-/// A copy on the island, drawn like the file manager's own island.
-class CopyPresenter extends IslandPresenter {
+/// A copy on the island: on a phone drawn like the file manager's own island,
+/// on a desktop like everything else there.
+class CopyPresenter extends IslandPresenter implements MomentPresenter {
   const CopyPresenter({required this.batch, required this.copies});
 
   final FileCopyBatch batch;
@@ -152,6 +158,58 @@ class CopyPresenter extends IslandPresenter {
     FileCopyPhase.waiting => l10n.remoteFilesCopyPaused,
     _ => copyStatus(l10n, batch),
   };
+
+  @override
+  IslandMoment moment(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final phase = batch.phase;
+    final running = phase == FileCopyPhase.running && batch.totalBytes > 0;
+    final trouble =
+        phase == FileCopyPhase.waiting ||
+        phase == FileCopyPhase.paused ||
+        phase == FileCopyPhase.failed;
+    final percent = running ? '${(batch.fraction * 100).floor()}%' : '';
+    final reveal = IslandCopyHooks.reveal;
+    return IslandMoment(
+      leading: phase == FileCopyPhase.done
+          ? const WhisperIcon(
+              WhisperGlyph.check,
+              key: ValueKey('tick'),
+              size: 16,
+              weight: 2.4,
+              color: Colors.white,
+            )
+          : trouble
+          ? const WhisperIcon(
+              WhisperGlyph.warn,
+              key: ValueKey('warn'),
+              size: 16,
+              color: Radix.amber9,
+            )
+          : IslandProgressRing(batch.fraction, key: const ValueKey('ring')),
+      title: copyTitle(l10n, batch),
+      value: running ? percent : null,
+      detail: [
+        copyRoute(l10n, batch),
+        if (running) percent,
+        copyStatus(l10n, batch),
+      ].where((text) => text.isNotEmpty).join(' · '),
+      onStop: batch.finished ? null : () => unawaited(copies.stop(batch)),
+      stopLabel: l10n.remoteFilesCopyStop,
+      action: trouble && batch.canResume
+          ? IslandAnswer(
+              phase == FileCopyPhase.failed
+                  ? l10n.remoteFilesCopyRetry
+                  : l10n.remoteFilesCopyResume,
+              () => unawaited(copies.resume(batch)),
+            )
+          : phase == FileCopyPhase.done &&
+                reveal != null &&
+                batch.target is! FilesOutside
+          ? IslandAnswer(l10n.remoteFilesCopyReveal, () => reveal(batch))
+          : null,
+    );
+  }
 
   @override
   Widget compact(BuildContext context) {

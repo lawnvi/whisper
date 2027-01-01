@@ -3510,24 +3510,16 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get shellIslandInputLocked =>
-      'Teclado y ratón bloqueados en este equipo';
+  String get shellInputLocked => 'Teclado y ratón bloqueados en este equipo';
+
+  @override
+  String get shellInputUnlocked => 'Teclado y ratón desbloqueados';
 
   @override
   String get shellTrayInputLocked => 'Bloqueado en este equipo';
 
   @override
   String get shellTrayInputOn => 'Activado';
-
-  @override
-  String shellIslandPlayingOn(String devices) {
-    return 'Reproduciendo en $devices';
-  }
-
-  @override
-  String shellIslandControlling(String device) {
-    return 'Controlando $device';
-  }
 
   @override
   String get shellToday => 'Hoy';

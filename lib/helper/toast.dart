@@ -1,8 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:whisper/theme/whisper_ui.dart';
 import 'package:whisper/helper/helper.dart';
-import 'package:whisper/new_ui/shell/shell_island_sources.dart';
+import 'package:whisper/widget/island/island_center.dart' show islandBottom;
 import 'package:flutter/material.dart';
 import 'package:whisper/helper/privacy_log.dart';
 
@@ -39,16 +40,6 @@ void showAppToast(
   AppToastAction? action,
   Duration? duration,
 }) {
-  // A desktop says it on the island. One with a button still needs a place to
-  // keep the button until it is pressed, and with no island on screen (a small
-  // window of its own) a toast is what is left.
-  if (isDesktop() && action == null && NoteIslandSource.shared.watched) {
-    NoteIslandSource.shared.note(
-      message,
-      problem: tone == AppToastTone.error || tone == AppToastTone.warning,
-    );
-    return;
-  }
   final overlayState = appNavigatorKey.currentState?.overlay;
   if (overlayState == null) {
     privacyLog.event(PrivacyEvent.toastUnavailable, <PrivacyField, Object>{
@@ -92,8 +83,22 @@ class _AppToast {
     _entry = OverlayEntry(
       builder: (context) => Align(
         alignment: Alignment.topCenter,
-        child: Padding(
-          padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + 12),
+        child: ValueListenableBuilder<double>(
+          valueListenable: islandBottom,
+          builder: (context, island, child) => AnimatedPadding(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            padding: EdgeInsets.only(
+              top: math.max(
+                // Under the toolbar, which is the window's title bar too.
+                isDesktop() ? 54 : MediaQuery.paddingOf(context).top + 12,
+                island + 4,
+              ),
+            ),
+            child: child,
+          ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400),
             child: DefaultTextStyle(

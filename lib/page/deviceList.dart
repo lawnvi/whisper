@@ -22,7 +22,6 @@ import 'package:whisper/new_ui/shell/shell_phone_device.dart';
 import 'package:whisper/new_ui/shell/shell_touch.dart';
 import 'package:whisper/page/transfer_assistant.dart';
 import 'package:whisper/remote_input/mobile_control_route.dart';
-import 'package:whisper/widget/island/island_home.dart';
 import 'package:whisper/new_ui/shell/shell_requests.dart';
 import 'package:whisper/new_ui/shell/shell_self_panel.dart';
 import 'package:whisper/new_ui/shell/shell_share_links.dart';
@@ -747,9 +746,9 @@ class _DeviceListScreen extends State<DeviceListScreen>
       stalled.cancel();
     }
     if (AppHealth.shared.oldHistoryUnreadable && mounted) {
-      NoteIslandSource.shared.note(
+      showAppToast(
         AppLocalizations.of(context)!.healthOldHistory,
-        problem: true,
+        tone: AppToastTone.warning,
       );
     }
   }
@@ -910,7 +909,9 @@ class _DeviceListScreen extends State<DeviceListScreen>
         _watchLan();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _tray.refresh();
-          if (mounted) _updateStatusMoments(context);
+          if (!mounted) return;
+          _updateProblems(context);
+          _sayInputLock(context);
         });
         return WhisperShell(data: _shellData(), actions: _shellActions);
       },
@@ -925,7 +926,6 @@ class _DeviceListScreen extends State<DeviceListScreen>
     }
     return '';
   }
-
 
   DeviceTrayView? _trayView() => !mounted
       ? null
@@ -967,81 +967,42 @@ class _DeviceListScreen extends State<DeviceListScreen>
     }),
   );
 
-  void _updateStatusMoments(BuildContext context) {
+  void _updateProblems(BuildContext context) {
     if (!isDesktop()) return;
     final l10n = AppLocalizations.of(context)!;
-    String nameOf(String uid) {
-      for (final session in _sessionItems) {
-        if (session.device.uid == uid) return session.device.label;
-      }
-      return uid;
-    }
-
-    final moments = <String, StatusMoment>{};
     final problem = AppHealth.shared.worst;
-    if (problem != null) {
-      moments['health'] = StatusMoment(
-        glyph: WhisperGlyph.warn,
-        warning: true,
-        title: l10n.healthTitle,
-        detail: appProblemText(l10n, problem),
-        stopLabel: l10n.diagView,
-        onStop: () => unawaited(showDiagnostics(this.context)),
-      );
-    }
-    if (_lanDown) {
-      moments['lan'] = StatusMoment(
-        glyph: WhisperGlyph.warn,
-        warning: true,
-        title: l10n.shellLanDown,
-        detail: l10n.shellSelfNoLan,
-      );
-    }
-    final group = _audioGroupCoordinator.session;
-    // Only at the source: where it plays, the audio island says whose it is.
-    final playingOn =
-        group?.isLive == true && group!.sourcePeerId == device?.uid
-        ? [
-            for (final sink in group.sinks.values)
-              if (!sink.isTerminal) nameOf(sink.sinkPeerId),
-          ]
-        : const <String>[];
-    if (playingOn.isNotEmpty) {
-      moments['sound'] = StatusMoment(
-        glyph: WhisperGlyph.speaker,
-        title: l10n.shellIslandPlayingOn(playingOn.join('、')),
-        stopLabel: l10n.cancel,
-        // Through the sound page's switch, so the page shows it stopped.
-        onStop: () => unawaited(ShellSoundController.shared.setOn(false)),
-        home: IslandHomes.sound,
-      );
-    }
-    final workspace = _remoteInputWorkspaceCoordinator.snapshot;
-    if (workspace.status == RemoteInputWorkspaceStatus.active &&
-        workspace.role == RemoteInputWorkspaceRole.controlled) {
-      moments['input'] = StatusMoment(
-        glyph: WhisperGlyph.keyboard,
-        title: l10n.shellTrayControlled(
-          nameOf(_remoteInputCoordinator.state.peerId),
+    ProblemIslandSource.shared.show({
+      // By its name: put away, another one still shows.
+      if (problem != null)
+        'health:${problem.name}': IslandProblem(
+          title: l10n.healthTitle,
+          detail: appProblemText(l10n, problem),
+          action: IslandAnswer(
+            l10n.diagView,
+            () => unawaited(showDiagnostics(this.context)),
+          ),
         ),
-        home: IslandHomes.input,
-      );
-    } else if (workspace.status == RemoteInputWorkspaceStatus.active &&
-        workspace.activePeerId.isNotEmpty) {
-      moments['input'] = StatusMoment(
-        glyph: WhisperGlyph.keyboard,
-        title: l10n.shellIslandControlling(nameOf(workspace.activePeerId)),
-        home: IslandHomes.input,
-      );
-    } else if (workspace.isControllerLive && workspace.captureLocked) {
-      // The one sign of the lock that a game in front does not cover.
-      moments['input'] = StatusMoment(
-        glyph: WhisperGlyph.keyboard,
-        title: l10n.shellIslandInputLocked,
-        home: IslandHomes.input,
-      );
-    }
-    StatusIslandSource.shared.show(moments);
+      if (_lanDown)
+        'lan': IslandProblem(
+          title: l10n.shellLanDown,
+          detail: l10n.shellSelfNoLan,
+        ),
+    });
+  }
+
+  bool _inputLocked = false;
+
+  /// The shortcut for the lock works from anywhere, so it has to say that it
+  /// did. Sharing that ends takes the lock off too: nothing to say then.
+  void _sayInputLock(BuildContext context) {
+    if (!isDesktop()) return;
+    final workspace = _remoteInputWorkspaceCoordinator.snapshot;
+    final locked = workspace.isControllerLive && workspace.captureLocked;
+    if (locked == _inputLocked) return;
+    _inputLocked = locked;
+    if (!workspace.isControllerLive) return;
+    final l10n = AppLocalizations.of(context)!;
+    showAppToast(locked ? l10n.shellInputLocked : l10n.shellInputUnlocked);
   }
 
   /// What the rows say comes from these too, not only from this screen's state.
@@ -1172,9 +1133,7 @@ class _DeviceListScreen extends State<DeviceListScreen>
   void _noteSoundMemberStopped(String peerId) {
     if (!mounted) return;
     final name = socketManager.remoteProfileFor(peerId)?.device.label ?? peerId;
-    NoteIslandSource.shared.note(
-      AppLocalizations.of(context)!.soundMemberStoppedNotice(name),
-    );
+    showAppToast(AppLocalizations.of(context)!.soundMemberStoppedNotice(name));
   }
 
   void _shellConnect(DeviceData target) =>

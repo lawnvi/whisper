@@ -2513,7 +2513,8 @@
   },
   "shellTrayPlaying": "正在播放 {device} 的声音",
   "shellTrayControlled": "{device} 正在控制本机",
-  "shellIslandInputLocked": "键鼠锁定在这台",
+  "shellInputLocked": "键鼠锁定在这台",
+  "shellInputUnlocked": "键鼠已解锁",
   "shellTrayInputLocked": "已锁定在这台",
   "shellTrayInputOn": "已开启",
   "@shellTrayPlaying": {
@@ -2524,22 +2525,6 @@
     }
   },
   "@shellTrayControlled": {
-    "placeholders": {
-      "device": {
-        "type": "String"
-      }
-    }
-  },
-  "shellIslandPlayingOn": "正在播放到 {devices}",
-  "shellIslandControlling": "正在控制 {device}",
-  "@shellIslandPlayingOn": {
-    "placeholders": {
-      "devices": {
-        "type": "String"
-      }
-    }
-  },
-  "@shellIslandControlling": {
     "placeholders": {
       "device": {
         "type": "String"

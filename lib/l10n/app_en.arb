@@ -2349,7 +2349,8 @@
   },
   "shellTrayPlaying": "Playing {device}'s sound",
   "shellTrayControlled": "{device} is controlling this device",
-  "shellIslandInputLocked": "Keyboard and mouse locked to this device",
+  "shellInputLocked": "Keyboard and mouse locked to this device",
+  "shellInputUnlocked": "Keyboard and mouse unlocked",
   "shellTrayInputLocked": "Locked to this device",
   "shellTrayInputOn": "On",
   "@shellTrayPlaying": {
@@ -2360,22 +2361,6 @@
     }
   },
   "@shellTrayControlled": {
-    "placeholders": {
-      "device": {
-        "type": "String"
-      }
-    }
-  },
-  "shellIslandPlayingOn": "Playing on {devices}",
-  "shellIslandControlling": "Controlling {device}",
-  "@shellIslandPlayingOn": {
-    "placeholders": {
-      "devices": {
-        "type": "String"
-      }
-    }
-  },
-  "@shellIslandControlling": {
     "placeholders": {
       "device": {
         "type": "String"

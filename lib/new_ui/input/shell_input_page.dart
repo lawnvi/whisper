@@ -12,7 +12,6 @@ import 'package:whisper/new_ui/shell/shell_parts.dart';
 import 'package:whisper/state/chat_session_list.dart';
 import 'package:whisper/theme/whisper_device_art.dart';
 import 'package:whisper/theme/whisper_ui.dart';
-import 'package:whisper/widget/island/island_home.dart';
 
 const _canvasMinHeight = 240.0;
 
@@ -193,68 +192,63 @@ class _ShellInputPageState extends State<ShellInputPage>
   Widget build(BuildContext context) {
     final c = context.wc;
     final l10n = context.shellL10n;
-    return IslandHome(
-      home: IslandHomes.input,
-      child: ColoredBox(
-        color: c.canvas,
-        child: Material(
-          type: MaterialType.transparency,
-          child: ShareEntrance(
-            child: ListenableBuilder(
-              listenable: _controller,
-              builder: (context, _) {
-                final controlledBy = _controller.controlledBy;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ShareToolbar(
-                      title: l10n.shellInput,
-                      rightInset: widget.rightInset,
-                      titleKey: widget.titleKey,
-                      controlsKey: widget.controlsKey,
-                      // The one being controlled cannot start anything.
-                      trailing: controlledBy != null
-                          ? null
-                          : Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (_controller.on) ...[
-                                  ShareButton(
-                                    label: _controller.locked
-                                        ? l10n.inputUnlock
-                                        : l10n.inputLock,
-                                    kind: ShareButtonKind.tinted,
-                                    onTap: () => unawaited(
-                                      _controller.setLocked(
-                                        !_controller.locked,
-                                      ),
-                                    ),
+    return ColoredBox(
+      color: c.canvas,
+      child: Material(
+        type: MaterialType.transparency,
+        child: ShareEntrance(
+          child: ListenableBuilder(
+            listenable: _controller,
+            builder: (context, _) {
+              final controlledBy = _controller.controlledBy;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ShareToolbar(
+                    title: l10n.shellInput,
+                    rightInset: widget.rightInset,
+                    titleKey: widget.titleKey,
+                    controlsKey: widget.controlsKey,
+                    // The one being controlled cannot start anything.
+                    trailing: controlledBy != null
+                        ? null
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_controller.on) ...[
+                                ShareButton(
+                                  label: _controller.locked
+                                      ? l10n.inputUnlock
+                                      : l10n.inputLock,
+                                  kind: ShareButtonKind.tinted,
+                                  onTap: () => unawaited(
+                                    _controller.setLocked(!_controller.locked),
                                   ),
-                                  const SizedBox(width: 8),
-                                ],
-                                ShareSwitch(
-                                  label: l10n.inputSwitchLabel,
-                                  value: _controller.on,
-                                  onChanged: _controller.switchEnabled
-                                      ? (on) => unawaited(_controller.setOn(on))
-                                      : null,
                                 ),
+                                const SizedBox(width: 8),
                               ],
-                            ),
-                    ),
-                    Expanded(
-                      child: controlledBy != null
-                          ? _Controlled(
-                              peerId: controlledBy,
-                              sessions: widget.sessions,
-                              controller: _controller,
-                            )
-                          : _arrangement(context),
-                    ),
-                  ],
-                );
-              },
-            ),
+                              ShareSwitch(
+                                label: l10n.inputSwitchLabel,
+                                value: _controller.on,
+                                onChanged: _controller.switchEnabled
+                                    ? (on) => unawaited(_controller.setOn(on))
+                                    : null,
+                              ),
+                            ],
+                          ),
+                  ),
+                  Expanded(
+                    child: controlledBy != null
+                        ? _Controlled(
+                            peerId: controlledBy,
+                            sessions: widget.sessions,
+                            controller: _controller,
+                          )
+                        : _arrangement(context),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),

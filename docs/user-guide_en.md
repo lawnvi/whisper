@@ -299,7 +299,7 @@ To play a game or present full screen without the pointer being pushed onto anot
 
 - You can change the shortcut in "Settings → System → Keyboard and mouse lock shortcut": click it, press the new combination, `Esc` gives up; after a change, "Restore default shortcut" puts it back. It needs `Ctrl`, `Alt` or `Command`, and cannot be the same as the screenshot shortcut or the quick-send shortcut. When the system will not give the combination (another program holds it, for example), you are told it could not be saved and the old shortcut stays.
 - The shortcut only works while sharing is on. The lock lasts until this sharing session ends; turning sharing on again always starts unlocked.
-- While locked, the island and the keyboard and mouse entry in the tray say "Keyboard and mouse locked to this device" and "Locked to this device".
+- Locking and unlocking show a message in the Whisper window: "Keyboard and mouse locked to this device" or "Keyboard and mouse unlocked". While locked, the keyboard and mouse entry in the tray says "Locked to this device".
 - While the pointer is on another device you cannot click the button; press the lock shortcut then, and the pointer comes back to this device, locked, and the keys held down on the other side are released. `Ctrl+Alt+Esc` does nothing while locked, because there is no pointer on the other side.
 - A Linux Wayland session has no such shortcut, and Settings does not show the entry; use the button. When another program holds the shortcut, the interface does not show it either, and the button is the way.
 - On Windows and macOS, with sharing on and the pointer pressed against a shared edge (for example scrolling a game's map), Whisper recognises the shortcut itself and locks too. On Linux the shortcut may do nothing then; lock before you start the game.
@@ -392,6 +392,6 @@ If it can't be installed, Whisper tells you where the package was saved so you c
 
 ## Diagnostics
 
-When Whisper is not running properly (the database will not open, startup failed, or the connection service or device discovery did not start), the island keeps saying so until it is fixed. Select "View" on it, or open "Diagnostics" in Settings, to see each part's state and copy or report it.
+When Whisper is not running properly (the database will not open, startup failed, or the connection service or device discovery did not start), the island keeps saying so until it is fixed or you dismiss it with ×. Select "View" on it, or open "Diagnostics" in Settings, to see each part's state and copy or report it.
 
 Diagnostics contain no messages, files, or device names, only the system version, this device's network addresses, and a record of what ran. They leave this device only if you send them.

@@ -16,7 +16,12 @@ enum IslandKind {
   /// This device plays another device's sound.
   audio,
 
-  /// Another device asks something, and waits for the answer.
+  /// Something keeps Whisper itself from working: no network, the service
+  /// did not start.
+  problem,
+
+  /// Another device asks something, and waits for the answer. Nothing else
+  /// takes its place while it is open.
   request,
 }
 

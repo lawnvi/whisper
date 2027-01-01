@@ -56,7 +56,7 @@
 
 - 原生这两处各自在 Windows 11（MSVC，`/W4 /WX`，只编译 `remote_input_plugin.cpp`，没有链接）和 macOS（整个工程 Debug 构建）上编译过；解析和匹配逻辑用临时的单独程序测过。没有在真机上按过快捷键，没有端到端地从贴边或指针在对方那里锁定过。
 - 解锁时指针正停在边上会立刻能跨出去（`startCapture` 不要求先离开边缘）。
-- 独占全屏的游戏里小岛和托盘大概率盖不住，没有别的提示方式。
+- 锁定和解锁的提示条只在 Whisper 自己的窗口里，全屏玩游戏时看不到；托盘在独占全屏的游戏上大概率也盖不住，没有别的提示方式。
 - 没在 Linux 上运行；Windows、macOS 只编译过，没有手动操作过。
 
 测试：`test/remote_input_workspace_coordinator_test.dart` 的 “capture lock” 一组（状态、守卫、失败路径、`lock` 原因的释放、指针在对方时锁定要松开按住的键、`lockHotkey` 传给采集并在变化时重新开始），`test/remote_input_lock_hotkey_test.dart`（何时注册、何时放掉、改快捷键的成功与回滚、按键到物理键的对应）。系统是否真的把组合键给了这个应用，只有真机才知道，没测。
