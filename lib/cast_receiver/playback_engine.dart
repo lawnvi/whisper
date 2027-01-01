@@ -40,11 +40,8 @@ class MediaKitCastEngine implements CastPlaybackEngine {
     if (!ensureDesktopVideoLibrary()) {
       throw StateError('This system has no libmpv to play video with');
     }
-    _player = Player(
-      configuration: const PlayerConfiguration(
-        title: 'Whisper',
-        bufferSize: 16 * 1024 * 1024,
-      ),
+    _player = createDesktopPlayer(
+      const PlayerConfiguration(title: 'Whisper', bufferSize: 16 * 1024 * 1024),
     );
     videoController = VideoController(_player);
     _subscriptions.addAll([

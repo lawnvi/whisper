@@ -241,8 +241,8 @@ Future<VideoThumbnail?> extractDesktopVideoThumbnail(String path) async {
   if (!ensureDesktopVideoLibrary()) {
     return null;
   }
-  final player = Player(
-    configuration: const PlayerConfiguration(
+  final player = createDesktopPlayer(
+    const PlayerConfiguration(
       muted: true,
       vo: 'null',
       bufferSize: 2 * 1024 * 1024,

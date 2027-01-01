@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ffi/ffi.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:win32/win32.dart' show COINIT, CoInitializeEx;
 
 typedef _DlopenNative = Pointer<Void> Function(Pointer<Utf8> name, Int32 mode);
 typedef _Dlopen = Pointer<Void> Function(Pointer<Utf8> name, int mode);
@@ -58,4 +59,20 @@ bool ensureDesktopVideoLibrary() {
   }
   MediaKit.ensureInitialized(libmpv: libmpv);
   return true;
+}
+
+/// Makes a video player. Every one on a desktop has to come from here.
+///
+/// On Windows, destroying a player gives back a COM reference libmpv never
+/// took on this thread: `hotplug_uninit` in its ao_wasapi.c calls
+/// CoUninitialize on the thread that destroys the player, and media_kit does
+/// that on this one, which is also the window's. After a few videos COM was
+/// gone from it, and with it drag and drop: Windows showed the "not allowed"
+/// cursor over Whisper until it was restarted. So each player gets a reference
+/// of its own to give back. One that is not given back does no harm.
+Player createDesktopPlayer(PlayerConfiguration configuration) {
+  if (Platform.isWindows) {
+    CoInitializeEx(nullptr, COINIT.COINIT_APARTMENTTHREADED);
+  }
+  return Player(configuration: configuration);
 }
