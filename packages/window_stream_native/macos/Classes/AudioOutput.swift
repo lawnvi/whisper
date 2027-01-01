@@ -30,6 +30,8 @@ final class AudioOutput {
   private var nextPts: CMTime?
   private var anchored = false
   private var pending: [CMSampleBuffer] = []
+  /// The renderer was asked to call back once it has room (see drain).
+  private var awaitingRoom = false
   private var stopped = false
   /// How far behind the newest packet playback runs: the output device's
   /// own latency plus room for network jitter. Grows each time packets come
@@ -102,9 +104,6 @@ final class AudioOutput {
       allocator: kCFAllocatorDefault, asbd: &description, layoutSize: 0, layout: nil,
       magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &formatOut)
     format = formatOut
-    renderer.requestMediaDataWhenReady(on: queue) { [weak self] in
-      self?.drain()
-    }
   }
 
   /// Called on the surface's audio queue; [buffer] is freed after return.
@@ -346,10 +345,28 @@ final class AudioOutput {
     return trimming ? -1 : padding ? 1 : 0
   }
 
+  /// Hands over what is waiting. The renderer calls back only while it has no
+  /// room for the rest: it repeats the callback for as long as it could take
+  /// more, and live sound leaves it with room nearly all the time, so a
+  /// request left open keeps a whole core busy.
   private func drain() {
     while !pending.isEmpty && renderer.isReadyForMoreMediaData {
       renderer.enqueue(pending.removeFirst())
     }
+    if pending.isEmpty {
+      stopAwaitingRoom()
+    } else if !awaitingRoom {
+      awaitingRoom = true
+      renderer.requestMediaDataWhenReady(on: queue) { [weak self] in
+        self?.drain()
+      }
+    }
+  }
+
+  private func stopAwaitingRoom() {
+    guard awaitingRoom else { return }
+    awaitingRoom = false
+    renderer.stopRequestingMediaData()
   }
 
   private func count(_ update: (AudioOutput) -> Void) {
@@ -362,7 +379,7 @@ final class AudioOutput {
     queue.sync {
       stopped = true
       pending.removeAll()
-      renderer.stopRequestingMediaData()
+      stopAwaitingRoom()
       synchronizer.setRate(0, time: .zero)
       renderer.flush()
       synchronizer.removeRenderer(renderer, at: .zero, completionHandler: nil)
